@@ -54,7 +54,7 @@ class ThemeStore(private val context: Context, private val core: NoctraCore) {
             .getOrNull()
 
     companion object {
-        const val DEFAULT_ID = "ember"
+        const val DEFAULT_ID = "noctra"
         private const val ASSETS = "themes"
         private const val TAG = "ThemeStore"
     }

@@ -41,6 +41,18 @@ pub const COLOR_ROLES: &[&str] = &[
 
 const REQUIRED_ROLES: &[&str] = &["primary", "background"];
 
+/// Which variant of each screen a theme uses.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThemeLayout {
+    /// "classic" (plain grid) or "spotlight" (a big continue-reading card with cover art).
+    #[serde(default)]
+    pub library: Option<String>,
+    /// "classic" (small cover beside the title) or "banner" (full-width cover art).
+    #[serde(default)]
+    pub details: Option<String>,
+}
+
 /// A theme file, e.g. `themes/ember.json` in a theme repository.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -55,6 +67,10 @@ pub struct ThemeFile {
     /// Corner radius of cards and covers, in dp.
     #[serde(default)]
     pub corner_radius: Option<u32>,
+    /// Screen layout: `{"library": "classic"|"spotlight", "details": "classic"|"banner"}`.
+    /// Leaving it out (or a key of it) means "classic", the app's standard look.
+    #[serde(default)]
+    pub layout: Option<ThemeLayout>,
     #[serde(default)]
     pub dark: Option<BTreeMap<String, String>>,
     #[serde(default)]
@@ -110,6 +126,19 @@ impl ThemeFile {
         if self.corner_radius.is_some_and(|r| r > 32) {
             return Err(invalid("corner_radius must be 0-32"));
         }
+        if let Some(layout) = &self.layout {
+            for (key, value, allowed) in [
+                ("library", &layout.library, ["classic", "spotlight"]),
+                ("details", &layout.details, ["classic", "banner"]),
+            ] {
+                if let Some(v) = value.as_deref().filter(|v| !allowed.contains(v)) {
+                    return Err(invalid(format!(
+                        "layout.{key} '{v}' must be \"{}\" or \"{}\"",
+                        allowed[0], allowed[1]
+                    )));
+                }
+            }
+        }
         if self.dark.is_none() && self.light.is_none() {
             return Err(invalid("a theme needs a \"dark\" or a \"light\" palette (or both)"));
         }
@@ -163,6 +192,15 @@ mod tests {
     }
 
     #[test]
+    fn layout_is_optional_and_checked() {
+        let json = MINIMAL
+            .replace("\"version\"", "\"layout\": {\"library\": \"spotlight\", \"details\": \"banner\"}, \"version\"");
+        let t = ThemeFile::parse(&json).unwrap();
+        assert_eq!(t.layout.unwrap().details.as_deref(), Some("banner"));
+        assert!(ThemeFile::parse(MINIMAL).unwrap().layout.is_none());
+    }
+
+    #[test]
     fn mistakes_are_explained() {
         let cases = [
             (MINIMAL.replace("\"dusk\"", "\"Dusk Theme\""), "id"),
@@ -174,6 +212,7 @@ mod tests {
                 "unknown color",
             ),
             (MINIMAL.replace("\"version\"", "\"colour\": 1, \"version\""), "unknown field"),
+            (MINIMAL.replace("\"version\"", "\"layout\": {\"library\": \"hero\"}, \"version\""), "layout.library"),
         ];
         for (json, expected) in cases {
             let err = ThemeFile::parse(&json).unwrap_err().to_string();

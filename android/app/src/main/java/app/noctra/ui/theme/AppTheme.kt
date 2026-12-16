@@ -22,6 +22,7 @@ data class AppTheme(
     /** "builtin", "local" (imported file) or the repository URL. */
     val source: String,
     val cornerRadius: Int,
+    val layout: ThemeLayout,
     val dark: ColorScheme?,
     val light: ColorScheme?,
 ) {
@@ -48,12 +49,32 @@ data class AppTheme(
                 version = o.getString("version"),
                 source = source,
                 cornerRadius = o.optInt("corner_radius", DEFAULT_CORNER).coerceIn(0, 32),
+                layout = o.optJSONObject("layout").let { l ->
+                    ThemeLayout(
+                        spotlightLibrary = l?.optString("library") == "spotlight",
+                        bannerDetails = l?.optString("details") == "banner",
+                    )
+                },
                 dark = o.optJSONObject("dark")?.let { buildScheme(it.colors(), dark = true) },
                 light = o.optJSONObject("light")?.let { buildScheme(it.colors(), dark = false) },
             )
         }
     }
 }
+
+/**
+ * Which variant of each screen the theme uses. The defaults are the app's
+ * standard ("classic") look; a theme opts into the others in its `layout`.
+ */
+data class ThemeLayout(
+    /** Library opens with a big "Continue reading" card showing the cover art. */
+    val spotlightLibrary: Boolean = false,
+    /** Series pages open with full-width cover art instead of a small cover. */
+    val bannerDetails: Boolean = false,
+)
+
+/** The current theme's layout, for screens that have variants. */
+val LocalThemeLayout = androidx.compose.runtime.staticCompositionLocalOf { ThemeLayout() }
 
 private fun JSONObject.colors(): Map<String, Color> =
     keys().asSequence().associateWith { key -> parseHex(getString(key)) }

@@ -63,7 +63,9 @@ fun NoctraTheme(
         else -> theme.scheme(dark)
     }.let { if (dark && pureBlack) it.pureBlack() else it }
     val shapes = remember(theme.cornerRadius) { shapesFor(theme.cornerRadius) }
-    MaterialTheme(colorScheme = colors, typography = NoctraTypography, shapes = shapes, content = content)
+    androidx.compose.runtime.CompositionLocalProvider(LocalThemeLayout provides theme.layout) {
+        MaterialTheme(colorScheme = colors, typography = NoctraTypography, shapes = shapes, content = content)
+    }
 }
 
 /** True-black backgrounds for OLED screens; raised surfaces stay slightly lifted so they remain visible. */

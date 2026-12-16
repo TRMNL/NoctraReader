@@ -227,6 +227,7 @@ private fun LibraryContent(
     val columns by settings.libraryColumns.flow.collectAsStateWithLifecycle()
     val badges by settings.unreadBadges.flow.collectAsStateWithLifecycle()
     val unreadOnly by settings.unreadOnly.flow.collectAsStateWithLifecycle()
+    val spotlight = app.noctra.ui.theme.LocalThemeLayout.current.spotlightLibrary
     val counts = remember(all) { LibraryFilter.entries.associateWith { f -> all.count(f::matches) } }
     val items = remember(all, filter, unreadOnly) {
         all.filter { filter.matches(it) && (!unreadOnly || it.unreadCount > 0u) }
@@ -235,7 +236,7 @@ private fun LibraryContent(
 
     val header: @Composable () -> Unit = {
         Column {
-            continueReading?.let { ContinueReadingCard(it, onRead = { onRead(it.chapterId) }, onOpen = { onOpenManga(it.mangaId) }) }
+            continueReading?.takeIf { spotlight }?.let { ContinueReadingCard(it, onRead = { onRead(it.chapterId) }, onOpen = { onOpenManga(it.mangaId) }) }
             FilterTabs(filter, counts, onFilter)
         }
     }

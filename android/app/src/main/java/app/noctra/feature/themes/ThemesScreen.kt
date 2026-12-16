@@ -233,12 +233,14 @@ private fun ThemeCard(theme: AppTheme, selected: Boolean, darkMode: Boolean, onC
             Column(Modifier.padding(10.dp)) {
                 Box(Modifier.width(44.dp).height(7.dp).clip(CircleShape).background(c.onBackground))
                 Spacer(Modifier.height(8.dp))
-                // Hero card with a progress bar.
-                Box(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(corner)).background(c.surfaceContainerHigh)) {
-                    Box(Modifier.align(Alignment.BottomStart).padding(6.dp).width(40.dp).height(3.dp).clip(CircleShape).background(c.primary))
-                    Box(Modifier.align(Alignment.CenterEnd).padding(6.dp).size(12.dp).clip(CircleShape).background(c.primary))
+                if (theme.layout.spotlightLibrary) {
+                    // Continue-reading card with a progress bar.
+                    Box(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(corner)).background(c.surfaceContainerHigh)) {
+                        Box(Modifier.align(Alignment.BottomStart).padding(6.dp).width(40.dp).height(3.dp).clip(CircleShape).background(c.primary))
+                        Box(Modifier.align(Alignment.CenterEnd).padding(6.dp).size(12.dp).clip(CircleShape).background(c.primary))
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
-                Spacer(Modifier.height(8.dp))
                 repeat(2) {
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(bottom = 5.dp)) {
                         repeat(3) { i ->

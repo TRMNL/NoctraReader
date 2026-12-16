@@ -84,6 +84,9 @@ import app.noctra.feature.tracking.TrackingSheet
 import app.noctra.ui.components.ErrorState
 import app.noctra.ui.components.LoadingState
 import app.noctra.ui.navigation.noctraViewModel
+import androidx.compose.ui.draw.blur
+import app.noctra.ui.components.MangaCover
+import app.noctra.ui.theme.LocalThemeLayout
 import coil3.compose.AsyncImage
 import java.text.DateFormat
 import java.util.Date
@@ -105,6 +108,7 @@ fun DetailsScreen(
     // The bar gets a background once the cover has scrolled away.
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
 
+    val banner = LocalThemeLayout.current.bannerDetails
     val data = state.data
     Scaffold(contentWindowInsets = WindowInsets(0)) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -115,7 +119,7 @@ fun DetailsScreen(
                 else -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
                     val chapters = if (state.newestFirst) data.chapters else data.chapters.asReversed()
                     LazyColumn(Modifier.fillMaxSize(), state = list) {
-                        item(key = "hero") { Hero(data.manga) }
+                        item(key = "hero") { if (banner) Hero(data.manga) else ClassicHeader(data.manga) }
                         item(key = "actions") {
                             Actions(
                                 next = state.next,
@@ -162,6 +166,7 @@ fun DetailsScreen(
             TopButtons(
                 manga = data?.manga,
                 solid = scrolled,
+                plain = !banner,
                 onBack = onBack,
                 onToggleLibrary = vm::toggleLibrary,
                 onOpenWebView = onOpenWebView,
@@ -185,6 +190,8 @@ fun DetailsScreen(
 private fun TopButtons(
     manga: Manga?,
     solid: Boolean,
+    /** Plain icons instead of dark circles, when there is no cover art behind them. */
+    plain: Boolean,
     onBack: () -> Unit,
     onToggleLibrary: () -> Unit,
     onOpenWebView: (String) -> Unit,
@@ -196,6 +203,7 @@ private fun TopButtons(
     onCancelDownloads: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    val tint = if (plain) MaterialTheme.colorScheme.onSurface else Color.White
     Row(
         Modifier
             .fillMaxWidth()
@@ -204,7 +212,7 @@ private fun TopButtons(
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack)
+        RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack, tint, plain)
         if (solid && manga != null) {
             Text(
                 manga.title,
@@ -221,11 +229,12 @@ private fun TopButtons(
                 if (manga.inLibrary) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd,
                 if (manga.inLibrary) "Remove from library" else "Add to library",
                 onToggleLibrary,
-                tint = if (manga.inLibrary) MaterialTheme.colorScheme.primary else Color.White,
+                tint = if (manga.inLibrary) MaterialTheme.colorScheme.primary else tint,
+                plain = plain,
             )
             Spacer(Modifier.width(8.dp))
             Box {
-                RoundButton(Icons.Default.MoreVert, "More", onClick = { menu = true })
+                RoundButton(Icons.Default.MoreVert, "More", onClick = { menu = true }, tint = tint, plain = plain)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Tracking") }, onClick = { menu = false; onTracking() })
                     manga.url?.let { url ->
@@ -241,8 +250,8 @@ private fun TopButtons(
 }
 
 @Composable
-private fun RoundButton(icon: ImageVector, description: String, onClick: () -> Unit, tint: Color = Color.White) {
-    Surface(onClick = onClick, shape = CircleShape, color = Color.Black.copy(alpha = 0.45f), modifier = Modifier.size(44.dp)) {
+private fun RoundButton(icon: ImageVector, description: String, onClick: () -> Unit, tint: Color = Color.White, plain: Boolean = false) {
+    Surface(onClick = onClick, shape = CircleShape, color = if (plain) Color.Transparent else Color.Black.copy(alpha = 0.45f), modifier = Modifier.size(44.dp)) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, description, tint = tint) }
     }
 }
@@ -281,31 +290,73 @@ private fun Hero(manga: Manga) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(statusColor(manga.status)))
                 Text(statusLabel(manga.status), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp))
             }
-            if (manga.genres.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 12.dp)) {
-                    manga.genres.forEach { genre ->
-                        Text(
-                            genre,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = scheme.onSecondaryContainer,
-                            modifier = Modifier.clip(MaterialTheme.shapes.small).background(scheme.secondaryContainer).padding(horizontal = 10.dp, vertical = 5.dp),
-                        )
+            GenresAndAbout(manga)
+        }
+    }
+}
+
+/** Small cover beside the title over a soft blurred backdrop: the standard look. */
+@Composable
+private fun ClassicHeader(manga: Manga) {
+    val scheme = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxWidth()) {
+        AsyncImage(
+            model = manga.coverUrl?.let { CoreImage(it, manga.sourceId) },
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize().blur(24.dp).alpha(0.3f),
+        )
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, scheme.background))))
+        Column(Modifier.statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 64.dp)) {
+            Row {
+                MangaCover(manga.coverUrl, manga.sourceId, manga.title, Modifier.width(112.dp))
+                Column(Modifier.padding(start = 16.dp).align(Alignment.Bottom)) {
+                    Text(manga.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    val people = (manga.authors + manga.artists).distinct().joinToString()
+                    if (people.isNotEmpty()) {
+                        Text(people, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(statusColor(manga.status)))
+                        Text(statusLabel(manga.status), style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp))
                     }
                 }
             }
-            manga.description?.let { text ->
-                var expanded by rememberSaveable { mutableStateOf(false) }
-                Text(
-                    text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = if (expanded) Int.MAX_VALUE else 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .padding(top = 12.dp)
-                        .animateContentSize()
-                        .combinedClickable(onClick = { expanded = !expanded }),
-                )
+            GenresAndAbout(manga)
+        }
+    }
+}
+
+/** Genre chips and the description, which expands on tap. */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@Composable
+private fun GenresAndAbout(manga: Manga) {
+    val scheme = MaterialTheme.colorScheme
+    Column {
+        if (manga.genres.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 12.dp)) {
+                manga.genres.forEach { genre ->
+                    Text(
+                        genre,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = scheme.onSecondaryContainer,
+                        modifier = Modifier.clip(MaterialTheme.shapes.small).background(scheme.secondaryContainer).padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
             }
+        }
+        manga.description?.let { text ->
+            var expanded by rememberSaveable { mutableStateOf(false) }
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = if (expanded) Int.MAX_VALUE else 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(top = 12.dp)
+                    .animateContentSize()
+                    .combinedClickable(onClick = { expanded = !expanded }),
+            )
         }
     }
 }

@@ -74,7 +74,7 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     // Appearance
     val themeMode = enumPref("ui.theme", ThemeMode.System)
     /** Theme id: bundled (noctra, ember) or installed. */
-    val themeId = Pref("ui.theme_id", "ember") { it }
+    val themeId = Pref("ui.theme_id", "noctra") { it }
     val dynamicColor = boolPref("ui.dynamic_color", false)
     val pureBlack = boolPref("ui.pure_black", false)
 

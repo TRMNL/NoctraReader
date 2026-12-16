@@ -5,6 +5,7 @@
   "version": "1.0.0",
   "description": "Ink black and a hot vermilion accent, like a sunset over a sumi-e page. The light palette is warm paper.",
   "corner_radius": 12,
+  "layout": { "library": "spotlight", "details": "banner" },
   "dark": {
     "primary": "#F4572D",
     "on_primary": "#FFFFFF",
