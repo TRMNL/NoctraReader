@@ -41,6 +41,8 @@ import androidx.navigation.toRoute
 import app.noctra.AppContainer
 import app.noctra.NoctraApplication
 import app.noctra.feature.browse.GlobalSearchScreen
+import app.noctra.feature.changelog.ChangelogScreen
+import app.noctra.feature.changelog.WhatsNewPrompt
 import app.noctra.feature.browse.SourceScreen
 import app.noctra.feature.browse.SourcesScreen
 import app.noctra.feature.details.DetailsScreen
@@ -106,7 +108,9 @@ fun NoctraApp(navController: NavHostController = rememberNavController()) {
         }
     }
 
-    UpdatePrompt()
+    // "What's new" after an update first; the update check waits until it is closed.
+    val showingWhatsNew = WhatsNewPrompt(onOpenLog = { navController.navigate(Route.Changelog) })
+    if (!showingWhatsNew) UpdatePrompt()
 }
 
 private fun NavHostController.navigateTopLevel(route: Route) = navigate(route) {
@@ -143,8 +147,11 @@ private fun NoctraNavHost(nav: NavHostController) {
             GlobalSearchScreen(onBack = nav::popBackStack, onOpenManga = { nav.navigate(Route.Details(it)) })
         }
         composable<Route.Plugins> { PluginsScreen() }
-        composable<Route.Settings> { SettingsScreen(onOpenThemes = { nav.navigate(Route.Themes) }) }
+        composable<Route.Settings> {
+            SettingsScreen(onOpenThemes = { nav.navigate(Route.Themes) }, onOpenChangelog = { nav.navigate(Route.Changelog) })
+        }
         composable<Route.Themes> { ThemesScreen(onBack = nav::popBackStack) }
+        composable<Route.Changelog> { ChangelogScreen(onBack = nav::popBackStack) }
 
         composable<Route.Source> { entry ->
             val route = entry.toRoute<Route.Source>()

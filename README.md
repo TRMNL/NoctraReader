@@ -94,10 +94,17 @@ is picked up by the next Gradle build.
 
 | Workflow | Trigger | Does |
 |---|---|---|
-| `ci.yml` | Push or PR | fmt, clippy, and tests; debug APK |
-| `release.yml` | A `vX.Y.Z` tag | Signed release APKs (per ABI plus universal) on a GitHub Release |
+| `ci.yml` | Push or PR | Update log entry; fmt, clippy, and tests; debug APK |
+| `release.yml` | A `vX.Y.Z` tag | Signed release APKs (per ABI plus universal) on a GitHub Release, with notes from `CHANGELOG.md` |
 
-**To ship a version**, push a tag. The app's version comes from the tag:
+**To ship a version**:
+
+1. Add a `## X.Y.Z — YYYY-MM-DD` section to [`CHANGELOG.md`](CHANGELOG.md) with what's
+   new, improved or fixed, and set `noctra.version` in `android/gradle.properties` to
+   the same version. The app shows that section as "What's new" after it updates, and
+   lists every version under *More → About → Update log*. CI fails if the version in
+   `gradle.properties` has no section, and the release workflow refuses a tag without one.
+2. Push a tag. The app's version comes from the tag:
 
 ```
 git tag v0.2.0 && git push origin v0.2.0

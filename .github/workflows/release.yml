@@ -23,6 +23,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # Fails before the long build if CHANGELOG.md has no section for this version.
+      - name: Release notes from CHANGELOG.md
+        run: python3 .github/scripts/release_notes.py "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+
       - uses: ./.github/actions/setup-android-rust
 
       - name: Restore signing key
@@ -68,5 +73,5 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" dist/* \
             --title "Noctra ${GITHUB_REF_NAME#v}" \
-            --generate-notes \
+            --notes-file "$RUNNER_TEMP/notes.md" \
             --verify-tag

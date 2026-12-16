@@ -98,7 +98,21 @@ val generateUniffiBindings by tasks.registering(Exec::class) {
     outputs.dir(out)
 }
 
-tasks.named("preBuild") { dependsOn(generateUniffiBindings) }
+// ---- Update log ------------------------------------------------------------------
+// CHANGELOG.md at the repository root is bundled as an asset, so "What's new" and the
+// update log work offline and always match the installed version.
+
+val changelogAssets = layout.buildDirectory.dir("generated/changelog/assets")
+
+val copyChangelog by tasks.registering(Copy::class) {
+    group = "build"
+    description = "Bundles CHANGELOG.md as the app's update log."
+    from(rustRoot.resolve("CHANGELOG.md"))
+    rename { "changelog.md" }
+    into(changelogAssets)
+}
+
+tasks.named("preBuild") { dependsOn(generateUniffiBindings, copyChangelog) }
 
 // ---- Android ---------------------------------------------------------------------
 
@@ -165,6 +179,7 @@ android {
     sourceSets["main"].apply {
         jniLibs.srcDir(rustJniLibs)
         java.srcDir(uniffiKotlin)
+        assets.srcDir(changelogAssets)
     }
 
     compileOptions {
