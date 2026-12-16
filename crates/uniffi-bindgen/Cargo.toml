@@ -1,0 +1,10 @@
+[package]
+name = "uniffi-bindgen"
+description = "Generates the Kotlin bindings for noctra-core (run by the Android Gradle build)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+uniffi = { version = "0.33", features = ["cli"] }

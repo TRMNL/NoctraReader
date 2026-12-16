@@ -1,0 +1,264 @@
+//! The FFI surface: one object, [`NoctraCore`], exported to Kotlin through UniFFI.
+//!
+//! Every method is a thin delegation to [`App`]. Async methods run on the
+//! core's own Tokio runtime and surface in Kotlin as `suspend` functions.
+//! Synchronous methods only touch the local database: they are fast, but
+//! the app still calls them off the main thread.
+
+use crate::error::Result;
+use crate::model::*;
+use crate::services::{App, MangaWithChapters};
+use std::future::Future;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+pub use crate::services::Listing;
+
+#[derive(uniffi::Object)]
+pub struct NoctraCore {
+    rt: tokio::runtime::Runtime,
+    app: Arc<App>,
+}
+
+impl NoctraCore {
+    /// Runs `f` on the core runtime and awaits it from any executor.
+    async fn run<T, F, Fut>(&self, f: F) -> Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(Arc<App>) -> Fut,
+        Fut: Future<Output = Result<T>> + Send + 'static,
+    {
+        self.rt.spawn(f(self.app.clone())).await?
+    }
+}
+
+#[uniffi::export]
+impl NoctraCore {
+    #[uniffi::constructor]
+    pub fn new(config: CoreConfig) -> Result<Arc<Self>> {
+        init_logging();
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(4)
+            .thread_name("noctra-core")
+            .enable_all()
+            .build()?;
+        let app = App::new(config, rt.handle().clone())?;
+        log::info!("core started");
+        Ok(Arc::new(Self { rt, app }))
+    }
+
+    // ---------------------------------------------------------------- plugins
+
+    pub fn plugin_repos(&self) -> Result<Vec<PluginRepo>> {
+        self.app.plugins.repos()
+    }
+
+    pub async fn add_plugin_repo(&self, url: String) -> Result<PluginRepo> {
+        self.run(move |app| async move { app.plugins.add_repo(&url).await }).await
+    }
+
+    pub fn remove_plugin_repo(&self, url: String) -> Result<()> {
+        self.app.plugins.remove_repo(&url)
+    }
+
+    pub async fn plugin_catalog(&self) -> Result<PluginCatalog> {
+        self.run(|app| async move { app.plugins.catalog().await }).await
+    }
+
+    pub async fn install_plugin(&self, repo_url: String, plugin_id: String) -> Result<SourceItem> {
+        self.run(move |app| async move { app.plugins.install(&repo_url, &plugin_id).await }).await
+    }
+
+    pub fn uninstall_plugin(&self, plugin_id: String) -> Result<()> {
+        self.app.plugins.uninstall(&plugin_id)
+    }
+
+    pub fn sources(&self) -> Result<Vec<SourceItem>> {
+        self.app.plugins.sources()
+    }
+
+    // ---------------------------------------------------------------- browse
+
+    pub async fn browse(&self, source_id: String, listing: Listing, page: u32) -> Result<MangaCardPage> {
+        self.run(move |app| async move { app.browse(&source_id, listing, page).await }).await
+    }
+
+    pub async fn search(&self, source_id: String, query: String, page: u32) -> Result<MangaCardPage> {
+        self.run(move |app| async move { app.search(&source_id, &query, page).await }).await
+    }
+
+    pub fn open_manga(&self, card: MangaCard) -> Result<Manga> {
+        self.app.open_manga(&card)
+    }
+
+    pub fn manga(&self, manga_id: i64) -> Result<MangaWithChapters> {
+        self.app.manga_with_chapters(manga_id)
+    }
+
+    pub async fn refresh_manga(&self, manga_id: i64) -> Result<MangaWithChapters> {
+        self.run(move |app| async move { app.refresh_manga(manga_id).await }).await
+    }
+
+    // ---------------------------------------------------------------- library
+
+    pub fn library(&self, sort: LibrarySort, query: Option<String>) -> Result<Vec<LibraryItem>> {
+        self.app.db.library(sort, query.as_deref())
+    }
+
+    pub fn set_in_library(&self, manga_id: i64, in_library: bool) -> Result<Manga> {
+        self.app.set_in_library(manga_id, in_library)
+    }
+
+    pub async fn update_library(&self) -> Result<LibraryUpdateResult> {
+        self.run(|app| async move { app.update_library().await }).await
+    }
+
+    /// The chapter "Continue reading" should open.
+    pub fn next_chapter(&self, manga_id: i64) -> Result<Option<Chapter>> {
+        self.app.db.next_chapter(manga_id)
+    }
+
+    // ---------------------------------------------------------------- reader
+
+    pub fn chapter(&self, chapter_id: i64) -> Result<Chapter> {
+        self.app.db.chapter(chapter_id)
+    }
+
+    pub async fn chapter_pages(&self, chapter_id: i64) -> Result<Vec<PageRef>> {
+        self.run(move |app| async move { app.chapter_pages(chapter_id).await }).await
+    }
+
+    pub async fn render_page(&self, page: PageRef, options: PageRenderOptions) -> Result<RenderedPage> {
+        self.run(move |app| async move { app.render_page(&page, options).await }).await
+    }
+
+    pub async fn image_bytes(&self, url: String, source_id: Option<String>) -> Result<Vec<u8>> {
+        self.run(move |app| async move { app.image_bytes(&url, source_id.as_deref()).await }).await
+    }
+
+    pub fn set_progress(&self, chapter_id: i64, page: u32) -> Result<()> {
+        self.app.set_progress(chapter_id, page)
+    }
+
+    pub fn set_chapters_read(&self, chapter_ids: Vec<i64>, read: bool) -> Result<()> {
+        self.app.set_chapters_read(&chapter_ids, read)
+    }
+
+    pub fn mark_previous_read(&self, chapter_id: i64) -> Result<()> {
+        self.app.mark_previous_read(chapter_id)
+    }
+
+    pub fn set_bookmarked(&self, chapter_id: i64, bookmarked: bool) -> Result<()> {
+        self.app.db.set_bookmarked(chapter_id, bookmarked)
+    }
+
+    // ---------------------------------------------------------------- tracking
+
+    /// Tracker services available in this build (e.g. `["myanimelist"]`).
+    pub fn trackers(&self) -> Vec<String> {
+        self.app.trackers.services()
+    }
+
+    pub fn tracker_auth_url(&self, service: String) -> Result<String> {
+        self.app.trackers.auth_url(&service)
+    }
+
+    pub async fn tracker_finish_auth(&self, service: String, callback_url: String) -> Result<TrackerAccount> {
+        self.run(move |app| async move { app.trackers.finish_auth(&service, &callback_url).await }).await
+    }
+
+    pub fn tracker_account(&self, service: String) -> Result<Option<TrackerAccount>> {
+        self.app.trackers.account(&service)
+    }
+
+    pub fn tracker_logout(&self, service: String) -> Result<()> {
+        self.app.trackers.logout(&service)
+    }
+
+    pub async fn tracker_search(&self, service: String, query: String) -> Result<Vec<TrackSearchResult>> {
+        self.run(move |app| async move { app.trackers.search(&service, &query).await }).await
+    }
+
+    pub async fn tracker_bind(&self, service: String, manga_id: i64, remote_id: i64) -> Result<Track> {
+        self.run(move |app| async move { app.trackers.bind(&service, manga_id, remote_id).await }).await
+    }
+
+    pub fn tracker_track(&self, service: String, manga_id: i64) -> Result<Option<Track>> {
+        self.app.trackers.track(&service, manga_id)
+    }
+
+    pub async fn tracker_update(
+        &self,
+        service: String,
+        manga_id: i64,
+        status: TrackStatus,
+        score: u32,
+        chapters_read: u32,
+    ) -> Result<Track> {
+        self.run(move |app| async move { app.trackers.update(&service, manga_id, status, score, chapters_read).await })
+            .await
+    }
+
+    pub fn tracker_unbind(&self, service: String, manga_id: i64) -> Result<()> {
+        self.app.trackers.unbind(&service, manga_id)
+    }
+
+    // ---------------------------------------------------------------- app updates
+
+    pub async fn check_for_update(&self) -> Result<Option<UpdateInfo>> {
+        self.run(|app| async move {
+            crate::updater::check(&app.http, &app.config.update_repo, &app.config.app_version).await
+        })
+        .await
+    }
+
+    pub async fn download_update(
+        &self,
+        info: UpdateInfo,
+        dest_path: String,
+        progress: Arc<dyn DownloadProgress>,
+    ) -> Result<()> {
+        self.run(move |app| async move {
+            crate::updater::download(&app.http, &info, &PathBuf::from(dest_path), progress.as_ref()).await
+        })
+        .await
+    }
+
+    // ---------------------------------------------------------------- network & storage
+
+    /// Hands cookies from the WebView to the core (after an anti-bot check).
+    pub fn set_cookies(&self, url: String, cookie_header: String) -> Result<()> {
+        self.app.set_cookies(&url, &cookie_header)
+    }
+
+    pub fn clear_cookies(&self) -> Result<()> {
+        self.app.db.clear_cookies()
+    }
+
+    pub fn user_agent(&self) -> String {
+        self.app.http.user_agent().to_owned()
+    }
+
+    pub fn image_cache_size(&self) -> u64 {
+        self.app.http.image_cache().size()
+    }
+
+    pub fn clear_image_cache(&self) {
+        self.app.http.image_cache().clear()
+    }
+
+    pub fn get_setting(&self, key: String) -> Result<Option<String>> {
+        self.app.db.get_setting(&key)
+    }
+
+    pub fn set_setting(&self, key: String, value: String) -> Result<()> {
+        self.app.db.set_setting(&key, &value)
+    }
+}
+
+fn init_logging() {
+    #[cfg(target_os = "android")]
+    android_logger::init_once(
+        android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("noctra-core"),
+    );
+}

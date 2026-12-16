@@ -1,0 +1,132 @@
+# Noctra
+
+A manga reader for Android, written mostly in Rust and C++. Sources are plugins that
+you install from a GitHub-hosted plugin repository. It also has a library with update
+checks, a fast tiled page renderer, MyAnimeList tracking, and an in-app updater that
+installs new GitHub releases.
+
+This repository is the app. The source plugins, such as Asura Scans, live in a second
+repository, **noctra-plugins**, which builds against `crates/plugin-sdk` from here. Clone
+both into the same folder:
+
+```
+some-folder/
+  noctra/            this repository
+  noctra-plugins/    source plugins + plugin repository publishing
+```
+
+## Architecture
+
+```
+┌──────────────────────── Android app (Kotlin, Jetpack Compose) ────────────────────────┐
+│  Screens + ViewModels only: draws UI, hands work to the core, shows WebView/CustomTabs│
+└───────────────────────────────────────┬───────────────────────────────────────────────┘
+                                        │ UniFFI (generated Kotlin, suspend functions)
+┌───────────────────────────────────────▼───────────────────────────────────────────────┐
+│ noctra-core (Rust)                                                                     │
+│  services/   browse · library · reader       ← use cases, one file each               │
+│  plugins/    repository · manager · runtime  ← GitHub repos, install, wasmi sandbox   │
+│  tracker/    MyAnimeList (OAuth2 PKCE, auto-sync)                                     │
+│  updater     GitHub Releases → APK download                                           │
+│  net/        HTTP client, cookies (Cloudflare hand-off), disk image cache             │
+│  db/         SQLite with versioned migrations                                         │
+│  imaging     decode → trim → resize → tile, using ▼                                   │
+└───────────────┬────────────────────────────────────────────┬──────────────────────────┘
+                │                                            │
+   ┌────────────▼────────────┐                  ┌────────────▼─────────────┐
+   │ imgproc (C++17 kernels) │                  │ plugins (.wasm, sandboxed)│
+   │ margin detection, box/  │                  │ built with plugin-sdk,    │
+   │ bilinear resize, alpha  │                  │ (noctra-plugins repo)     │
+   └─────────────────────────┘                  └───────────────────────────┘
+```
+
+| Path | What it is |
+|---|---|
+| `crates/plugin-api` | Data types and JSON ABI shared by the app and plugins. |
+| `crates/plugin-sdk` | What plugin authors use: the `Source` trait, an HTTP client, and HTML and text helpers. |
+| `crates/imgproc` | C++ image kernels behind a small, safe Rust API. |
+| `crates/core` | Everything the app does, exposed to Kotlin through `api.rs`. |
+| `crates/uniffi-bindgen` | Generates the Kotlin bindings. |
+| `android/` | The Kotlin UI. Gradle builds the Rust core with cargo-ndk. |
+
+Plugins run in a WebAssembly interpreter with a fuel budget and a memory cap. They can
+only make HTTP requests through the host. Plugins ship as `.wasm`, not native code, so
+one build runs on every device and every ABI.
+
+## First-time setup
+
+1. **Replace `OWNER`** in `android/gradle.properties` with your GitHub user name.
+   `noctra.githubRepo` is this repository (`OWNER/noctra`) and `noctra.pluginRepo` is
+   the plugins repository (`OWNER/noctra-plugins`). Release builds in CI fill both in
+   from the account that owns the repository.
+2. **MyAnimeList (optional).** Create a client at <https://myanimelist.net/apiconfig>.
+   Choose the *Android* app type and set the redirect URL to `noctra://mal-auth`.
+   Save the Client ID as the `MAL_CLIENT_ID` repository secret, or put it in
+   `noctra.malClientId` for local builds.
+3. **Signing key for releases.** The updater can only install a new version if it is
+   signed with the same key as the installed one, so create the key once and keep it safe:
+   ```
+   keytool -genkeypair -v -keystore noctra.jks -keyalg RSA -keysize 4096 -validity 36500 -alias noctra
+   ```
+   Then add these repository secrets: `NOCTRA_KEYSTORE_BASE64` (the output of
+   `base64 -w0 noctra.jks`), `NOCTRA_KEYSTORE_PASSWORD`, `NOCTRA_KEY_ALIAS`, and
+   `NOCTRA_KEY_PASSWORD`.
+
+## Building
+
+Rust only (core and C++ kernels):
+
+```
+cargo test --workspace
+```
+
+The plugins are built and tested in the noctra-plugins repository.
+
+The Android app needs the Android SDK, an NDK, and JDK 17:
+
+```
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo install cargo-ndk
+cd android && gradle :app:assembleDebug        # or open android/ in Android Studio
+```
+
+Gradle runs `cargo ndk` and the UniFFI generator on its own, so a change to the Rust code
+is picked up by the next Gradle build.
+
+## CI and releases
+
+| Workflow | Trigger | Does |
+|---|---|---|
+| `ci.yml` | Push or PR | fmt, clippy, and tests; debug APK |
+| `release.yml` | A `vX.Y.Z` tag | Signed release APKs (per ABI plus universal) on a GitHub Release |
+
+**To ship a version**, push a tag. The app's version comes from the tag:
+
+```
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+Installed apps check the Releases page at launch (at most every 12 hours) or from
+Settings. They download the `universal` APK and hand it to the system installer.
+
+**Plugin repository.** Out of the box the app adds
+`https://raw.githubusercontent.com/<owner>/noctra-plugins/repo/index.json`, which the
+noctra-plugins repository publishes. Users can add any other repository from
+*Plugins → Repositories*, either with a full URL or with `owner/repo` shorthand.
+To write a plugin, see `PLUGINS.md` in noctra-plugins.
+
+**SDK changes.** When you change `crates/plugin-sdk` or `crates/plugin-api`, run the
+Plugins workflow in noctra-plugins by hand so the published plugins are rebuilt and
+checked against the new SDK.
+
+## Where to change things
+
+- **Add a screen:** add a route in `ui/navigation/Routes.kt` and a `feature/<name>/`
+  package with a ViewModel and a Screen.
+- **Add a core feature:** add a use case in `crates/core/src/services/`, then a thin method
+  in `api.rs`. The Kotlin binding is regenerated on the next build.
+- **Change the database schema:** add a migration at the end of
+  `crates/core/src/db/migrations.rs`. Never edit a migration that has already shipped.
+- **Add a tracker:** implement it next to `tracker/mal.rs` and register it in `tracker/mod.rs`.
+- **Change the plugin ABI in a breaking way:** bump `ABI_VERSION` in `plugin-api`. The app
+  refuses plugins built for a different ABI, and the catalog hides them.

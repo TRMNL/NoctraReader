@@ -1,0 +1,144 @@
+//! App self-update from GitHub Releases.
+//!
+//! The newest non-draft, non-prerelease release is compared with the
+//! installed version. Its `.apk` asset is downloaded to a path the app picks,
+//! and the app hands that file to the Android package installer.
+
+use crate::error::{CoreError, Result};
+use crate::model::{DownloadProgress, UpdateInfo};
+use crate::net::Http;
+use crate::plugins::is_newer;
+use serde::Deserialize;
+use std::io::Write;
+use std::path::Path;
+
+#[derive(Deserialize)]
+struct Release {
+    tag_name: String,
+    name: Option<String>,
+    body: Option<String>,
+    html_url: String,
+    published_at: Option<String>,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
+    assets: Vec<Asset>,
+}
+
+#[derive(Deserialize)]
+struct Asset {
+    name: String,
+    browser_download_url: String,
+    size: u64,
+}
+
+pub async fn check(http: &Http, repo: &str, current_version: &str) -> Result<Option<UpdateInfo>> {
+    let url = format!("https://api.github.com/repos/{repo}/releases/latest");
+    let res = http
+        .client()
+        .get(&url)
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .send()
+        .await?;
+    match res.status().as_u16() {
+        404 => return Ok(None), // no releases yet
+        403 | 429 => return Err(CoreError::Network { reason: "GitHub rate limit reached, try again later".into() }),
+        s if !(200..300).contains(&s) => {
+            return Err(CoreError::Network { reason: format!("GitHub returned {s}") });
+        }
+        _ => {}
+    }
+    let release: Release = res.json().await?;
+    Ok(select_update(release, current_version))
+}
+
+fn select_update(release: Release, current_version: &str) -> Option<UpdateInfo> {
+    if release.draft || release.prerelease {
+        return None;
+    }
+    let version = release.tag_name.trim_start_matches('v').to_owned();
+    if !is_newer(&version, current_version) {
+        return None;
+    }
+    let apks: Vec<&Asset> = release.assets.iter().filter(|a| a.name.to_ascii_lowercase().ends_with(".apk")).collect();
+    let asset = apks.iter().find(|a| a.name.to_ascii_lowercase().contains("universal")).or_else(|| apks.first())?;
+    Some(UpdateInfo {
+        version,
+        notes: release.body.or(release.name).unwrap_or_default(),
+        published_at: release.published_at,
+        download_url: asset.browser_download_url.clone(),
+        size_bytes: asset.size,
+        page_url: release.html_url,
+    })
+}
+
+/// Streams the APK to `dest`, reporting progress, then atomically moves it into place.
+pub async fn download(http: &Http, info: &UpdateInfo, dest: &Path, progress: &dyn DownloadProgress) -> Result<()> {
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut res = http.client().get(&info.download_url).send().await?;
+    if !res.status().is_success() {
+        return Err(CoreError::Network { reason: format!("download failed with {}", res.status()) });
+    }
+    let total = res.content_length().unwrap_or(info.size_bytes);
+    let tmp = dest.with_extension("part");
+    let mut file = std::fs::File::create(&tmp)?;
+    let mut downloaded = 0u64;
+    progress.on_progress(0, total);
+    while let Some(chunk) = res.chunk().await? {
+        file.write_all(&chunk)?;
+        downloaded += chunk.len() as u64;
+        progress.on_progress(downloaded, total);
+    }
+    file.sync_all()?;
+    drop(file);
+    if total > 0 && downloaded != total {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(CoreError::Network { reason: format!("download incomplete ({downloaded} of {total} bytes)") });
+    }
+    std::fs::rename(&tmp, dest)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn release(tag: &str, assets: &[&str]) -> Release {
+        Release {
+            tag_name: tag.into(),
+            name: Some("Release".into()),
+            body: Some("Notes".into()),
+            html_url: "https://github.com/o/r/releases/tag/x".into(),
+            published_at: None,
+            draft: false,
+            prerelease: false,
+            assets: assets
+                .iter()
+                .map(|n| Asset { name: (*n).into(), browser_download_url: format!("https://dl/{n}"), size: 10 })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn picks_newer_universal_apk() {
+        let r = release("v1.2.0", &["noctra-1.2.0-arm64-v8a.apk", "noctra-1.2.0-universal.apk", "checksums.txt"]);
+        let u = select_update(r, "1.1.9").unwrap();
+        assert_eq!(u.version, "1.2.0");
+        assert_eq!(u.download_url, "https://dl/noctra-1.2.0-universal.apk");
+        assert_eq!(u.notes, "Notes");
+    }
+
+    #[test]
+    fn ignores_same_or_older_and_missing_apk() {
+        assert!(select_update(release("v1.0.0", &["a.apk"]), "1.0.0").is_none());
+        assert!(select_update(release("v0.9.0", &["a.apk"]), "1.0.0").is_none());
+        assert!(select_update(release("v2.0.0", &["notes.txt"]), "1.0.0").is_none());
+        let mut pre = release("v3.0.0", &["a.apk"]);
+        pre.prerelease = true;
+        assert!(select_update(pre, "1.0.0").is_none());
+    }
+}

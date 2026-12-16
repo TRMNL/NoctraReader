@@ -1,0 +1,53 @@
+//! The user's library and background updates.
+
+use super::App;
+use crate::error::Result;
+use crate::model::{LibraryUpdateResult, Manga};
+use noctra_plugin_api::{ChapterEntry, Request};
+use std::sync::Arc;
+use tokio::sync::Semaphore;
+
+/// Concurrent source requests during a library update. Low on purpose: it is
+/// polite to the sites and avoids rate limits.
+const UPDATE_CONCURRENCY: usize = 3;
+
+impl App {
+    pub fn set_in_library(&self, manga_id: i64, in_library: bool) -> Result<Manga> {
+        self.db.set_in_library(manga_id, in_library)?;
+        self.db.manga(manga_id)
+    }
+
+    /// Refreshes the chapter list of every library entry.
+    pub async fn update_library(self: &Arc<Self>) -> Result<LibraryUpdateResult> {
+        let entries = self.db.library_ids()?;
+        let limit = Arc::new(Semaphore::new(UPDATE_CONCURRENCY));
+        let mut tasks = tokio::task::JoinSet::new();
+        for (manga_id, source_id, key) in entries {
+            let (app, limit) = (self.clone(), limit.clone());
+            tasks.spawn(async move {
+                let _permit = limit.acquire_owned().await;
+                let result = async {
+                    let chapters: Vec<ChapterEntry> = app.plugins.call(&source_id, Request::Chapters { key }).await?;
+                    app.db.sync_chapters(manga_id, &chapters)
+                }
+                .await;
+                (manga_id, result)
+            });
+        }
+
+        let mut out = LibraryUpdateResult { checked: 0, new_chapters: 0, failed: Vec::new() };
+        while let Some(joined) = tasks.join_next().await {
+            let (manga_id, result) = joined?;
+            out.checked += 1;
+            match result {
+                Ok(n) => out.new_chapters += n,
+                Err(e) => {
+                    let title = self.db.manga(manga_id).map(|m| m.title).unwrap_or_else(|_| manga_id.to_string());
+                    log::warn!("update failed for {title}: {e}");
+                    out.failed.push(title);
+                }
+            }
+        }
+        Ok(out)
+    }
+}

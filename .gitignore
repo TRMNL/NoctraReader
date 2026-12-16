@@ -1,0 +1,21 @@
+# Rust
+/target/
+
+# Android / Gradle
+.gradle/
+/android/build/
+/android/app/build/
+/android/local.properties
+/android/.idea/
+/android/.kotlin/
+*.iml
+captures/
+
+# Secrets: never commit signing keys
+*.jks
+*.keystore
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/

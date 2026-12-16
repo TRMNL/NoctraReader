@@ -1,0 +1,215 @@
+use super::{Database, now};
+use crate::error::{CoreError, Result};
+use crate::model::Chapter;
+use noctra_plugin_api::ChapterEntry;
+use rusqlite::{OptionalExtension, Row, params};
+
+const CHAPTER_COLUMNS: &str =
+    "id, manga_id, key, title, number, uploaded_at, url, read, bookmarked, last_page, fetched_at";
+
+fn chapter_from_row(r: &Row<'_>) -> rusqlite::Result<Chapter> {
+    Ok(Chapter {
+        id: r.get(0)?,
+        manga_id: r.get(1)?,
+        key: r.get(2)?,
+        title: r.get(3)?,
+        number: r.get(4)?,
+        uploaded_at: r.get(5)?,
+        url: r.get(6)?,
+        read: r.get(7)?,
+        bookmarked: r.get(8)?,
+        last_page: r.get(9)?,
+        fetched_at: r.get(10)?,
+    })
+}
+
+fn display_title(e: &ChapterEntry) -> String {
+    match (&e.title, e.number) {
+        (Some(t), _) if !t.trim().is_empty() => t.trim().to_owned(),
+        (_, Some(n)) => format!("Chapter {}", format_number(n)),
+        _ => e.key.clone(),
+    }
+}
+
+pub(crate) fn format_number(n: f64) -> String {
+    if n.fract() == 0.0 { format!("{}", n as i64) } else { format!("{n}") }
+}
+
+impl Database {
+    /// Chapters of a manga, newest first (source order).
+    pub fn chapters(&self, manga_id: i64) -> Result<Vec<Chapter>> {
+        self.with(|c| {
+            let mut stmt = c.prepare_cached(&format!(
+                "SELECT {CHAPTER_COLUMNS} FROM chapters WHERE manga_id = ?1 ORDER BY source_order ASC"
+            ))?;
+            let rows = stmt.query_map([manga_id], chapter_from_row)?.collect::<rusqlite::Result<_>>()?;
+            Ok(rows)
+        })
+    }
+
+    pub fn chapter(&self, id: i64) -> Result<Chapter> {
+        self.with(|c| {
+            c.query_row(&format!("SELECT {CHAPTER_COLUMNS} FROM chapters WHERE id = ?1"), [id], chapter_from_row)
+                .optional()?
+                .ok_or_else(|| CoreError::not_found(format!("chapter {id}")))
+        })
+    }
+
+    /// Replaces the chapter list with what the source returned, keeping read
+    /// state for chapters that still exist. Returns how many are new.
+    pub fn sync_chapters(&self, manga_id: i64, entries: &[ChapterEntry]) -> Result<u32> {
+        let fetched_at = now();
+        self.with(|c| {
+            let tx = c.transaction()?;
+            let mut added = 0;
+            {
+                let existing: std::collections::HashSet<String> = tx
+                    .prepare_cached("SELECT key FROM chapters WHERE manga_id = ?1")?
+                    .query_map([manga_id], |r| r.get(0))?
+                    .collect::<rusqlite::Result<_>>()?;
+                let mut upsert = tx.prepare_cached(
+                    "INSERT INTO chapters (manga_id, key, title, number, uploaded_at, url, source_order, fetched_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                     ON CONFLICT (manga_id, key) DO UPDATE SET
+                        title = excluded.title,
+                        number = excluded.number,
+                        uploaded_at = COALESCE(chapters.uploaded_at, excluded.uploaded_at),
+                        url = excluded.url,
+                        source_order = excluded.source_order,
+                        fetched_at = excluded.fetched_at",
+                )?;
+                for (order, e) in entries.iter().enumerate() {
+                    if !existing.contains(&e.key) {
+                        added += 1;
+                    }
+                    upsert.execute(params![
+                        manga_id,
+                        e.key,
+                        display_title(e),
+                        e.number,
+                        e.uploaded_at,
+                        e.url,
+                        order as i64,
+                        fetched_at
+                    ])?;
+                }
+                // Chapters the source no longer lists were removed upstream.
+                let listed: std::collections::HashSet<&str> = entries.iter().map(|e| e.key.as_str()).collect();
+                let mut delete = tx.prepare_cached("DELETE FROM chapters WHERE manga_id = ?1 AND key = ?2")?;
+                for gone in existing.iter().filter(|k| !listed.contains(k.as_str())) {
+                    delete.execute(params![manga_id, gone])?;
+                }
+            }
+            tx.commit()?;
+            Ok(added)
+        })
+    }
+
+    pub fn set_chapters_read(&self, ids: &[i64], read: bool) -> Result<()> {
+        self.with(|c| {
+            let tx = c.transaction()?;
+            {
+                let mut stmt = tx.prepare_cached(
+                    "UPDATE chapters SET read = ?2, last_page = CASE WHEN ?2 THEN last_page ELSE 0 END,
+                        last_read_at = CASE WHEN ?2 THEN ?3 ELSE last_read_at END
+                     WHERE id = ?1",
+                )?;
+                for id in ids {
+                    stmt.execute(params![id, read, now()])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    /// Marks every chapter numbered at or below `chapter_id`'s as read ("mark previous as read").
+    pub fn mark_previous_read(&self, chapter_id: i64) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "UPDATE chapters SET read = 1, last_read_at = COALESCE(last_read_at, ?2)
+                 WHERE manga_id = (SELECT manga_id FROM chapters WHERE id = ?1)
+                   AND source_order >= (SELECT source_order FROM chapters WHERE id = ?1)",
+                params![chapter_id, now()],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn set_bookmarked(&self, chapter_id: i64, bookmarked: bool) -> Result<()> {
+        self.with(|c| {
+            c.execute("UPDATE chapters SET bookmarked = ?2 WHERE id = ?1", params![chapter_id, bookmarked])?;
+            Ok(())
+        })
+    }
+
+    pub fn set_progress(&self, chapter_id: i64, page: u32) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "UPDATE chapters SET last_page = ?2, last_read_at = ?3 WHERE id = ?1",
+                params![chapter_id, page, now()],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Highest chapter number marked read, for tracker sync.
+    pub fn max_read_number(&self, manga_id: i64) -> Result<Option<f64>> {
+        self.with(|c| {
+            Ok(c.query_row("SELECT MAX(number) FROM chapters WHERE manga_id = ?1 AND read = 1", [manga_id], |r| {
+                r.get(0)
+            })?)
+        })
+    }
+
+    /// The chapter to continue with: the oldest unread one, else the most recently read.
+    pub fn next_chapter(&self, manga_id: i64) -> Result<Option<Chapter>> {
+        self.with(|c| {
+            Ok(c.query_row(
+                &format!(
+                    "SELECT {CHAPTER_COLUMNS} FROM chapters WHERE manga_id = ?1
+                     ORDER BY read ASC, CASE WHEN read = 0 THEN -source_order ELSE 0 END ASC,
+                              last_read_at DESC
+                     LIMIT 1"
+                ),
+                [manga_id],
+                chapter_from_row,
+            )
+            .optional()?)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use noctra_plugin_api::MangaEntry;
+
+    fn ch(key: &str, n: f64) -> ChapterEntry {
+        ChapterEntry { key: key.into(), number: Some(n), ..Default::default() }
+    }
+
+    #[test]
+    fn sync_keeps_read_state_and_counts_new() {
+        let db = Database::in_memory().unwrap();
+        let m = db.ensure_manga("s", &MangaEntry { key: "/m".into(), title: "M".into(), cover_url: None }).unwrap();
+
+        assert_eq!(db.sync_chapters(m, &[ch("/2", 2.0), ch("/1", 1.0)]).unwrap(), 2);
+        let list = db.chapters(m).unwrap();
+        assert_eq!(list[0].title, "Chapter 2");
+        db.set_chapters_read(&[list[1].id], true).unwrap();
+
+        assert_eq!(db.sync_chapters(m, &[ch("/3", 3.0), ch("/2", 2.0), ch("/1", 1.0)]).unwrap(), 1);
+        let list = db.chapters(m).unwrap();
+        assert_eq!(list.len(), 3);
+        assert!(list[2].read, "read state survives a refresh");
+        assert_eq!(db.max_read_number(m).unwrap(), Some(1.0));
+        assert_eq!(db.next_chapter(m).unwrap().unwrap().key, "/2", "oldest unread");
+
+        db.mark_previous_read(list[0].id).unwrap();
+        assert!(db.chapters(m).unwrap().iter().all(|c| c.read));
+
+        assert_eq!(db.sync_chapters(m, &[ch("/3", 3.0)]).unwrap(), 0);
+        assert_eq!(db.chapters(m).unwrap().len(), 1, "chapters removed upstream are dropped");
+    }
+}

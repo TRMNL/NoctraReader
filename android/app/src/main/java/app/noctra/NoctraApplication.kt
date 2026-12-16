@@ -1,0 +1,38 @@
+package app.noctra
+
+import android.app.Application
+import app.noctra.data.CoreImageFetcher
+import app.noctra.data.CoreImageKeyer
+import app.noctra.feature.library.LibraryUpdateWorker
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.request.crossfade
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+class NoctraApplication : Application(), SingletonImageLoader.Factory {
+
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+        // Open the database and load plugins off the main thread before the first screen needs them.
+        container.scope.launch(Dispatchers.IO) {
+            container.core
+            LibraryUpdateWorker.schedule(this@NoctraApplication, container.settings.autoUpdateLibrary.value)
+        }
+    }
+
+    /** Covers and icons are fetched by the Rust core (shared cookies, cache and Referer rules). */
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components {
+                add(CoreImageKeyer())
+                add(CoreImageFetcher.Factory { container.core })
+            }
+            .crossfade(true)
+            .build()
+}

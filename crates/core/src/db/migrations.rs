@@ -1,0 +1,115 @@
+//! Schema migrations, tracked with `PRAGMA user_version`.
+//!
+//! To change the schema, append a new entry to [`MIGRATIONS`]. Never edit one
+//! that has shipped.
+
+use crate::error::Result;
+use rusqlite::Connection;
+
+const MIGRATIONS: &[&str] = &[
+    // 1: initial schema
+    r#"
+    CREATE TABLE manga (
+        id                 INTEGER PRIMARY KEY,
+        source_id          TEXT NOT NULL,
+        key                TEXT NOT NULL,
+        title              TEXT NOT NULL,
+        cover_url          TEXT,
+        url                TEXT,
+        description        TEXT,
+        authors            TEXT NOT NULL DEFAULT '[]',
+        artists            TEXT NOT NULL DEFAULT '[]',
+        genres             TEXT NOT NULL DEFAULT '[]',
+        status             TEXT NOT NULL DEFAULT 'unknown',
+        in_library         INTEGER NOT NULL DEFAULT 0,
+        added_at           INTEGER,
+        details_fetched_at INTEGER,
+        UNIQUE (source_id, key)
+    );
+    CREATE INDEX manga_library ON manga (in_library);
+
+    CREATE TABLE chapters (
+        id           INTEGER PRIMARY KEY,
+        manga_id     INTEGER NOT NULL REFERENCES manga (id) ON DELETE CASCADE,
+        key          TEXT NOT NULL,
+        title        TEXT NOT NULL,
+        number       REAL,
+        uploaded_at  INTEGER,
+        url          TEXT,
+        source_order INTEGER NOT NULL DEFAULT 0,
+        read         INTEGER NOT NULL DEFAULT 0,
+        bookmarked   INTEGER NOT NULL DEFAULT 0,
+        last_page    INTEGER NOT NULL DEFAULT 0,
+        last_read_at INTEGER,
+        fetched_at   INTEGER NOT NULL,
+        UNIQUE (manga_id, key)
+    );
+    CREATE INDEX chapters_manga ON chapters (manga_id);
+
+    CREATE TABLE tracks (
+        manga_id       INTEGER NOT NULL REFERENCES manga (id) ON DELETE CASCADE,
+        service        TEXT NOT NULL,
+        remote_id      INTEGER NOT NULL,
+        title          TEXT NOT NULL,
+        status         TEXT NOT NULL,
+        score          INTEGER NOT NULL DEFAULT 0,
+        chapters_read  INTEGER NOT NULL DEFAULT 0,
+        total_chapters INTEGER,
+        PRIMARY KEY (manga_id, service)
+    );
+
+    CREATE TABLE plugin_repos (
+        url      TEXT PRIMARY KEY,
+        name     TEXT NOT NULL,
+        added_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE plugins (
+        id              TEXT PRIMARY KEY,
+        name            TEXT NOT NULL,
+        version         TEXT NOT NULL,
+        lang            TEXT NOT NULL,
+        nsfw            INTEGER NOT NULL,
+        base_url        TEXT NOT NULL,
+        supports_latest INTEGER NOT NULL,
+        icon_url        TEXT,
+        repo_url        TEXT NOT NULL,
+        sha256          TEXT NOT NULL,
+        installed_at    INTEGER NOT NULL
+    );
+
+    CREATE TABLE kv (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );
+
+    CREATE TABLE cookies (
+        url    TEXT PRIMARY KEY,
+        header TEXT NOT NULL
+    );
+    "#,
+];
+
+pub fn run(conn: &mut Connection) -> Result<()> {
+    let current: usize = conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))? as usize;
+    for (i, sql) in MIGRATIONS.iter().enumerate().skip(current) {
+        let tx = conn.transaction()?;
+        tx.execute_batch(sql)?;
+        tx.pragma_update(None, "user_version", (i + 1) as i64)?;
+        tx.commit()?;
+        log::info!("database migrated to version {}", i + 1);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn migrations_are_idempotent() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        super::run(&mut conn).unwrap();
+        super::run(&mut conn).unwrap();
+        let v: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        assert_eq!(v as usize, super::MIGRATIONS.len());
+    }
+}

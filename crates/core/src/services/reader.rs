@@ -1,0 +1,68 @@
+//! Reading: page lists, page images, progress and tracker sync.
+
+use super::App;
+use crate::error::Result;
+use crate::imaging;
+use crate::model::{HttpHeader, PageRef, PageRenderOptions, RenderedPage};
+use noctra_plugin_api::{PageEntry, Request};
+use std::sync::Arc;
+
+impl App {
+    pub async fn chapter_pages(&self, chapter_id: i64) -> Result<Vec<PageRef>> {
+        let chapter = self.db.chapter(chapter_id)?;
+        let manga = self.db.manga(chapter.manga_id)?;
+        let pages: Vec<PageEntry> =
+            self.plugins.call(&manga.source_id, Request::Pages { chapter_key: chapter.key }).await?;
+        Ok(pages
+            .into_iter()
+            .map(|p| PageRef {
+                index: p.index,
+                url: p.url,
+                headers: p.headers.into_iter().map(|(name, value)| HttpHeader { name, value }).collect(),
+            })
+            .collect())
+    }
+
+    /// Downloads (or loads from cache) and renders one page for display.
+    pub async fn render_page(&self, page: &PageRef, options: PageRenderOptions) -> Result<RenderedPage> {
+        let headers: Vec<(String, String)> = page.headers.iter().map(|h| (h.name.clone(), h.value.clone())).collect();
+        let bytes = self.http.image(&page.url, &headers).await?;
+        imaging::sniff_image(&bytes)?;
+        tokio::task::spawn_blocking(move || imaging::render_page(&bytes, options)).await?
+    }
+
+    /// Raw image bytes (covers, icons), cached on disk. `source_id` adds the source's Referer.
+    pub async fn image_bytes(&self, url: &str, source_id: Option<&str>) -> Result<Vec<u8>> {
+        let referer = match source_id {
+            Some(id) => self.db.installed_plugin(id)?.map(|p| format!("{}/", p.base_url.trim_end_matches('/'))),
+            None => None,
+        };
+        let headers: Vec<(String, String)> = referer.into_iter().map(|r| ("Referer".to_owned(), r)).collect();
+        self.http.image(url, &headers).await
+    }
+
+    pub fn set_progress(&self, chapter_id: i64, page: u32) -> Result<()> {
+        self.db.set_progress(chapter_id, page)
+    }
+
+    /// Marks chapters read/unread and pushes progress to trackers in the background.
+    pub fn set_chapters_read(self: &Arc<Self>, chapter_ids: &[i64], read: bool) -> Result<()> {
+        self.db.set_chapters_read(chapter_ids, read)?;
+        if read {
+            self.sync_trackers_for(chapter_ids.first().copied());
+        }
+        Ok(())
+    }
+
+    pub fn mark_previous_read(self: &Arc<Self>, chapter_id: i64) -> Result<()> {
+        self.db.mark_previous_read(chapter_id)?;
+        self.sync_trackers_for(Some(chapter_id));
+        Ok(())
+    }
+
+    fn sync_trackers_for(self: &Arc<Self>, chapter_id: Option<i64>) {
+        let Some(manga_id) = chapter_id.and_then(|id| self.db.chapter(id).ok()).map(|c| c.manga_id) else { return };
+        let app = self.clone();
+        self.rt.spawn(async move { app.trackers.sync_progress(manga_id).await });
+    }
+}

@@ -1,0 +1,216 @@
+use super::{Database, from_json, now, to_json};
+use crate::error::{CoreError, Result};
+use crate::model::{LibraryItem, LibrarySort, Manga, MangaStatus};
+use noctra_plugin_api::{MangaDetails, MangaEntry};
+use rusqlite::{OptionalExtension, Row, params};
+
+const MANGA_COLUMNS: &str = "id, source_id, key, title, cover_url, url, description, authors, artists, \
+     genres, status, in_library, added_at, details_fetched_at";
+
+fn manga_from_row(r: &Row<'_>) -> rusqlite::Result<Manga> {
+    Ok(Manga {
+        id: r.get(0)?,
+        source_id: r.get(1)?,
+        key: r.get(2)?,
+        title: r.get(3)?,
+        cover_url: r.get(4)?,
+        url: r.get(5)?,
+        description: r.get(6)?,
+        authors: from_json(r.get(7)?),
+        artists: from_json(r.get(8)?),
+        genres: from_json(r.get(9)?),
+        status: MangaStatus::from_str(&r.get::<_, String>(10)?),
+        in_library: r.get(11)?,
+        added_at: r.get(12)?,
+        details_fetched_at: r.get(13)?,
+    })
+}
+
+impl Database {
+    pub fn manga(&self, id: i64) -> Result<Manga> {
+        self.with(|c| {
+            c.query_row(&format!("SELECT {MANGA_COLUMNS} FROM manga WHERE id = ?1"), [id], manga_from_row)
+                .optional()?
+                .ok_or_else(|| CoreError::not_found(format!("manga {id}")))
+        })
+    }
+
+    pub fn find_manga(&self, source_id: &str, key: &str) -> Result<Option<Manga>> {
+        self.with(|c| {
+            Ok(c.query_row(
+                &format!("SELECT {MANGA_COLUMNS} FROM manga WHERE source_id = ?1 AND key = ?2"),
+                params![source_id, key],
+                manga_from_row,
+            )
+            .optional()?)
+        })
+    }
+
+    /// Ensures a row exists for a listing entry and returns its id. Existing
+    /// details are kept; only a missing cover is filled in.
+    pub fn ensure_manga(&self, source_id: &str, entry: &MangaEntry) -> Result<i64> {
+        self.with(|c| {
+            c.execute(
+                "INSERT INTO manga (source_id, key, title, cover_url) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (source_id, key) DO UPDATE SET
+                    cover_url = COALESCE(manga.cover_url, excluded.cover_url)",
+                params![source_id, entry.key, entry.title, entry.cover_url],
+            )?;
+            Ok(c.query_row(
+                "SELECT id FROM manga WHERE source_id = ?1 AND key = ?2",
+                params![source_id, entry.key],
+                |r| r.get(0),
+            )?)
+        })
+    }
+
+    /// Stores freshly fetched details, keeping library state.
+    pub fn save_details(&self, source_id: &str, d: &MangaDetails) -> Result<i64> {
+        let status = MangaStatus::from(d.status).as_str();
+        self.with(|c| {
+            c.execute(
+                "INSERT INTO manga (source_id, key, title, cover_url, url, description, authors, artists,
+                                    genres, status, details_fetched_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                 ON CONFLICT (source_id, key) DO UPDATE SET
+                    title = excluded.title,
+                    cover_url = COALESCE(excluded.cover_url, manga.cover_url),
+                    url = excluded.url,
+                    description = excluded.description,
+                    authors = excluded.authors,
+                    artists = excluded.artists,
+                    genres = excluded.genres,
+                    status = excluded.status,
+                    details_fetched_at = excluded.details_fetched_at",
+                params![
+                    source_id,
+                    d.key,
+                    d.title,
+                    d.cover_url,
+                    d.url,
+                    d.description,
+                    to_json(&d.authors),
+                    to_json(&d.artists),
+                    to_json(&d.genres),
+                    status,
+                    now()
+                ],
+            )?;
+            Ok(c.query_row("SELECT id FROM manga WHERE source_id = ?1 AND key = ?2", params![source_id, d.key], |r| {
+                r.get(0)
+            })?)
+        })
+    }
+
+    pub fn set_in_library(&self, manga_id: i64, in_library: bool) -> Result<()> {
+        self.with(|c| {
+            let changed = c.execute(
+                "UPDATE manga SET in_library = ?2,
+                    added_at = CASE WHEN ?2 THEN COALESCE(added_at, ?3) ELSE NULL END
+                 WHERE id = ?1",
+                params![manga_id, in_library, now()],
+            )?;
+            if changed == 0 {
+                return Err(CoreError::not_found(format!("manga {manga_id}")));
+            }
+            Ok(())
+        })
+    }
+
+    /// Keys of library manga for `source_id`, for marking listing items.
+    pub fn library_keys(&self, source_id: &str) -> Result<std::collections::HashSet<String>> {
+        self.with(|c| {
+            let mut stmt = c.prepare_cached("SELECT key FROM manga WHERE source_id = ?1 AND in_library = 1")?;
+            let keys = stmt.query_map([source_id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            Ok(keys)
+        })
+    }
+
+    pub fn library_ids(&self) -> Result<Vec<(i64, String, String)>> {
+        self.with(|c| {
+            let mut stmt = c.prepare("SELECT id, source_id, key FROM manga WHERE in_library = 1")?;
+            let rows =
+                stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
+            Ok(rows)
+        })
+    }
+
+    pub fn library(&self, sort: LibrarySort, query: Option<&str>) -> Result<Vec<LibraryItem>> {
+        let order = match sort {
+            LibrarySort::Title => "m.title COLLATE NOCASE ASC",
+            LibrarySort::LastRead => "last_read_at DESC NULLS LAST, m.title COLLATE NOCASE",
+            LibrarySort::LatestChapter => "latest_upload_at DESC NULLS LAST, m.title COLLATE NOCASE",
+            LibrarySort::Unread => "unread DESC, m.title COLLATE NOCASE",
+            LibrarySort::DateAdded => "m.added_at DESC",
+        };
+        let pattern = query.map(str::trim).filter(|q| !q.is_empty()).map(|q| format!("%{q}%"));
+        self.with(|c| {
+            let sql = format!(
+                "SELECT m.id, m.source_id, m.title, m.cover_url, m.added_at,
+                        COUNT(ch.id) AS total,
+                        COALESCE(SUM(ch.read = 0), 0) AS unread,
+                        MAX(ch.last_read_at) AS last_read_at,
+                        MAX(ch.uploaded_at) AS latest_upload_at
+                 FROM manga m LEFT JOIN chapters ch ON ch.manga_id = m.id
+                 WHERE m.in_library = 1 AND (?1 IS NULL OR m.title LIKE ?1)
+                 GROUP BY m.id
+                 ORDER BY {order}"
+            );
+            let mut stmt = c.prepare(&sql)?;
+            let items = stmt
+                .query_map([pattern], |r| {
+                    Ok(LibraryItem {
+                        manga_id: r.get(0)?,
+                        source_id: r.get(1)?,
+                        title: r.get(2)?,
+                        cover_url: r.get(3)?,
+                        added_at: r.get::<_, Option<i64>>(4)?.unwrap_or_default(),
+                        total_chapters: r.get(5)?,
+                        unread_count: r.get(6)?,
+                        last_read_at: r.get(7)?,
+                        latest_upload_at: r.get(8)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok(items)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(key: &str) -> MangaEntry {
+        MangaEntry { key: key.into(), title: format!("Title {key}"), cover_url: None }
+    }
+
+    #[test]
+    fn ensure_then_details_then_library() {
+        let db = Database::in_memory().unwrap();
+        let id = db.ensure_manga("src", &entry("/a")).unwrap();
+        assert_eq!(db.ensure_manga("src", &entry("/a")).unwrap(), id, "idempotent");
+
+        let details = MangaDetails {
+            key: "/a".into(),
+            title: "Alpha".into(),
+            genres: vec!["Action".into()],
+            status: noctra_plugin_api::PublishStatus::Ongoing,
+            ..Default::default()
+        };
+        assert_eq!(db.save_details("src", &details).unwrap(), id);
+        let m = db.manga(id).unwrap();
+        assert_eq!((m.title.as_str(), m.status, m.genres.len()), ("Alpha", MangaStatus::Ongoing, 1));
+        assert!(!m.in_library);
+
+        db.set_in_library(id, true).unwrap();
+        let lib = db.library(LibrarySort::Title, None).unwrap();
+        assert_eq!(lib.len(), 1);
+        assert!(db.library_keys("src").unwrap().contains("/a"));
+        assert_eq!(db.library(LibrarySort::Title, Some("zzz")).unwrap().len(), 0);
+
+        db.set_in_library(id, false).unwrap();
+        assert!(db.library(LibrarySort::Unread, None).unwrap().is_empty());
+        assert!(matches!(db.set_in_library(999, true), Err(CoreError::NotFound { .. })));
+    }
+}

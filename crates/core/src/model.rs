@@ -1,0 +1,293 @@
+//! Records exchanged with the app. They are plain data; behaviour lives in services.
+
+use noctra_plugin_api::PublishStatus;
+
+/// Startup configuration, provided by the app from its build config.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct CoreConfig {
+    /// Private, persistent directory (database, plugins).
+    pub data_dir: String,
+    /// Disposable cache directory (images, downloads).
+    pub cache_dir: String,
+    /// Installed app version, e.g. `1.2.0`.
+    pub app_version: String,
+    /// `owner/repo` that publishes app releases.
+    pub update_repo: String,
+    /// Plugin repository added on first launch (URL of an `index.json`).
+    pub default_plugin_repo: String,
+    /// MyAnimeList API client ID; empty disables MAL.
+    pub mal_client_id: String,
+    /// Redirect URI registered for the MAL client, e.g. `noctra://mal-auth`.
+    pub mal_redirect_uri: String,
+    /// User agent for every request. It must match the WebView's so solved challenges stay valid.
+    pub user_agent: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MangaStatus {
+    Unknown,
+    Ongoing,
+    Completed,
+    Hiatus,
+    Cancelled,
+}
+
+impl From<PublishStatus> for MangaStatus {
+    fn from(s: PublishStatus) -> Self {
+        match s {
+            PublishStatus::Unknown => Self::Unknown,
+            PublishStatus::Ongoing => Self::Ongoing,
+            PublishStatus::Completed => Self::Completed,
+            PublishStatus::Hiatus => Self::Hiatus,
+            PublishStatus::Cancelled => Self::Cancelled,
+        }
+    }
+}
+
+impl MangaStatus {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::Ongoing => "ongoing",
+            Self::Completed => "completed",
+            Self::Hiatus => "hiatus",
+            Self::Cancelled => "cancelled",
+        }
+    }
+
+    pub(crate) fn from_str(s: &str) -> Self {
+        PublishStatus::parse(s).into()
+    }
+}
+
+/// An installed source, ready to browse.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SourceItem {
+    pub id: String,
+    pub name: String,
+    pub lang: String,
+    pub version: String,
+    pub base_url: String,
+    pub icon_url: Option<String>,
+    pub nsfw: bool,
+    pub supports_latest: bool,
+}
+
+/// A manga in a browse or search listing.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MangaCard {
+    pub source_id: String,
+    pub key: String,
+    pub title: String,
+    pub cover_url: Option<String>,
+    pub in_library: bool,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MangaCardPage {
+    pub items: Vec<MangaCard>,
+    pub has_next: bool,
+}
+
+/// Full manga record as stored in the database.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Manga {
+    pub id: i64,
+    pub source_id: String,
+    pub key: String,
+    pub title: String,
+    pub cover_url: Option<String>,
+    pub url: Option<String>,
+    pub description: Option<String>,
+    pub authors: Vec<String>,
+    pub artists: Vec<String>,
+    pub genres: Vec<String>,
+    pub status: MangaStatus,
+    pub in_library: bool,
+    pub added_at: Option<i64>,
+    pub details_fetched_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Chapter {
+    pub id: i64,
+    pub manga_id: i64,
+    pub key: String,
+    pub title: String,
+    pub number: Option<f64>,
+    pub uploaded_at: Option<i64>,
+    pub url: Option<String>,
+    pub read: bool,
+    pub bookmarked: bool,
+    /// Last page viewed (0-based), for resuming.
+    pub last_page: u32,
+    pub fetched_at: i64,
+}
+
+/// A library tile.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct LibraryItem {
+    pub manga_id: i64,
+    pub source_id: String,
+    pub title: String,
+    pub cover_url: Option<String>,
+    pub unread_count: u32,
+    pub total_chapters: u32,
+    pub last_read_at: Option<i64>,
+    pub latest_upload_at: Option<i64>,
+    pub added_at: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum LibrarySort {
+    Title,
+    LastRead,
+    LatestChapter,
+    Unread,
+    DateAdded,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct LibraryUpdateResult {
+    pub checked: u32,
+    pub new_chapters: u32,
+    pub failed: Vec<String>,
+}
+
+/// One page of a chapter, before download.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PageRef {
+    pub index: u32,
+    pub url: String,
+    pub headers: Vec<HttpHeader>,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct HttpHeader {
+    pub name: String,
+    pub value: String,
+}
+
+/// Reader image settings.
+#[derive(Debug, Clone, Copy, uniffi::Record)]
+pub struct PageRenderOptions {
+    /// Target width in pixels (the viewport width). 0 keeps the original size.
+    pub target_width: u32,
+    /// Trim uniform white/black margins.
+    pub trim_borders: bool,
+    /// Maximum tile height; tall webtoon strips are split so each tile fits a GPU texture.
+    pub max_tile_height: u32,
+}
+
+/// A decoded page ready for display: one or more vertically stacked tiles of
+/// premultiplied RGBA pixels (Android `ARGB_8888` layout).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct RenderedPage {
+    pub width: u32,
+    pub height: u32,
+    pub tiles: Vec<PageTile>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PageTile {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
+/// A plugin listed by a repository, with its local install state.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PluginListing {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub lang: String,
+    pub nsfw: bool,
+    pub description: Option<String>,
+    pub icon_url: Option<String>,
+    pub repo_url: String,
+    pub repo_name: String,
+    pub installed_version: Option<String>,
+    pub has_update: bool,
+    /// False when the plugin targets a newer plugin ABI than this app supports.
+    pub compatible: bool,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PluginRepo {
+    pub url: String,
+    pub name: String,
+}
+
+/// Plugin catalogue across every configured repository. Repositories that
+/// failed to load are reported without hiding the rest.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PluginCatalog {
+    pub plugins: Vec<PluginListing>,
+    pub errors: Vec<RepoError>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct RepoError {
+    pub repo_url: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct UpdateInfo {
+    pub version: String,
+    pub notes: String,
+    pub published_at: Option<String>,
+    pub download_url: String,
+    pub size_bytes: u64,
+    pub page_url: String,
+}
+
+/// Progress callback for long downloads, implemented by the app.
+#[uniffi::export(with_foreign)]
+pub trait DownloadProgress: Send + Sync {
+    fn on_progress(&self, downloaded: u64, total: u64);
+}
+
+// ---- Tracking ----
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum TrackStatus {
+    Reading,
+    Completed,
+    OnHold,
+    Dropped,
+    PlanToRead,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct TrackerAccount {
+    pub service: String,
+    pub username: String,
+    pub avatar_url: Option<String>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct TrackSearchResult {
+    pub remote_id: i64,
+    pub title: String,
+    pub cover_url: Option<String>,
+    pub total_chapters: Option<u32>,
+    pub media_type: Option<String>,
+    pub score: Option<f64>,
+    pub summary: Option<String>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Track {
+    pub manga_id: i64,
+    pub service: String,
+    pub remote_id: i64,
+    pub title: String,
+    pub status: TrackStatus,
+    /// 0-10, 0 = unscored.
+    pub score: u32,
+    pub chapters_read: u32,
+    pub total_chapters: Option<u32>,
+    pub remote_url: String,
+}

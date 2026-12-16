@@ -1,0 +1,80 @@
+package app.noctra.feature.plugins
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.noctra.AppContainer
+import app.noctra.core.PluginCatalog
+import app.noctra.core.PluginListing
+import app.noctra.core.PluginRepo
+import app.noctra.data.Loadable
+import app.noctra.data.io
+import app.noctra.data.userMessage
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class PluginsViewModel(private val container: AppContainer) : ViewModel() {
+    private val core get() = container.core
+
+    private val _catalog = MutableStateFlow<Loadable<PluginCatalog>>(Loadable.Loading)
+    val catalog = _catalog.asStateFlow()
+
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing = _refreshing.asStateFlow()
+
+    /** Plugin ids with an install/update/uninstall in flight. */
+    private val _busy = MutableStateFlow<Set<String>>(emptySet())
+    val busy = _busy.asStateFlow()
+
+    private val _repos = MutableStateFlow<List<PluginRepo>>(emptyList())
+    val repos = _repos.asStateFlow()
+
+    init { refresh() }
+
+    fun refresh() {
+        viewModelScope.launch {
+            _refreshing.value = true
+            _repos.value = runCatching { io { core.pluginRepos() } }.getOrDefault(emptyList())
+            val result = runCatching { core.pluginCatalog() }
+            _catalog.value = result.fold({ Loadable.Ready(it) }, { Loadable.Failed(it) })
+            _refreshing.value = false
+        }
+    }
+
+    fun install(plugin: PluginListing) = withBusy(plugin.id) {
+        val source = core.installPlugin(plugin.repoUrl, plugin.id)
+        container.messages.show("${source.name} ${source.version} installed")
+    }
+
+    fun uninstall(plugin: PluginListing) = withBusy(plugin.id) {
+        io { core.uninstallPlugin(plugin.id) }
+        container.messages.show("${plugin.name} removed")
+    }
+
+    fun addRepo(input: String) {
+        viewModelScope.launch {
+            runCatching { core.addPluginRepo(input) }
+                .onSuccess { container.messages.show("Added ${it.name}"); refresh() }
+                .onFailure { container.messages.show(it.userMessage()) }
+        }
+    }
+
+    fun removeRepo(repo: PluginRepo) {
+        viewModelScope.launch {
+            runCatching { io { core.removePluginRepo(repo.url) } }
+                .onFailure { container.messages.show(it.userMessage()) }
+            refresh()
+        }
+    }
+
+    private fun withBusy(id: String, action: suspend () -> Unit) {
+        if (id in _busy.value) return
+        viewModelScope.launch {
+            _busy.update { it + id }
+            runCatching { action() }.onFailure { container.messages.show(it.userMessage()) }
+            _busy.update { it - id }
+            refresh()
+        }
+    }
+}

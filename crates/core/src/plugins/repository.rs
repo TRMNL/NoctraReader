@@ -1,0 +1,89 @@
+//! Plugin repositories: a static `index.json` plus the files it references,
+//! typically served from a GitHub branch via raw.githubusercontent.com or GitHub Pages.
+
+use crate::error::{CoreError, Result};
+use crate::net::Http;
+use noctra_plugin_api::{RepoIndex, RepoPluginEntry};
+
+/// Accepts a full index URL or a GitHub shorthand:
+/// * `owner/repo` → `https://raw.githubusercontent.com/owner/repo/repo/index.json`
+/// * `https://github.com/owner/repo` → same as above
+pub fn normalize_repo_url(input: &str) -> Result<String> {
+    let s = input.trim().trim_end_matches('/');
+    let github_short = |path: &str| -> Option<String> {
+        let mut parts = path.split('/').filter(|p| !p.is_empty());
+        let (owner, repo) = (parts.next()?, parts.next()?);
+        Some(format!("https://raw.githubusercontent.com/{owner}/{repo}/repo/index.json"))
+    };
+    if let Some(rest) = s.strip_prefix("https://github.com/") {
+        return github_short(rest).ok_or_else(|| invalid(input));
+    }
+    if s.starts_with("https://") || s.starts_with("http://") {
+        return Ok(if s.ends_with(".json") { s.to_owned() } else { format!("{s}/index.json") });
+    }
+    if s.matches('/').count() == 1 && !s.contains(' ') {
+        return github_short(s).ok_or_else(|| invalid(input));
+    }
+    Err(invalid(input))
+}
+
+fn invalid(input: &str) -> CoreError {
+    CoreError::plugin(format!("'{input}' is not a repository URL or GitHub owner/repo"))
+}
+
+/// Resolves a path from the index relative to the index URL.
+pub fn resolve(index_url: &str, path: &str) -> String {
+    if path.starts_with("https://") || path.starts_with("http://") {
+        return path.to_owned();
+    }
+    let base = index_url.rsplit_once('/').map_or(index_url, |(b, _)| b);
+    format!("{base}/{}", path.trim_start_matches("./").trim_start_matches('/'))
+}
+
+pub async fn fetch_index(http: &Http, url: &str) -> Result<RepoIndex> {
+    let res = http.client().get(url).header("Cache-Control", "no-cache").send().await?;
+    if !res.status().is_success() {
+        return Err(CoreError::Network { reason: format!("{url} returned {}", res.status()) });
+    }
+    let index: RepoIndex = res.json().await.map_err(|e| CoreError::plugin(format!("invalid index at {url}: {e}")))?;
+    Ok(index)
+}
+
+pub async fn download_plugin(http: &Http, index_url: &str, entry: &RepoPluginEntry) -> Result<Vec<u8>> {
+    let url = resolve(index_url, &entry.file);
+    let res = http.client().get(&url).send().await?;
+    if !res.status().is_success() {
+        return Err(CoreError::Network { reason: format!("{url} returned {}", res.status()) });
+    }
+    let bytes = res.bytes().await?.to_vec();
+    let actual = crate::net::hex_sha256(&bytes);
+    if !actual.eq_ignore_ascii_case(&entry.sha256) {
+        return Err(CoreError::plugin(format!(
+            "{} failed its integrity check (expected sha256 {}, got {actual})",
+            entry.name, entry.sha256
+        )));
+    }
+    Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repo_urls() {
+        let raw = "https://raw.githubusercontent.com/me/noctra/repo/index.json";
+        assert_eq!(normalize_repo_url("me/noctra").unwrap(), raw);
+        assert_eq!(normalize_repo_url("https://github.com/me/noctra/").unwrap(), raw);
+        assert_eq!(normalize_repo_url("https://x.dev/repo").unwrap(), "https://x.dev/repo/index.json");
+        assert_eq!(normalize_repo_url("https://x.dev/i.json").unwrap(), "https://x.dev/i.json");
+        assert!(normalize_repo_url("not a repo").is_err());
+    }
+
+    #[test]
+    fn resolves_relative_paths() {
+        let idx = "https://raw.githubusercontent.com/me/noctra/repo/index.json";
+        assert_eq!(resolve(idx, "plugins/a.wasm"), "https://raw.githubusercontent.com/me/noctra/repo/plugins/a.wasm");
+        assert_eq!(resolve(idx, "https://cdn/x.png"), "https://cdn/x.png");
+    }
+}

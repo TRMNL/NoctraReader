@@ -1,0 +1,40 @@
+[package]
+name = "noctra-core"
+description = "Noctra's application core: library, plugin runtime, reader pipeline, tracking and updates."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# cdylib: loaded by the Android app through UniFFI. lib: used by tests and by the plugin build tool in noctra-plugins.
+crate-type = ["cdylib", "lib"]
+name = "noctra_core"
+
+[dependencies]
+noctra-plugin-api.workspace = true
+noctra-imgproc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+log.workspace = true
+
+uniffi = "0.33"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+# rustls with ring and bundled Mozilla roots: no aws-lc/cmake and no Android
+# platform-verifier JNI setup needed.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "json", "form", "gzip", "brotli", "cookies", "charset"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = "1"
+rusqlite = { version = "0.44", features = ["bundled"] }
+wasmi = "2"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+sha2 = "0.11"
+getrandom = "0.3"
+semver = "1"
+url = "2"
+
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = "0.15"
+
+[dev-dependencies]
+tempfile = "3"

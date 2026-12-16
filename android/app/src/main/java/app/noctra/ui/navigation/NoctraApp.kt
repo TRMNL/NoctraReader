@@ -1,0 +1,163 @@
+package app.noctra.ui.navigation
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import app.noctra.AppContainer
+import app.noctra.NoctraApplication
+import app.noctra.feature.browse.SourceScreen
+import app.noctra.feature.browse.SourcesScreen
+import app.noctra.feature.details.DetailsScreen
+import app.noctra.feature.library.LibraryScreen
+import app.noctra.feature.plugins.PluginsScreen
+import app.noctra.feature.reader.ReaderScreen
+import app.noctra.feature.settings.SettingsScreen
+import app.noctra.feature.update.UpdatePrompt
+import app.noctra.feature.webview.WebViewScreen
+
+/** The app container, from any composable. */
+@Composable
+fun appContainer(): AppContainer = (LocalContext.current.applicationContext as NoctraApplication).container
+
+/** Creates a ViewModel scoped to the current destination, with access to the container. */
+@Composable
+inline fun <reified VM : ViewModel> noctraViewModel(
+    key: String? = null,
+    crossinline create: CreationExtras.(AppContainer) -> VM,
+): VM {
+    val container = appContainer()
+    return viewModel(key = key) { create(container) }
+}
+
+@Composable
+fun NoctraApp(navController: NavHostController = rememberNavController()) {
+    val container = appContainer()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) { container.messages.flow.collect { snackbar.showSnackbar(it) } }
+
+    val backStack by navController.currentBackStackEntryAsState()
+    val destination = backStack?.destination
+    val showBar = TopLevel.entries.any { tab -> destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        contentWindowInsets = WindowInsets(0),
+        bottomBar = {
+            AnimatedVisibility(showBar, enter = expandVertically(), exit = shrinkVertically()) {
+                NavigationBar {
+                    TopLevel.entries.forEach { tab ->
+                        val selected = destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { navController.navigateTopLevel(tab.route) },
+                            icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
+                            label = { Text(tab.label) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        Box(Modifier.padding(padding).consumeWindowInsets(padding)) {
+            NoctraNavHost(navController)
+        }
+    }
+
+    UpdatePrompt()
+}
+
+private fun NavHostController.navigateTopLevel(route: Route) = navigate(route) {
+    popUpTo(graph.findStartDestination().id) { saveState = true }
+    launchSingleTop = true
+    restoreState = true
+}
+
+@Composable
+private fun NoctraNavHost(nav: NavHostController) {
+    val openWebView: (String) -> Unit = { url -> nav.navigate(Route.WebView(url)) }
+    NavHost(
+        navController = nav,
+        startDestination = Route.Library,
+        enterTransition = { fadeIn() + slideInHorizontally { it / 12 } },
+        exitTransition = { fadeOut() },
+        popEnterTransition = { fadeIn() },
+        popExitTransition = { fadeOut() + slideOutHorizontally { it / 12 } },
+    ) {
+        composable<Route.Library> {
+            LibraryScreen(onOpenManga = { nav.navigate(Route.Details(it)) }, onBrowse = { nav.navigateTopLevel(Route.Browse) })
+        }
+        composable<Route.Browse> {
+            SourcesScreen(
+                onOpenSource = { nav.navigate(Route.Source(it.id, it.name)) },
+                onGetPlugins = { nav.navigateTopLevel(Route.Plugins) },
+            )
+        }
+        composable<Route.Plugins> { PluginsScreen() }
+        composable<Route.Settings> { SettingsScreen() }
+
+        composable<Route.Source> { entry ->
+            val route = entry.toRoute<Route.Source>()
+            SourceScreen(
+                sourceId = route.sourceId,
+                sourceName = route.name,
+                onBack = nav::popBackStack,
+                onOpenManga = { nav.navigate(Route.Details(it)) },
+                onOpenWebView = openWebView,
+            )
+        }
+        composable<Route.Details> { entry ->
+            DetailsScreen(
+                mangaId = entry.toRoute<Route.Details>().mangaId,
+                onBack = nav::popBackStack,
+                onRead = { nav.navigate(Route.Reader(it)) },
+                onOpenWebView = openWebView,
+            )
+        }
+        composable<Route.Reader> { entry ->
+            ReaderScreen(
+                chapterId = entry.toRoute<Route.Reader>().chapterId,
+                onBack = nav::popBackStack,
+                onOpenChapter = { id ->
+                    nav.navigate(Route.Reader(id)) { popUpTo<Route.Reader> { inclusive = true } }
+                },
+                onOpenWebView = openWebView,
+            )
+        }
+        composable<Route.WebView> { entry ->
+            WebViewScreen(url = entry.toRoute<Route.WebView>().url, onDone = nav::popBackStack)
+        }
+    }
+}

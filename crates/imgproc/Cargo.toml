@@ -1,0 +1,13 @@
+[package]
+name = "noctra-imgproc"
+description = "C++ page-image processing (border trimming, high-quality downscaling) with a safe Rust API."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+links = "noctra_imgproc"
+build = "build.rs"
+
+[dependencies]
+
+[build-dependencies]
+cc = "1"

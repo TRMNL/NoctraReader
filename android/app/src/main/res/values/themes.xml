@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose draws everything; this theme only covers launch and system bars. -->
+    <style name="Theme.Noctra" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/noctra_night</item>
+    </style>
+
+    <style name="Theme.Noctra.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/noctra_night</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.Noctra</item>
+    </style>
+</resources>

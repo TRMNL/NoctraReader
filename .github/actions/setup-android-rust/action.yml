@@ -1,0 +1,24 @@
+name: Set up Android + Rust
+description: JDK, Gradle, Android NDK, Rust Android targets and cargo-ndk.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: "17"
+    - uses: gradle/actions/setup-gradle@v4
+      with:
+        gradle-version: "8.14.3"
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+    - uses: Swatinem/rust-cache@v2
+    - name: Install cargo-ndk
+      shell: bash
+      run: cargo install cargo-ndk --locked
+    - name: Select NDK
+      shell: bash
+      run: |
+        # GitHub's Ubuntu images ship the Android SDK and a recent NDK.
+        echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"

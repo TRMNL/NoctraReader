@@ -1,0 +1,176 @@
+package app.noctra.feature.browse
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.noctra.core.Listing
+import app.noctra.data.userMessage
+import app.noctra.ui.components.CoverGrid
+import app.noctra.ui.components.EmptyState
+import app.noctra.ui.components.ErrorState
+import app.noctra.ui.components.LoadingState
+import app.noctra.ui.components.MangaTile
+import app.noctra.ui.navigation.appContainer
+import app.noctra.ui.navigation.noctraViewModel
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SourceScreen(
+    sourceId: String,
+    sourceName: String,
+    onBack: () -> Unit,
+    onOpenManga: (Long) -> Unit,
+    onOpenWebView: (String) -> Unit,
+) {
+    val vm = noctraViewModel(key = sourceId) { SourceViewModel(it, sourceId) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    val messages = appContainer().messages
+    val scope = rememberCoroutineScope()
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val grid = rememberLazyGridState()
+
+    // Infinite scroll: fetch the next page when the last rows come into view.
+    val nearEnd by remember {
+        derivedStateOf {
+            val last = grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            last >= grid.layoutInfo.totalItemsCount - 6
+        }
+    }
+    LaunchedEffect(nearEnd, state.items.size) { if (nearEnd) vm.loadMore() }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                title = {
+                    if (searchOpen) {
+                        TextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = { Text("Search $sourceName") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = {
+                                if (query.isNotBlank()) vm.setMode(BrowseMode.Search(query.trim()))
+                            }),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        Text(sourceName)
+                    }
+                },
+                actions = {
+                    if (searchOpen) {
+                        IconButton(onClick = {
+                            searchOpen = false
+                            query = ""
+                            vm.setMode(BrowseMode.List(Listing.POPULAR))
+                        }) { Icon(Icons.Default.Close, "Close search") }
+                    } else {
+                        IconButton(onClick = { searchOpen = true }) { Icon(Icons.Default.Search, "Search") }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (!searchOpen) {
+                Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    listOf(Listing.POPULAR to "Popular", Listing.LATEST to "Latest").forEach { (listing, label) ->
+                        FilterChip(
+                            selected = state.mode == BrowseMode.List(listing),
+                            onClick = { vm.setMode(BrowseMode.List(listing)) },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+            }
+
+            val error = state.error
+            when {
+                state.items.isEmpty() && error != null ->
+                    ErrorState(error, onRetry = vm::retry, onOpenWebView = onOpenWebView)
+                state.items.isEmpty() && state.loading -> LoadingState()
+                state.items.isEmpty() && !state.hasNext -> EmptyState(
+                    Icons.Outlined.SearchOff,
+                    "Nothing found",
+                    if (state.mode is BrowseMode.Search) "Try a different title." else "This source returned no titles.",
+                )
+                else -> CoverGrid(state = grid) {
+                    items(state.items, key = { it.key }) { card ->
+                        MangaTile(
+                            title = card.title,
+                            coverUrl = card.coverUrl,
+                            sourceId = card.sourceId,
+                            dimmed = card.inLibrary,
+                            badge = if (card.inLibrary) "In library" else null,
+                            onClick = {
+                                scope.launch {
+                                    runCatching { vm.open(card) }
+                                        .onSuccess(onOpenManga)
+                                        .onFailure { messages.show(it.userMessage()) }
+                                }
+                            },
+                            onLongClick = { vm.toggleLibrary(card) },
+                        )
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            when {
+                                state.loading -> CircularProgressIndicator()
+                                error != null -> TextButton(onClick = vm::retry) { Text("Couldn't load more. Retry") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

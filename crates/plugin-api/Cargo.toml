@@ -1,0 +1,12 @@
+[package]
+name = "noctra-plugin-api"
+description = "Wire types shared by the Noctra host and its WebAssembly source plugins."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
