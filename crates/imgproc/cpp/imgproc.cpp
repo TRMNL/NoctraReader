@@ -1,12 +1,29 @@
 #include "imgproc.h"
 
-#include <algorithm>
+// Only C library functions are used here (malloc, memset, ceil). Standard
+// library templates such as std::min or std::clamp are avoided on purpose:
+// with hardening enabled (Ubuntu's GCC, Android's libc++) they call assertion
+// handlers that live in the C++ runtime, which this library does not link.
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 
 namespace noctra {
 namespace {
+
+template <typename T>
+inline T min_of(T a, T b) { return b < a ? b : a; }
+
+template <typename T>
+inline T max_of(T a, T b) { return a < b ? b : a; }
+
+inline int abs_of(int v) { return v < 0 ? -v : v; }
+
+/// Rounds to the nearest byte value, saturating at 0 and 255.
+inline uint8_t to_byte(double v) {
+    v += 0.5;
+    return static_cast<uint8_t>(v <= 0.0 ? 0.0 : (v >= 255.0 ? 255.0 : v));
+}
 
 struct Pixel {
     int r, g, b;
@@ -18,8 +35,7 @@ inline Pixel pixel_at(const uint8_t* rgba, int32_t stride, int32_t x, int32_t y)
 }
 
 inline bool differs(const uint8_t* p, Pixel bg, int tolerance) {
-    return std::abs(p[0] - bg.r) > tolerance || std::abs(p[1] - bg.g) > tolerance ||
-           std::abs(p[2] - bg.b) > tolerance;
+    return abs_of(p[0] - bg.r) > tolerance || abs_of(p[1] - bg.g) > tolerance || abs_of(p[2] - bg.b) > tolerance;
 }
 
 class MarginScanner {
@@ -79,14 +95,14 @@ bool box_resize(const uint8_t* src, int32_t src_stride, nimg_rect r, uint8_t* ds
         std::memset(acc, 0, acc_len * sizeof(double));
         const double y0 = dy * sy, y1 = y0 + sy;
         for (int32_t y = static_cast<int32_t>(y0); y < static_cast<int32_t>(std::ceil(y1)) && y < r.height; ++y) {
-            const double wy = std::min<double>(y + 1, y1) - std::max<double>(y, y0);
+            const double wy = min_of<double>(y + 1, y1) - max_of<double>(y, y0);
             if (wy <= 0) continue;
             const uint8_t* row = src + static_cast<size_t>(r.y + y) * src_stride + static_cast<size_t>(r.x) * 4;
             for (int32_t dx = 0; dx < dw; ++dx) {
                 const double x0 = dx * sx, x1 = x0 + sx;
                 double* a = &acc[static_cast<size_t>(dx) * 4];
                 for (int32_t x = static_cast<int32_t>(x0); x < static_cast<int32_t>(std::ceil(x1)) && x < r.width; ++x) {
-                    const double w = wy * (std::min<double>(x + 1, x1) - std::max<double>(x, x0));
+                    const double w = wy * (min_of<double>(x + 1, x1) - max_of<double>(x, x0));
                     if (w <= 0) continue;
                     const uint8_t* p = row + static_cast<size_t>(x) * 4;
                     a[0] += p[0] * w;
@@ -99,7 +115,7 @@ bool box_resize(const uint8_t* src, int32_t src_stride, nimg_rect r, uint8_t* ds
         const double inv = 1.0 / (sx * sy);
         uint8_t* out = dst + static_cast<size_t>(dy) * dst_stride;
         for (size_t i = 0; i < acc_len; ++i) {
-            out[i] = static_cast<uint8_t>(std::clamp(acc[i] * inv + 0.5, 0.0, 255.0));
+            out[i] = to_byte(acc[i] * inv);
         }
     }
     std::free(acc);
@@ -113,7 +129,7 @@ void bilinear_resize(const uint8_t* src, int32_t src_stride, nimg_rect r, uint8_
     for (int32_t dy = 0; dy < dh; ++dy) {
         const double fy = dy * sy;
         const int32_t y0 = static_cast<int32_t>(fy);
-        const int32_t y1 = std::min(y0 + 1, r.height - 1);
+        const int32_t y1 = min_of(y0 + 1, r.height - 1);
         const double ty = fy - y0;
         const uint8_t* row0 = src + static_cast<size_t>(r.y + y0) * src_stride + static_cast<size_t>(r.x) * 4;
         const uint8_t* row1 = src + static_cast<size_t>(r.y + y1) * src_stride + static_cast<size_t>(r.x) * 4;
@@ -121,12 +137,12 @@ void bilinear_resize(const uint8_t* src, int32_t src_stride, nimg_rect r, uint8_
         for (int32_t dx = 0; dx < dw; ++dx) {
             const double fx = dx * sx;
             const int32_t x0 = static_cast<int32_t>(fx);
-            const int32_t x1 = std::min(x0 + 1, r.width - 1);
+            const int32_t x1 = min_of(x0 + 1, r.width - 1);
             const double tx = fx - x0;
             for (int c = 0; c < 4; ++c) {
                 const double top = row0[x0 * 4 + c] * (1 - tx) + row0[x1 * 4 + c] * tx;
                 const double bottom = row1[x0 * 4 + c] * (1 - tx) + row1[x1 * 4 + c] * tx;
-                out[dx * 4 + c] = static_cast<uint8_t>(std::clamp(top * (1 - ty) + bottom * ty + 0.5, 0.0, 255.0));
+                out[dx * 4 + c] = to_byte(top * (1 - ty) + bottom * ty);
             }
         }
     }
