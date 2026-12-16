@@ -22,6 +22,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
+        env:
+          CARGO_TERM_COLOR: never
         run: |
           set -o pipefail
           cargo test --workspace --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/test.log"
@@ -29,8 +31,11 @@ jobs:
         if: failure()
         run: |
           # Annotations are visible without opening (or signing in to) the logs.
-          grep -E "^error|panicked at|^test .* FAILED|^---- |left:|right:|undefined reference|^  = note" \
-            "$RUNNER_TEMP/test.log" | head -40 | while IFS= read -r line; do echo "::error title=cargo test::$line"; done
+          log="$RUNNER_TEMP/test.log"
+          lines=$(grep -iE "error|panicked|FAILED|undefined|warning: unused" "$log" | grep -v "^test .* ok$" | head -40 || true)
+          [ -n "$lines" ] || lines=$(tail -n 30 "$log")
+          # One annotation (GitHub keeps at most 10 per step); %0A is a newline.
+          echo "::error title=cargo test::$(printf '%s' "$lines" | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')"
 
   android:
     name: Android debug build
