@@ -1,6 +1,6 @@
 use super::{Database, now};
 use crate::error::{CoreError, Result};
-use crate::model::Chapter;
+use crate::model::{Chapter, HistoryItem};
 use noctra_plugin_api::ChapterEntry;
 use rusqlite::{OptionalExtension, Row, params};
 
@@ -153,6 +153,46 @@ impl Database {
         })
     }
 
+    /// The most recently read chapter of each series, newest first.
+    pub fn history(&self, limit: u32) -> Result<Vec<HistoryItem>> {
+        self.with(|c| {
+            let mut stmt = c.prepare_cached(
+                "SELECT m.id, m.source_id, m.title, m.cover_url, ch.id, ch.title, ch.read, ch.last_page, ch.last_read_at
+                 FROM chapters ch JOIN manga m ON m.id = ch.manga_id
+                 WHERE ch.id = (SELECT c2.id FROM chapters c2
+                                WHERE c2.manga_id = ch.manga_id AND c2.last_read_at IS NOT NULL
+                                ORDER BY c2.last_read_at DESC, c2.number DESC, c2.id DESC LIMIT 1)
+                 ORDER BY ch.last_read_at DESC
+                 LIMIT ?1",
+            )?;
+            let items = stmt
+                .query_map([limit], |r| {
+                    Ok(HistoryItem {
+                        manga_id: r.get(0)?,
+                        source_id: r.get(1)?,
+                        manga_title: r.get(2)?,
+                        cover_url: r.get(3)?,
+                        chapter_id: r.get(4)?,
+                        chapter_title: r.get(5)?,
+                        chapter_read: r.get(6)?,
+                        last_page: r.get(7)?,
+                        read_at: r.get(8)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok(items)
+        })
+    }
+
+    /// Forgets when a series (or, with None, every series) was read. Read
+    /// marks and page positions are kept.
+    pub fn clear_history(&self, manga_id: Option<i64>) -> Result<()> {
+        self.with(|c| {
+            c.execute("UPDATE chapters SET last_read_at = NULL WHERE ?1 IS NULL OR manga_id = ?1", [manga_id])?;
+            Ok(())
+        })
+    }
+
     /// Highest chapter number marked read, for tracker sync.
     pub fn max_read_number(&self, manga_id: i64) -> Result<Option<f64>> {
         self.with(|c| {
@@ -211,5 +251,28 @@ mod tests {
 
         assert_eq!(db.sync_chapters(m, &[ch("/3", 3.0)]).unwrap(), 0);
         assert_eq!(db.chapters(m).unwrap().len(), 1, "chapters removed upstream are dropped");
+    }
+
+    #[test]
+    fn history_lists_the_latest_chapter_per_series() {
+        let db = Database::in_memory().unwrap();
+        let a = db.ensure_manga("s", &MangaEntry { key: "/a".into(), title: "A".into(), cover_url: None }).unwrap();
+        let b = db.ensure_manga("s", &MangaEntry { key: "/b".into(), title: "B".into(), cover_url: None }).unwrap();
+        db.sync_chapters(a, &[ch("/a2", 2.0), ch("/a1", 1.0)]).unwrap();
+        db.sync_chapters(b, &[ch("/b1", 1.0)]).unwrap();
+        let (a_ch, b_ch) = (db.chapters(a).unwrap(), db.chapters(b).unwrap());
+        assert!(db.history(10).unwrap().is_empty(), "nothing read yet");
+
+        db.set_progress(a_ch[1].id, 3).unwrap(); // a1
+        db.set_progress(a_ch[0].id, 5).unwrap(); // a2, later
+        db.set_progress(b_ch[0].id, 1).unwrap();
+        let history = db.history(10).unwrap();
+        assert_eq!(history.len(), 2, "one entry per series");
+        assert!(history.iter().any(|h| h.manga_id == a && h.chapter_id == a_ch[0].id && h.last_page == 5));
+
+        db.clear_history(Some(a)).unwrap();
+        assert_eq!(db.history(10).unwrap().iter().map(|h| h.manga_id).collect::<Vec<_>>(), [b]);
+        db.clear_history(None).unwrap();
+        assert!(db.history(10).unwrap().is_empty());
     }
 }

@@ -124,6 +124,20 @@ pub struct Chapter {
     pub fetched_at: i64,
 }
 
+/// The last chapter read of a series, for the history screen.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct HistoryItem {
+    pub manga_id: i64,
+    pub source_id: String,
+    pub manga_title: String,
+    pub cover_url: Option<String>,
+    pub chapter_id: i64,
+    pub chapter_title: String,
+    pub chapter_read: bool,
+    pub last_page: u32,
+    pub read_at: i64,
+}
+
 /// A library tile.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct LibraryItem {
@@ -186,6 +200,15 @@ pub struct RenderedPage {
     pub width: u32,
     pub height: u32,
     pub tiles: Vec<PageTile>,
+}
+
+/// A rectangle in image pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct PixelRect {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]

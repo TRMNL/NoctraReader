@@ -192,6 +192,7 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.browser)
     implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.biometric)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

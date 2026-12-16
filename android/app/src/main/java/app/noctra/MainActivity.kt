@@ -2,36 +2,96 @@ package app.noctra
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import app.noctra.feature.reader.ReaderKeys
+import app.noctra.feature.security.AppLock
+import app.noctra.feature.security.LockScreen
 import app.noctra.feature.tracking.TrackerLogin
 import app.noctra.ui.navigation.NoctraApp
 import app.noctra.ui.theme.NoctraTheme
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+// FragmentActivity (a ComponentActivity) because the biometric prompt needs one.
+class MainActivity : FragmentActivity() {
 
     private val container get() = (application as NoctraApplication).container
+    private val settings get() = container.settings
+
+    /** True while the app lock screen covers the app. */
+    private var locked by mutableStateOf(false)
+    private var backgroundedAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         handleIntent(intent)
+        locked = savedInstanceState?.getBoolean(KEY_LOCKED) ?: settings.appLock.value
 
-        setContent {
-            val settings = container.settings
-            val theme by settings.themeMode.flow.collectAsStateWithLifecycle()
-            val dynamic by settings.dynamicColor.flow.collectAsStateWithLifecycle()
-            NoctraTheme(themeMode = theme, dynamicColor = dynamic) {
-                NoctraApp()
+        // Hide the app from screenshots and the recents preview when asked.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.CREATED) {
+                settings.secureScreen.flow.collect { secure ->
+                    if (secure) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                }
             }
         }
+
+        setContent {
+            val theme by settings.themeMode.flow.collectAsStateWithLifecycle()
+            val dynamic by settings.dynamicColor.flow.collectAsStateWithLifecycle()
+            val pureBlack by settings.pureBlack.flow.collectAsStateWithLifecycle()
+            NoctraTheme(themeMode = theme, dynamicColor = dynamic, pureBlack = pureBlack) {
+                if (locked) {
+                    LockScreen(onUnlock = { AppLock.prompt(this) { locked = false } })
+                } else {
+                    NoctraApp()
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val away = SystemClock.elapsedRealtime() - backgroundedAt
+        if (backgroundedAt > 0 && away > AppLock.GRACE_MS && settings.appLock.value) locked = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        backgroundedAt = SystemClock.elapsedRealtime()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_LOCKED, locked)
+    }
+
+    /** Volume keys turn pages while reading, when enabled. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (!locked && ReaderKeys.readerOpen && settings.volumeKeys.value &&
+            ReaderKeys.handle(event, inverted = settings.volumeKeysInverted.value)
+        ) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -46,5 +106,9 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch { TrackerLogin.complete(container, uri.toString()) }
             setIntent(Intent(intent).setData(null))
         }
+    }
+
+    private companion object {
+        const val KEY_LOCKED = "locked"
     }
 }

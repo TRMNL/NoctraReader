@@ -25,10 +25,16 @@ impl App {
 
     /// Downloads (or loads from cache) and renders one page for display.
     pub async fn render_page(&self, page: &PageRef, options: PageRenderOptions) -> Result<RenderedPage> {
+        let bytes = self.page_bytes(page).await?;
+        tokio::task::spawn_blocking(move || imaging::render_page(&bytes, options)).await?
+    }
+
+    /// The page's encoded image (cached on disk), checked to really be an image.
+    pub async fn page_bytes(&self, page: &PageRef) -> Result<Vec<u8>> {
         let headers: Vec<(String, String)> = page.headers.iter().map(|h| (h.name.clone(), h.value.clone())).collect();
         let bytes = self.http.image(&page.url, &headers).await?;
         imaging::sniff_image(&bytes)?;
-        tokio::task::spawn_blocking(move || imaging::render_page(&bytes, options)).await?
+        Ok(bytes)
     }
 
     /// Raw image bytes (covers, icons), cached on disk. `source_id` adds the source's Referer.

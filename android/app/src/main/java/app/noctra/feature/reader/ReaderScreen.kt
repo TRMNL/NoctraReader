@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,7 +75,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.noctra.data.Loadable
+import app.noctra.data.ReaderBackground
 import app.noctra.data.ReaderMode
+import app.noctra.data.TapZones
 import app.noctra.ui.components.ErrorState
 import app.noctra.ui.navigation.appContainer
 import app.noctra.ui.navigation.noctraViewModel
@@ -93,12 +97,27 @@ fun ReaderScreen(
     val settings = appContainer().settings
     val mode by settings.readerMode.flow.collectAsStateWithLifecycle()
     val keepOn by settings.keepScreenOn.flow.collectAsStateWithLifecycle()
+    val fullscreen by settings.fullscreen.flow.collectAsStateWithLifecycle()
+    val showPageNumber by settings.showPageNumber.flow.collectAsStateWithLifecycle()
+    val background by settings.readerBackground.flow.collectAsStateWithLifecycle()
+    val tapZones by settings.tapZones.flow.collectAsStateWithLifecycle()
+    val sidePadding by settings.webtoonSidePadding.flow.collectAsStateWithLifecycle()
     var overlay by rememberSaveable { mutableStateOf(false) }
-    val width = LocalWindowInfo.current.containerSize.width.coerceAtLeast(480)
+    val containerWidth = LocalWindowInfo.current.containerSize.width
+    val pageColor = when (background) {
+        ReaderBackground.Black -> Color.Black
+        ReaderBackground.Gray -> Color(0xFF2B2B2B)
+        ReaderBackground.White -> Color.White
+    }
+    val onPage = if (background == ReaderBackground.White) Color.Black else Color.White
 
-    ImmersiveMode(hideBars = !overlay, keepScreenOn = keepOn)
+    ImmersiveMode(hideBars = fullscreen && !overlay, keepScreenOn = keepOn)
+    DisposableEffect(Unit) {
+        ReaderKeys.onReaderShown()
+        onDispose { ReaderKeys.onReaderHidden() }
+    }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(pageColor)) {
         when (val pages = state.pages) {
             Loadable.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             is Loadable.Failed -> Surface(Modifier.fillMaxSize()) {
@@ -107,15 +126,39 @@ fun ReaderScreen(
             is Loadable.Ready -> {
                 val count = pages.value.size
                 val end: @Composable () -> Unit = {
-                    ChapterEnd(nextId = state.nextId, onOpenChapter = onOpenChapter, onBack = onBack)
+                    ChapterEnd(nextId = state.nextId, onOpenChapter = onOpenChapter, onBack = onBack, textColor = onPage)
                 }
                 when (mode) {
-                    ReaderMode.Webtoon -> WebtoonReader(vm, count, state.startPage, width, onTap = { overlay = !overlay }, end = end)
+                    ReaderMode.Webtoon -> {
+                        // Side padding narrows the pages, so they are decoded smaller too.
+                        val width = (containerWidth * (100 - 2 * sidePadding) / 100).coerceAtLeast(480)
+                        WebtoonReader(
+                            vm, count, state.startPage, width,
+                            sidePaddingPercent = sidePadding,
+                            tapZones = tapZones,
+                            onTapCenter = { overlay = !overlay },
+                            end = end,
+                        )
+                    }
                     ReaderMode.PagedLtr, ReaderMode.PagedRtl -> PagedReader(
-                        vm, count, state.startPage, width,
+                        vm, count, state.startPage, containerWidth.coerceAtLeast(480),
                         rtl = mode == ReaderMode.PagedRtl,
-                        onTap = { overlay = !overlay },
+                        tapZones = tapZones,
+                        onTapCenter = { overlay = !overlay },
                         end = end,
+                    )
+                }
+                if (showPageNumber && !overlay && count > 0) {
+                    Text(
+                        "${(state.current + 1).coerceAtMost(count)} / $count",
+                        color = onPage.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(bottom = 8.dp)
+                            .background(pageColor.copy(alpha = 0.55f), MaterialTheme.shapes.small)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
             }
@@ -140,21 +183,49 @@ private fun WebtoonReader(
     count: Int,
     startPage: Int,
     width: Int,
-    onTap: () -> Unit,
+    sidePaddingPercent: Int,
+    tapZones: TapZones,
+    onTapCenter: () -> Unit,
     end: @Composable () -> Unit,
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = startPage.coerceIn(0, count - 1))
+    val scope = rememberCoroutineScope()
+    val scrollBy: (Boolean) -> Unit = { forward ->
+        scope.launch {
+            val step = list.layoutInfo.viewportSize.height * SCROLL_FRACTION
+            list.animateScrollBy(if (forward) step else -step)
+        }
+    }
     LaunchedEffect(list) {
         snapshotFlow { list.firstVisibleItemIndex }.distinctUntilChanged().collect { i ->
             if (i < count) vm.onPageChanged(i, width)
         }
     }
     LaunchedEffect(list) { vm.jumps.collect { list.scrollToItem(it) } }
+    LaunchedEffect(list) { ReaderKeys.turns.collect(scrollBy) }
     LazyColumn(
         state = list,
-        modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { onTap() }) },
+        modifier = Modifier.fillMaxSize().pointerInput(tapZones) {
+            detectTapGestures(onTap = { pos ->
+                // Top and bottom thirds scroll; the middle shows the menu.
+                val third = size.height / 3f
+                val zone = when {
+                    pos.y < third -> false
+                    pos.y > 2 * third -> true
+                    else -> null
+                }
+                when {
+                    tapZones == TapZones.Off || zone == null -> onTapCenter()
+                    else -> scrollBy(zone != (tapZones == TapZones.Inverted))
+                }
+            })
+        },
     ) {
-        items(count, key = { it }) { index -> PageView(vm, index, width, fitHeight = false) }
+        items(count, key = { it }) { index ->
+            Box(Modifier.fillMaxWidth().padding(horizontal = (LocalConfiguration.current.screenWidthDp * sidePaddingPercent / 100).dp)) {
+                PageView(vm, index, width, fitHeight = false)
+            }
+        }
         item(key = "end") { end() }
     }
 }
@@ -167,11 +238,19 @@ private fun PagedReader(
     startPage: Int,
     width: Int,
     rtl: Boolean,
-    onTap: () -> Unit,
+    tapZones: TapZones,
+    onTapCenter: () -> Unit,
     end: @Composable () -> Unit,
 ) {
     val pager = rememberPagerState(initialPage = startPage.coerceIn(0, count - 1)) { count + 1 }
     val scope = rememberCoroutineScope()
+    val turn: (Boolean) -> Unit = { forward ->
+        scope.launch {
+            val target = pager.currentPage + if (forward) 1 else -1
+            if (target in 0..count) pager.animateScrollToPage(target)
+        }
+    }
+    LaunchedEffect(pager) { ReaderKeys.turns.collect(turn) }
     LaunchedEffect(pager) {
         snapshotFlow { pager.currentPage }.distinctUntilChanged().collect { i ->
             if (i < count) vm.onPageChanged(i, width)
@@ -184,12 +263,13 @@ private fun PagedReader(
         } else {
             ZoomablePage(
                 onTapEdge = { forward ->
-                    scope.launch {
-                        val target = pager.currentPage + if (forward) 1 else -1
-                        if (target in 0..count) pager.animateScrollToPage(target)
+                    when (tapZones) {
+                        TapZones.Default -> turn(forward)
+                        TapZones.Inverted -> turn(!forward)
+                        TapZones.Off -> onTapCenter()
                     }
                 },
-                onTapCenter = onTap,
+                onTapCenter = onTapCenter,
                 rtl = rtl,
             ) { PageView(vm, index, width, fitHeight = true) }
         }
@@ -273,18 +353,18 @@ private fun PageView(vm: ReaderViewModel, index: Int, width: Int, fitHeight: Boo
 }
 
 @Composable
-private fun ChapterEnd(nextId: Long?, onOpenChapter: (Long) -> Unit, onBack: () -> Unit) {
+private fun ChapterEnd(nextId: Long?, onOpenChapter: (Long) -> Unit, onBack: () -> Unit, textColor: Color) {
     Column(
         Modifier.fillMaxWidth().padding(vertical = 64.dp, horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
-        Text("End of chapter", color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Text("End of chapter", color = textColor, style = MaterialTheme.typography.titleMedium)
         if (nextId != null) {
             Button(onClick = { onOpenChapter(nextId) }) { Text("Next chapter") }
         } else {
-            Text("You're all caught up.", color = Color.White.copy(alpha = 0.7f))
+            Text("You're all caught up.", color = textColor.copy(alpha = 0.7f))
             FilledTonalButton(onClick = onBack) { Text("Back to details") }
         }
     }
@@ -373,3 +453,6 @@ private fun ImmersiveMode(hideBars: Boolean, keepScreenOn: Boolean) {
         }
     }
 }
+
+/** How far one tap or volume key scrolls a webtoon, as a fraction of the screen. */
+private const val SCROLL_FRACTION = 0.75f

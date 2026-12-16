@@ -50,14 +50,16 @@ jobs:
           CARGO_TERM_COLOR: never
         run: |
           set -o pipefail
-          gradle :app:assembleDebug --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
+          gradle :app:assembleDebug --console=plain --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"
       - name: Show build errors on the run page
         if: failure()
         run: |
           log="$RUNNER_TEMP/build.log"
           # Kotlin errors ("e: file:///…"), compiler/linker errors, and Gradle's summary.
           lines=$( { grep -E "^e: |error(\[E[0-9]+\])?:|undefined (symbol|reference)" "$log" | head -40;
-                     sed -n '/What went wrong:/,/^\* Try:/p' "$log" | head -25; } || true)
+                     sed -n '/What went wrong:/,/^\* Try:/p' "$log" | head -25;
+                     grep -E "^Caused by:" "$log" | head -8;
+                     sed -n '/Exception is:/,+20p' "$log" | head -21; } || true)
           [ -n "$lines" ] || lines=$(tail -n 40 "$log")
           lines=$(printf '%s' "$lines" | sed "s|file://$GITHUB_WORKSPACE/||g")
           echo "::error title=gradle::$(printf '%s' "$lines" | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')"

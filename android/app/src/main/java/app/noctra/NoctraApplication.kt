@@ -22,7 +22,7 @@ class NoctraApplication : Application(), SingletonImageLoader.Factory {
         // Open the database and load plugins off the main thread before the first screen needs them.
         container.scope.launch(Dispatchers.IO) {
             container.core
-            LibraryUpdateWorker.schedule(this@NoctraApplication, container.settings.autoUpdateLibrary.value)
+            LibraryUpdateWorker.schedule(this@NoctraApplication, container.settings)
         }
     }
 

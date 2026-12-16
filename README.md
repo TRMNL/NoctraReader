@@ -117,6 +117,8 @@ checked against the new SDK.
 
 - **Add a screen:** add a route in `ui/navigation/Routes.kt` and a `feature/<name>/`
   package with a ViewModel and a Screen.
+- **Add a setting:** add a `Pref` in `android/.../data/Settings.kt` and a row on its page in
+  `feature/settings/SettingsScreen.kt`; read it with `settings.<name>.flow` where it applies.
 - **Add a core feature:** add a use case in `crates/core/src/services/`, then a thin method
   in `api.rs`. The Kotlin binding is regenerated on the next build.
 - **Change the database schema:** add a migration at the end of

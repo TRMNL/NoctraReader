@@ -6,6 +6,7 @@
 //! the app still calls them off the main thread.
 
 use crate::error::Result;
+use crate::imaging;
 use crate::model::*;
 use crate::services::{App, MangaWithChapters};
 use std::future::Future;
@@ -132,8 +133,28 @@ impl NoctraCore {
         self.run(move |app| async move { app.render_page(&page, options).await }).await
     }
 
+    /// A page's encoded image, for apps that decode with the platform's codecs.
+    pub async fn page_bytes(&self, page: PageRef) -> Result<Vec<u8>> {
+        self.run(move |app| async move { app.page_bytes(&page).await }).await
+    }
+
+    /// Margins to trim from an RGBA preview of a page (see [`crate::imaging::content_bounds`]).
+    pub fn content_bounds(&self, rgba: Vec<u8>, width: u32, height: u32) -> Result<Option<PixelRect>> {
+        imaging::content_bounds(&rgba, width, height)
+    }
+
     pub async fn image_bytes(&self, url: String, source_id: Option<String>) -> Result<Vec<u8>> {
         self.run(move |app| async move { app.image_bytes(&url, source_id.as_deref()).await }).await
+    }
+
+    /// Recently read series (their latest chapter), newest first.
+    pub fn history(&self, limit: u32) -> Result<Vec<HistoryItem>> {
+        self.app.db.history(limit)
+    }
+
+    /// Removes one series (or all, with None) from the history.
+    pub fn clear_history(&self, manga_id: Option<i64>) -> Result<()> {
+        self.app.db.clear_history(manga_id)
     }
 
     pub fn set_progress(&self, chapter_id: i64, page: u32) -> Result<()> {

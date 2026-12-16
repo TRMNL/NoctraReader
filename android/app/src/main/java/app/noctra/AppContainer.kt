@@ -16,7 +16,7 @@ import kotlinx.coroutines.SupervisorJob
  * created once in [NoctraApplication].
  */
 class AppContainer(context: Context) {
-    private val appContext = context.applicationContext
+    val context: Context = context.applicationContext
 
     /** Application-lifetime scope for work that must outlive a screen. */
     val scope = CoroutineScope(SupervisorJob())
@@ -27,14 +27,14 @@ class AppContainer(context: Context) {
      * the lazy [core] from a background thread deadlocks with a main thread that
      * is waiting for [core].
      */
-    private val userAgent: String = webViewUserAgent(appContext)
+    private val userAgent: String = webViewUserAgent(context)
 
     /** The Rust core. First access opens the database, so do it off the main thread. */
     val core: NoctraCore by lazy {
         NoctraCore(
             CoreConfig(
-                dataDir = appContext.filesDir.resolve("core").absolutePath,
-                cacheDir = appContext.cacheDir.resolve("core").absolutePath,
+                dataDir = context.filesDir.resolve("core").absolutePath,
+                cacheDir = context.cacheDir.resolve("core").absolutePath,
                 appVersion = BuildConfig.VERSION_NAME.removeSuffix("-debug"),
                 updateRepo = BuildConfig.GITHUB_REPO,
                 defaultPluginRepo = BuildConfig.PLUGIN_REPO,
@@ -43,7 +43,7 @@ class AppContainer(context: Context) {
                 // Same UA as the WebView, so anti-bot cookies solved there stay valid.
                 userAgent = userAgent,
             ),
-        ).also { it.setBrowserFetcher(WebViewFetcher(appContext, userAgent)) }
+        ).also { it.setBrowserFetcher(WebViewFetcher(context, userAgent)) }
     }
 
     val settings: Settings by lazy { Settings(core, scope) }

@@ -8,10 +8,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -38,7 +40,7 @@ import app.noctra.feature.plugins.PluginIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SourcesScreen(onOpenSource: (SourceItem) -> Unit, onGetPlugins: () -> Unit) {
+fun SourcesScreen(onOpenSource: (SourceItem) -> Unit, onGetPlugins: () -> Unit, onSearchAll: () -> Unit) {
     val core = appContainer().core
     var sources by remember { mutableStateOf<Loadable<List<SourceItem>>>(Loadable.Loading) }
     var reloads by remember { mutableStateOf(0) }
@@ -48,7 +50,18 @@ fun SourcesScreen(onOpenSource: (SourceItem) -> Unit, onGetPlugins: () -> Unit) 
         sources = runCatching { io { core.sources() } }.fold({ Loadable.Ready(it) }, { Loadable.Failed(it) })
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Browse") }) }) { padding ->
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Browse") },
+                actions = {
+                    if ((sources as? Loadable.Ready)?.value?.isNotEmpty() == true) {
+                        IconButton(onClick = onSearchAll) { Icon(Icons.Default.Search, "Search all sources") }
+                    }
+                },
+            )
+        },
+    ) { padding ->
         when (val state = sources) {
             Loadable.Loading -> LoadingState(Modifier.padding(padding))
             is Loadable.Failed -> ErrorState(state.error, onRetry = { reloads++ }, onOpenWebView = {}, modifier = Modifier.padding(padding))

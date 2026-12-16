@@ -1,7 +1,7 @@
 //! Page rendering: decode (Rust `image`), then trim, scale and tile with the C++ kernels.
 
 use crate::error::{CoreError, Result};
-use crate::model::{PageRenderOptions, PageTile, RenderedPage};
+use crate::model::{PageRenderOptions, PageTile, PixelRect, RenderedPage};
 use noctra_imgproc::{ImageView, Rect, RgbaImage, TrimOptions};
 
 /// Never trim away more than this fraction of either dimension; beyond it the
@@ -32,6 +32,14 @@ pub fn render_page(encoded: &[u8], opts: PageRenderOptions) -> Result<RenderedPa
 
     let max_tile = if opts.max_tile_height == 0 { DEFAULT_TILE_HEIGHT } else { opts.max_tile_height };
     Ok(RenderedPage { width: processed.width, height: processed.height, tiles: tile(processed, max_tile)? })
+}
+
+/// The part of an RGBA image worth showing once uniform margins are trimmed,
+/// or None when there is nothing (safe) to trim. Apps call this on a small
+/// preview and scale the result, so the full page never crosses the FFI.
+pub fn content_bounds(pixels: &[u8], width: u32, height: u32) -> Result<Option<PixelRect>> {
+    let view = ImageView::new(pixels, width, height).map_err(|e| CoreError::Image { reason: e.to_string() })?;
+    Ok(trim_region(&view).map(|r| PixelRect { x: r.x, y: r.y, width: r.width, height: r.height }))
 }
 
 fn trim_region(view: &ImageView<'_>) -> Option<Rect> {
@@ -95,6 +103,19 @@ mod tests {
         assert_eq!(page.tiles.len(), 3);
         assert_eq!(page.tiles.iter().map(|t| t.height).sum::<u32>(), 480);
         assert!(page.tiles[0].pixels.chunks(4).all(|p| p == [0, 0, 0, 255]), "margins gone");
+    }
+
+    #[test]
+    fn content_bounds_of_a_preview() {
+        // 50x100 preview: 5px white margins around black content.
+        let img = image::RgbaImage::from_fn(50, 100, |x, y| {
+            if (5..45).contains(&x) && (5..95).contains(&y) { Rgba([0, 0, 0, 255]) } else { Rgba([255; 4]) }
+        });
+        let r = content_bounds(img.as_raw(), 50, 100).unwrap();
+        assert_eq!(r, Some(PixelRect { x: 5, y: 5, width: 40, height: 90 }));
+        let plain = image::RgbaImage::from_pixel(10, 10, Rgba([0, 0, 0, 255]));
+        assert_eq!(content_bounds(plain.as_raw(), 10, 10).unwrap(), None, "nothing to trim");
+        assert!(content_bounds(&[0; 7], 2, 2).is_err(), "buffer size is checked");
     }
 
     #[test]

@@ -1,28 +1,47 @@
 package app.noctra.feature.settings
 
 import android.Manifest
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ChromeReaderMode
 import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -31,23 +50,35 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.noctra.BuildConfig
 import app.noctra.core.TrackerAccount
 import app.noctra.data.CoreImage
+import app.noctra.data.LibraryDisplay
+import app.noctra.data.ReaderBackground
 import app.noctra.data.ReaderMode
 import app.noctra.data.Settings
+import app.noctra.data.TapZones
 import app.noctra.data.ThemeMode
+import app.noctra.data.UpdateInterval
 import app.noctra.data.io
 import app.noctra.feature.library.LibraryUpdateWorker
+import app.noctra.feature.security.AppLock
 import app.noctra.feature.tracking.TrackerLogin
 import app.noctra.feature.update.UpdateState
 import app.noctra.feature.update.updateViewModel
@@ -56,165 +87,342 @@ import app.noctra.ui.navigation.appContainer
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class SettingsPage(val title: String, val summary: String, val icon: ImageVector) {
+    Appearance("Appearance", "Theme, colors, pure black", Icons.Outlined.Palette),
+    Library("Library", "Layout, badges, new chapter checks", Icons.Outlined.CollectionsBookmark),
+    Reader("Reader", "Reading mode, navigation, display", Icons.AutoMirrored.Outlined.ChromeReaderMode),
+    Tracking("Tracking", "MyAnimeList", Icons.Outlined.Sync),
+    Security("Security and privacy", "App lock, hide content", Icons.Outlined.Security),
+    Storage("Data and storage", "Image cache, cookies", Icons.Outlined.Storage),
+    About("About", "Version, updates, source code", Icons.Outlined.Info),
+}
+
+/** The "More" tab: settings grouped into pages. */
 @Composable
 fun SettingsScreen() {
-    val container = appContainer()
-    val settings = container.settings
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val updates = updateViewModel()
-    val updateState by updates.state.collectAsStateWithLifecycle()
-
-    // Tracker account
-    val accountVersion by TrackerLogin.accountVersion.collectAsStateWithLifecycle()
-    var malConfigured by remember { mutableStateOf(true) }
-    var account by remember { mutableStateOf<TrackerAccount?>(null) }
-    LaunchedEffect(accountVersion) {
-        io {
-            malConfigured = TrackerLogin.MAL in container.core.trackers()
-            account = runCatching { container.core.trackerAccount(TrackerLogin.MAL) }.getOrNull()
-        }
-    }
-
-    // Storage
-    var cacheSize by remember { mutableStateOf(0L) }
-    var storageVersion by remember { mutableStateOf(0) }
-    LaunchedEffect(storageVersion) { cacheSize = io { container.core.imageCacheSize().toLong() } }
-
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-
-    Scaffold(topBar = { TopAppBar(title = { Text("More") }) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            SectionHeader("Tracking")
-            when {
-                !malConfigured -> ListItem(
-                    headlineContent = { Text("MyAnimeList") },
-                    supportingContent = { Text("Not configured in this build (missing client ID)") },
-                )
-                account == null -> ListItem(
-                    leadingContent = { Icon(Icons.Outlined.AccountCircle, null) },
-                    headlineContent = { Text("MyAnimeList") },
-                    supportingContent = { Text("Sign in to sync reading progress") },
-                    trailingContent = { TextButton(onClick = { scope.launch { TrackerLogin.start(context, container) } }) { Text("Sign in") } },
-                )
-                else -> ListItem(
-                    leadingContent = {
-                        val avatar = account?.avatarUrl
-                        if (avatar != null) {
-                            AsyncImage(CoreImage(avatar), null, Modifier.size(40.dp).clip(CircleShape))
-                        } else {
-                            Icon(Icons.Outlined.AccountCircle, null)
-                        }
-                    },
-                    headlineContent = { Text("MyAnimeList") },
-                    supportingContent = { Text("Signed in as ${account?.username}") },
-                    trailingContent = { TextButton(onClick = { scope.launch { TrackerLogin.logout(container) } }) { Text("Sign out") } },
-                )
-            }
-
-            SectionHeader("Reader")
-            ChoicePref("Reading mode", settings.readerMode, ReaderMode.entries) { it.label }
-            SwitchPref("Trim page margins", "Crop uniform white or black borders", settings.trimBorders)
-            SwitchPref("Keep screen on", "While reading", settings.keepScreenOn)
-
-            SectionHeader("Appearance")
-            ChoicePref("Theme", settings.themeMode, ThemeMode.entries) { it.label }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                SwitchPref("Wallpaper colors", "Use Material You colors from your wallpaper", settings.dynamicColor)
-            }
-
-            SectionHeader("Library")
-            SwitchPref(
-                "Check for new chapters",
-                "Every 12 hours on a network connection, with a notification",
-                settings.autoUpdateLibrary,
-            ) { enabled ->
-                LibraryUpdateWorker.schedule(context, enabled)
-                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    BackHandler(enabled = page != null) { page = null }
+    AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "settings") { current ->
+        if (current == null) {
+            SettingsHome(onOpen = { page = it })
+        } else {
+            SettingsPageScaffold(current.title, onBack = { page = null }) {
+                when (current) {
+                    SettingsPage.Appearance -> AppearanceSettings()
+                    SettingsPage.Library -> LibrarySettings()
+                    SettingsPage.Reader -> ReaderSettings()
+                    SettingsPage.Tracking -> TrackingSettings()
+                    SettingsPage.Security -> SecuritySettings()
+                    SettingsPage.Storage -> StorageSettings()
+                    SettingsPage.About -> AboutSettings()
                 }
             }
-
-            SectionHeader("Storage")
-            ListItem(
-                headlineContent = { Text("Clear image cache") },
-                supportingContent = { Text("Using ${Formatter.formatShortFileSize(context, cacheSize)}") },
-                modifier = Modifier.clickable {
-                    scope.launch {
-                        io { container.core.clearImageCache() }
-                        storageVersion++
-                        container.messages.show("Image cache cleared")
-                    }
-                },
-            )
-            ListItem(
-                headlineContent = { Text("Clear cookies") },
-                supportingContent = { Text("Sites may ask you to verify again") },
-                modifier = Modifier.clickable {
-                    scope.launch {
-                        io { container.core.clearCookies() }
-                        android.webkit.CookieManager.getInstance().removeAllCookies(null)
-                        container.messages.show("Cookies cleared")
-                    }
-                },
-            )
-
-            SectionHeader("About")
-            ListItem(
-                headlineContent = { Text("Version") },
-                supportingContent = { Text(BuildConfig.VERSION_NAME) },
-            )
-            ListItem(
-                headlineContent = { Text("Check for updates") },
-                supportingContent = {
-                    Text(if (updateState == UpdateState.Checking) "Checking…" else "From github.com/${BuildConfig.GITHUB_REPO}")
-                },
-                modifier = Modifier.clickable(enabled = updateState == UpdateState.Idle) { updates.checkNow() },
-            )
-            SwitchPref("Check automatically", "Look for a new version when the app starts", settings.checkAppUpdates)
-            ListItem(
-                headlineContent = { Text("Source code") },
-                supportingContent = { Text("github.com/${BuildConfig.GITHUB_REPO}") },
-                modifier = Modifier.clickable {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/${BuildConfig.GITHUB_REPO}")))
-                },
-            )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
+    Scaffold(topBar = { TopAppBar(title = { Text("More") }) }) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            SettingsPage.entries.forEach { page ->
+                ListItem(
+                    leadingContent = { Icon(page.icon, null, tint = MaterialTheme.colorScheme.primary) },
+                    headlineContent = { Text(page.title) },
+                    supportingContent = { Text(page.summary) },
+                    modifier = Modifier.clickable { onOpen(page) },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsPageScaffold(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(title) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) { content() }
+    }
+}
+
+// ------------------------------------------------------------------ pages
+
+@Composable
+private fun AppearanceSettings() {
+    val settings = appContainer().settings
+    ChoicePref("Theme", settings.themeMode, ThemeMode.entries) { it.label }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        SwitchPref("Wallpaper colors", "Use Material You colors from your wallpaper", settings.dynamicColor)
+    }
+    SwitchPref("Pure black dark mode", "True black backgrounds, easier on OLED screens and battery", settings.pureBlack)
+}
+
+@Composable
+private fun LibrarySettings() {
+    val context = LocalContext.current
+    val settings = appContainer().settings
+    val display by settings.libraryDisplay.flow.collectAsStateWithLifecycle()
+    val interval by settings.updateInterval.flow.collectAsStateWithLifecycle()
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val reschedule = { LibraryUpdateWorker.schedule(context, settings) }
+
+    SectionHeader("Display")
+    ChoicePref("Layout", settings.libraryDisplay, LibraryDisplay.entries) { it.label }
+    if (display != LibraryDisplay.List) {
+        ChoicePref("Covers per row", settings.libraryColumns, listOf(0, 2, 3, 4, 5, 6)) { if (it == 0) "Automatic" else "$it" }
+    }
+    SwitchPref("Unread badges", "Show how many chapters are unread", settings.unreadBadges)
+
+    SectionHeader("New chapters")
+    ChoicePref(
+        "Check automatically",
+        settings.updateInterval,
+        UpdateInterval.entries,
+        onChanged = { value ->
+            reschedule()
+            if (value != UpdateInterval.Off && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        },
+    ) { it.label }
+    val auto = interval != UpdateInterval.Off
+    SwitchPref("Only on Wi-Fi", "Skip checks on mobile data", settings.updateOnlyOnWifi, enabled = auto) { reschedule() }
+    SwitchPref("Only while charging", "Save battery", settings.updateOnlyWhileCharging, enabled = auto) { reschedule() }
+}
+
+@Composable
+private fun ReaderSettings() {
+    val settings = appContainer().settings
+    val volumeKeys by settings.volumeKeys.flow.collectAsStateWithLifecycle()
+
+    SectionHeader("Reading")
+    ChoicePref("Default reading mode", settings.readerMode, ReaderMode.entries) { it.label }
+    ChoicePref("Tap zones", settings.tapZones, TapZones.entries) { it.label }
+    SwitchPref("Volume keys turn pages", "Volume down goes forward", settings.volumeKeys)
+    SwitchPref("Invert volume keys", "Volume up goes forward", settings.volumeKeysInverted, enabled = volumeKeys)
+
+    SectionHeader("Display")
+    SwitchPref("Fullscreen", "Hide the status and navigation bars", settings.fullscreen)
+    SwitchPref("Show page number", "Small counter at the bottom", settings.showPageNumber)
+    ChoicePref("Background color", settings.readerBackground, ReaderBackground.entries) { it.label }
+    ChoicePref("Webtoon side padding", settings.webtoonSidePadding, listOf(0, 5, 10, 15, 20, 25)) {
+        if (it == 0) "None" else "$it%"
+    }
+    SwitchPref("Trim page margins", "Crop uniform white or black borders", settings.trimBorders)
+    SwitchPref("Keep screen on", "While reading", settings.keepScreenOn)
+}
+
+@Composable
+private fun TrackingSettings() {
+    val container = appContainer()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val accountVersion by TrackerLogin.accountVersion.collectAsStateWithLifecycle()
+    var configured by remember { mutableStateOf(true) }
+    var account by remember { mutableStateOf<TrackerAccount?>(null) }
+    LaunchedEffect(accountVersion) {
+        io {
+            configured = TrackerLogin.MAL in container.core.trackers()
+            account = runCatching { container.core.trackerAccount(TrackerLogin.MAL) }.getOrNull()
+        }
+    }
+    val signedIn = account
+    when {
+        !configured -> ListItem(
+            headlineContent = { Text("MyAnimeList") },
+            supportingContent = { Text("Not configured in this build (missing client ID)") },
+        )
+        signedIn == null -> ListItem(
+            leadingContent = { Icon(Icons.Outlined.AccountCircle, null) },
+            headlineContent = { Text("MyAnimeList") },
+            supportingContent = { Text("Sign in to sync reading progress") },
+            trailingContent = { TextButton(onClick = { scope.launch { TrackerLogin.start(context, container) } }) { Text("Sign in") } },
+        )
+        else -> ListItem(
+            leadingContent = {
+                val avatar = signedIn.avatarUrl
+                if (avatar != null) {
+                    AsyncImage(CoreImage(avatar), null, Modifier.size(40.dp).clip(CircleShape))
+                } else {
+                    Icon(Icons.Outlined.AccountCircle, null)
+                }
+            },
+            headlineContent = { Text("MyAnimeList") },
+            supportingContent = { Text("Signed in as ${signedIn.username}") },
+            trailingContent = { TextButton(onClick = { scope.launch { TrackerLogin.logout(container) } }) { Text("Sign out") } },
+        )
+    }
+    Text(
+        "Progress is sent automatically when you finish a chapter of a tracked series.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(16.dp),
+    )
+}
+
+@Composable
+private fun SecuritySettings() {
+    val container = appContainer()
+    val settings = container.settings
+    val context = LocalContext.current
+    val available = remember { AppLock.isAvailable(context) }
+    SwitchPref(
+        "App lock",
+        if (available) "Unlock with fingerprint, face or screen lock when you return" else "Set up a screen lock on this device first",
+        settings.appLock,
+        enabled = available || settings.appLock.value,
+        // Confirm it works before turning it on, so nobody locks themselves out.
+        intercept = { turningOn ->
+            if (!turningOn) return@SwitchPref true
+            context.findActivity()?.let { activity -> AppLock.prompt(activity) { settings.appLock.set(true) } }
+            false
+        },
+    )
+    SwitchPref("Hide app content", "Blank in recent apps and block screenshots", settings.secureScreen)
+}
+
+@Composable
+private fun StorageSettings() {
+    val container = appContainer()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var cacheSize by remember { mutableLongStateOf(0L) }
+    var version by remember { mutableIntStateOf(0) }
+    LaunchedEffect(version) { cacheSize = io { container.core.imageCacheSize().toLong() } }
+
+    ListItem(
+        headlineContent = { Text("Clear image cache") },
+        supportingContent = { Text("Using ${Formatter.formatShortFileSize(context, cacheSize)}") },
+        modifier = Modifier.clickable {
+            scope.launch {
+                io { container.core.clearImageCache() }
+                version++
+                container.messages.show("Image cache cleared")
+            }
+        },
+    )
+    ListItem(
+        headlineContent = { Text("Clear cookies") },
+        supportingContent = { Text("Sites may ask you to verify again") },
+        modifier = Modifier.clickable {
+            scope.launch {
+                io { container.core.clearCookies() }
+                android.webkit.CookieManager.getInstance().removeAllCookies(null)
+                container.messages.show("Cookies cleared")
+            }
+        },
+    )
+}
+
+@Composable
+private fun AboutSettings() {
+    val context = LocalContext.current
+    val settings = appContainer().settings
+    val updates = updateViewModel()
+    val updateState by updates.state.collectAsStateWithLifecycle()
+    ListItem(headlineContent = { Text("Version") }, supportingContent = { Text(BuildConfig.VERSION_NAME) })
+    ListItem(
+        headlineContent = { Text("Check for updates") },
+        supportingContent = {
+            Text(if (updateState == UpdateState.Checking) "Checking…" else "From github.com/${BuildConfig.GITHUB_REPO}")
+        },
+        modifier = Modifier.clickable(enabled = updateState == UpdateState.Idle) { updates.checkNow() },
+    )
+    SwitchPref("Check automatically", "Look for a new version when the app starts", settings.checkAppUpdates)
+    ListItem(
+        headlineContent = { Text("Source code") },
+        supportingContent = { Text("github.com/${BuildConfig.GITHUB_REPO}") },
+        modifier = Modifier.clickable {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/${BuildConfig.GITHUB_REPO}")))
+        },
+    )
+}
+
+// ------------------------------------------------------------------ building blocks
+
+/**
+ * @param intercept called before a change; return false to apply it yourself later
+ *   (e.g. after a confirmation), true to apply it now.
+ */
 @Composable
 private fun SwitchPref(
     title: String,
     summary: String,
     pref: Settings.Pref<Boolean>,
+    enabled: Boolean = true,
+    intercept: (Boolean) -> Boolean = { true },
     onChanged: (Boolean) -> Unit = {},
 ) {
     val value by pref.flow.collectAsStateWithLifecycle()
-    val toggle = { v: Boolean -> pref.set(v); onChanged(v) }
+    val toggle = { v: Boolean ->
+        if (intercept(v)) {
+            pref.set(v)
+            onChanged(v)
+        }
+    }
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = { Text(summary) },
-        trailingContent = { Switch(checked = value, onCheckedChange = toggle) },
-        modifier = Modifier.clickable { toggle(!value) },
+        trailingContent = { Switch(checked = value, onCheckedChange = toggle, enabled = enabled) },
+        modifier = Modifier.clickable(enabled = enabled) { toggle(!value) },
     )
 }
 
 @Composable
-private fun <T> ChoicePref(title: String, pref: Settings.Pref<T>, options: List<T>, label: (T) -> String) {
+private fun <T> ChoicePref(
+    title: String,
+    pref: Settings.Pref<T>,
+    options: List<T>,
+    onChanged: (T) -> Unit = {},
+    label: (T) -> String,
+) {
     val value by pref.flow.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf(false) }
-    Box {
-        ListItem(
-            headlineContent = { Text(title) },
-            supportingContent = { Text(label(value)) },
-            modifier = Modifier.clickable { open = true },
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(label(value)) },
+        modifier = Modifier.clickable { open = true },
+    )
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(title) },
+            text = {
+                Column {
+                    options.forEach { option ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.small)
+                                .selectable(selected = option == value, role = Role.RadioButton) {
+                                    pref.set(option)
+                                    onChanged(option)
+                                    open = false
+                                }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = option == value, onClick = null)
+                            Text(label(option), Modifier.padding(start = 12.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { option ->
-                DropdownMenuItem(text = { Text(label(option)) }, onClick = { pref.set(option); open = false })
-            }
-        }
     }
+}
+
+private tailrec fun Context.findActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

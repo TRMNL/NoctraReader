@@ -24,6 +24,10 @@ use url::Url;
 /// usually requested twice in a row (details, then chapters).
 const BROWSER_PAGE_TTL: Duration = Duration::from_secs(120);
 
+/// How long a site section that answered with a challenge goes straight to
+/// the browser, skipping a direct request that would be challenged again.
+const CHALLENGED_SECTION_TTL: Duration = Duration::from_secs(15 * 60);
+
 pub struct Http {
     client: reqwest::Client,
     jar: Arc<Jar>,
@@ -31,6 +35,10 @@ pub struct Http {
     images: DiskCache,
     browser: RwLock<Option<Arc<dyn BrowserFetcher>>>,
     browser_pages: Mutex<HashMap<String, (Instant, String)>>,
+    /// One browser load at a time, so concurrent requests for a page share it.
+    browser_lock: tokio::sync::Mutex<()>,
+    /// Site sections (`host/first-path-segment`) recently seen behind a challenge.
+    challenged: Mutex<HashMap<String, Instant>>,
 }
 
 impl Http {
@@ -51,6 +59,8 @@ impl Http {
             images: image_cache,
             browser: RwLock::new(None),
             browser_pages: Mutex::new(HashMap::new()),
+            browser_lock: tokio::sync::Mutex::new(()),
+            challenged: Mutex::new(HashMap::new()),
         })
     }
 
@@ -87,6 +97,13 @@ impl Http {
     pub async fn execute(&self, req: &HttpRequest) -> Result<HttpResponse, PluginError> {
         let method = reqwest::Method::from_bytes(req.method.as_bytes())
             .map_err(|_| PluginError::other(format!("bad method {}", req.method)))?;
+        let is_get = method == reqwest::Method::GET;
+        if is_get
+            && self.recently_challenged(&req.url)
+            && let Some(body) = self.fetch_in_browser(&req.url).await
+        {
+            return Ok(HttpResponse { status: 200, url: req.url.clone(), headers: Vec::new(), body });
+        }
         let mut builder = self.client.request(method, &req.url).headers(to_header_map(&req.headers));
         if let Some(body) = &req.body {
             builder = builder.body(body.clone());
@@ -101,9 +118,8 @@ impl Http {
             .collect::<Vec<_>>();
         let body = res.text().await.map_err(network_error)?;
         if is_challenge(status, &headers, &body) {
-            if req.method.eq_ignore_ascii_case("GET")
-                && let Some(body) = self.fetch_in_browser(&url).await
-            {
+            self.mark_challenged(&req.url);
+            if is_get && let Some(body) = self.fetch_in_browser(&url).await {
                 return Ok(HttpResponse { status: 200, url, headers: Vec::new(), body });
             }
             return Err(PluginError::Challenge { url });
@@ -111,17 +127,36 @@ impl Http {
         Ok(HttpResponse { status, url, headers, body })
     }
 
+    fn recently_challenged(&self, url: &str) -> bool {
+        let Some(section) = site_section(url) else { return false };
+        let mut map = self.challenged.lock().unwrap_or_else(|e| e.into_inner());
+        map.retain(|_, at| at.elapsed() < CHALLENGED_SECTION_TTL);
+        map.contains_key(&section)
+    }
+
+    fn mark_challenged(&self, url: &str) {
+        if let Some(section) = site_section(url) {
+            self.challenged.lock().unwrap_or_else(|e| e.into_inner()).insert(section, Instant::now());
+        }
+    }
+
+    fn cached_browser_page(&self, url: &str) -> Option<String> {
+        let mut pages = self.browser_pages.lock().unwrap_or_else(|e| e.into_inner());
+        pages.retain(|_, (at, _)| at.elapsed() < BROWSER_PAGE_TTL);
+        pages.get(url).map(|(_, html)| html.clone())
+    }
+
     /// Loads `url` in the app's browser, reusing a recent copy if there is one.
     async fn fetch_in_browser(&self, url: &str) -> Option<String> {
-        {
-            let mut pages = self.browser_pages.lock().unwrap_or_else(|e| e.into_inner());
-            pages.retain(|_, (at, _)| at.elapsed() < BROWSER_PAGE_TTL);
-            if let Some((_, html)) = pages.get(url) {
-                return Some(html.clone());
-            }
+        if let Some(html) = self.cached_browser_page(url) {
+            return Some(html);
         }
-
         let fetcher = self.browser.read().unwrap_or_else(|e| e.into_inner()).clone()?;
+        // A request that waited here may find the page another one just loaded.
+        let _turn = self.browser_lock.lock().await;
+        if let Some(html) = self.cached_browser_page(url) {
+            return Some(html);
+        }
         let target = url.to_owned();
         // The app's implementation blocks while the page loads.
         let html = tokio::task::spawn_blocking(move || fetcher.fetch_html(target)).await.ok()??;
@@ -189,6 +224,14 @@ fn network_error(e: reqwest::Error) -> PluginError {
 }
 
 /// Recognises interstitial bot-check pages from the usual providers.
+/// `host/first-path-segment` (e.g. `asurascans.com/comics`): the unit a
+/// challenge is remembered for. Sites usually protect sections, not single pages.
+fn site_section(url: &str) -> Option<String> {
+    let url = Url::parse(url).ok()?;
+    let first = url.path_segments().and_then(|mut s| s.next()).unwrap_or_default();
+    Some(format!("{}/{first}", url.host_str()?))
+}
+
 pub(crate) fn is_challenge(status: u16, headers: &[(String, String)], body: &str) -> bool {
     let header = |name: &str| headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str());
     if header("cf-mitigated") == Some("challenge") {
@@ -214,5 +257,15 @@ mod tests {
         assert!(!is_challenge(200, &[], body), "normal pages that mention it are fine");
         assert!(is_challenge(200, &[("CF-Mitigated".into(), "challenge".into())], ""));
         assert!(!is_challenge(404, &[], "<title>Not found</title>"));
+    }
+
+    #[test]
+    fn challenges_are_remembered_per_section() {
+        assert_eq!(
+            site_section("https://asurascans.com/comics/x-1/chapter/2").as_deref(),
+            Some("asurascans.com/comics")
+        );
+        assert_eq!(site_section("https://asurascans.com/").as_deref(), Some("asurascans.com/"));
+        assert_eq!(site_section("not a url"), None);
     }
 }

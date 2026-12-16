@@ -21,6 +21,8 @@ import androidx.work.WorkerParameters
 import app.noctra.MainActivity
 import app.noctra.NoctraApplication
 import app.noctra.R
+import app.noctra.data.Settings
+import app.noctra.data.UpdateInterval
 import java.util.concurrent.TimeUnit
 
 /** Periodically checks the library for new chapters and notifies the user. */
@@ -62,21 +64,27 @@ class LibraryUpdateWorker(context: Context, params: WorkerParameters) : Coroutin
         private const val CHANNEL = "library-updates"
         private const val NOTIFICATION_ID = 1001
 
-        fun schedule(context: Context, enabled: Boolean) {
+        /** (Re)schedules background checks from the user's settings. */
+        fun schedule(context: Context, settings: Settings) {
             val work = WorkManager.getInstance(context)
-            if (!enabled) {
+            val interval = settings.updateInterval.value
+            if (interval == UpdateInterval.Off) {
                 work.cancelUniqueWork(WORK_NAME)
                 return
             }
-            val request = PeriodicWorkRequestBuilder<LibraryUpdateWorker>(12, TimeUnit.HOURS)
+            val request = PeriodicWorkRequestBuilder<LibraryUpdateWorker>(interval.hours, TimeUnit.HOURS)
                 .setConstraints(
                     Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .setRequiredNetworkType(
+                            if (settings.updateOnlyOnWifi.value) NetworkType.UNMETERED else NetworkType.CONNECTED,
+                        )
+                        .setRequiresCharging(settings.updateOnlyWhileCharging.value)
                         .setRequiresBatteryNotLow(true)
                         .build(),
                 )
                 .build()
-            work.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+            // UPDATE keeps the current schedule's timing but applies new settings.
+            work.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
         }
     }
 }

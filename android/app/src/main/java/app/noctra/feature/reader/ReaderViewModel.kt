@@ -1,20 +1,18 @@
 package app.noctra.feature.reader
 
-import android.graphics.Bitmap
+import android.app.ActivityManager
+import android.content.Context
 import android.util.LruCache
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.noctra.AppContainer
 import app.noctra.core.Chapter
 import app.noctra.core.PageRef
-import app.noctra.core.PageRenderOptions
-import app.noctra.core.RenderedPage
 import app.noctra.data.Loadable
 import app.noctra.data.io
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,12 +21,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.nio.ByteBuffer
-
-/** A page ready to draw: vertically stacked tiles (tall strips are split by the core). */
-class PageImage(val width: Int, val height: Int, val tiles: List<ImageBitmap>, val bytes: Int) {
-    val aspectRatio: Float get() = width.toFloat() / height.coerceAtLeast(1)
-}
 
 data class ReaderState(
     val chapter: Chapter? = null,
@@ -48,11 +40,20 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
     private val _state = MutableStateFlow(ReaderState())
     val state = _state.asStateFlow()
 
-    /** Decoded pages, bounded by bitmap memory. */
-    private val cache = object : LruCache<Int, PageImage>(CACHE_BYTES) {
+    /** Decoded pages, bounded by bitmap memory (sized to the device). */
+    private val cache = object : LruCache<Int, PageImage>(decodedCacheBytes(container.context)) {
         override fun sizeOf(key: Int, value: PageImage) = value.bytes
     }
+    /** Downloaded (still compressed) pages: small, so many more of them fit. */
+    private val encoded = object : LruCache<Int, ByteArray>(ENCODED_CACHE_BYTES) {
+        override fun sizeOf(key: Int, value: ByteArray) = value.size
+    }
     private val inFlight = HashMap<Int, Deferred<PageImage>>()
+    private val downloads = HashMap<Int, Deferred<ByteArray>>()
+
+    /** Two decodes at a time: enough to stay ahead, without starving the UI thread of CPU. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val decodeDispatcher = Dispatchers.Default.limitedParallelism(2)
 
     private val _jumps = MutableSharedFlow<Int>(extraBufferCapacity = 1)
     /** Page jumps requested from the overlay slider. */
@@ -62,6 +63,7 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
         _jumps.tryEmit(index)
     }
     private var markedRead = false
+    private var preloadedNext = false
 
     init {
         viewModelScope.launch {
@@ -96,19 +98,21 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
         }
     }
 
-    /** Loads (or returns cached) page [index], rendered for [width] pixels. */
+    /** Loads (or returns cached) page [index], decoded for a [width]-pixel viewport. */
     suspend fun page(index: Int, width: Int): PageImage {
         cache.get(index)?.let { return it }
-        val pages = (_state.value.pages as? Loadable.Ready)?.value ?: error("pages not loaded")
         val job = synchronized(inFlight) {
             inFlight.getOrPut(index) {
                 viewModelScope.async {
+                    val bytes = download(index)
                     val trim = container.settings.trimBorders.value
-                    val rendered = core.renderPage(
-                        pages[index],
-                        PageRenderOptions(targetWidth = width.toUInt(), trimBorders = trim, maxTileHeight = 2048u),
-                    )
-                    toImage(rendered).also { cache.put(index, it) }
+                    withContext(decodeDispatcher) {
+                        PageDecoder.decode(
+                            bytes,
+                            targetWidth = width,
+                            contentBounds = if (trim) { rgba, w, h -> core.contentBounds(rgba, w.toUInt(), h.toUInt()) } else null,
+                        )
+                    }.also { cache.put(index, it) }
                 }
             }
         }
@@ -116,6 +120,22 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
             job.await()
         } finally {
             synchronized(inFlight) { inFlight.remove(index) }
+        }
+    }
+
+    /** The compressed bytes of page [index], downloaded once. */
+    private suspend fun download(index: Int): ByteArray {
+        encoded.get(index)?.let { return it }
+        val pages = (_state.value.pages as? Loadable.Ready)?.value ?: error("pages not loaded")
+        val job = synchronized(downloads) {
+            downloads.getOrPut(index) {
+                viewModelScope.async { core.pageBytes(pages[index]).also { encoded.put(index, it) } }
+            }
+        }
+        return try {
+            job.await()
+        } finally {
+            synchronized(downloads) { downloads.remove(index) }
         }
     }
 
@@ -130,30 +150,47 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
                 io { core.setChaptersRead(listOf(chapterId), true) }
             }
         }
-        // Prefetch the next pages so scrolling never waits.
-        for (ahead in 1..PREFETCH) {
+        if (index >= pages.lastIndex - NEXT_CHAPTER_LEAD) preloadNextChapter()
+        // Stay ahead of the reader: download several pages, decode the next couple.
+        for (ahead in 1..DOWNLOAD_AHEAD) {
             val i = index + ahead
-            if (i <= pages.lastIndex && cache.get(i) == null) viewModelScope.launch { runCatching { page(i, width) } }
+            if (i > pages.lastIndex) break
+            viewModelScope.launch {
+                runCatching { if (ahead <= DECODE_AHEAD) page(i, width) else download(i) }
+            }
         }
     }
 
-    private suspend fun toImage(page: RenderedPage): PageImage = withContext(Dispatchers.Default) {
-        var bytes = 0
-        val tiles = page.tiles.map { tile ->
-            val bitmap = Bitmap.createBitmap(tile.width.toInt(), tile.height.toInt(), Bitmap.Config.ARGB_8888)
-            bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(tile.pixels))
-            bytes += bitmap.allocationByteCount
-            bitmap.asImageBitmap()
+    /**
+     * Near the end of a chapter, fetch the next one's page list and first
+     * pages, so "Next chapter" opens instantly (both are cached by the core).
+     */
+    private fun preloadNextChapter() {
+        val next = _state.value.nextId ?: return
+        if (preloadedNext) return
+        preloadedNext = true
+        viewModelScope.launch {
+            runCatching { core.chapterPages(next).take(DOWNLOAD_AHEAD).forEach { core.pageBytes(it) } }
         }
-        PageImage(page.width.toInt(), page.height.toInt(), tiles, bytes)
     }
 
     override fun onCleared() {
         cache.evictAll()
+        encoded.evictAll()
     }
 
     private companion object {
-        const val CACHE_BYTES = 160 * 1024 * 1024
-        const val PREFETCH = 3
+        const val ENCODED_CACHE_BYTES = 48 * 1024 * 1024
+        const val DOWNLOAD_AHEAD = 6
+        const val DECODE_AHEAD = 2
+        const val NEXT_CHAPTER_LEAD = 3
+
+        /** About 1/16 of the device's RAM, between 96 and 384 MiB. */
+        fun decodedCacheBytes(context: Context): Int {
+            val info = ActivityManager.MemoryInfo()
+            context.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
+            val mib = 1024L * 1024
+            return (info.totalMem / 16).coerceIn(96 * mib, 384 * mib).toInt()
+        }
     }
 }

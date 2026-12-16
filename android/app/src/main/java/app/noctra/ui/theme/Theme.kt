@@ -2,6 +2,7 @@ package app.noctra.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -88,6 +89,7 @@ private val NoctraShapes = Shapes(
 fun NoctraTheme(
     themeMode: ThemeMode = ThemeMode.System,
     dynamicColor: Boolean = false,
+    pureBlack: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -102,6 +104,17 @@ fun NoctraTheme(
         }
         dark -> DarkColors
         else -> LightColors
-    }
+    }.let { if (dark && pureBlack) it.pureBlack() else it }
     MaterialTheme(colorScheme = colors, typography = NoctraTypography, shapes = NoctraShapes, content = content)
 }
+
+/** True-black backgrounds for OLED screens; raised surfaces stay slightly lifted so they remain visible. */
+private fun ColorScheme.pureBlack(): ColorScheme = copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF0A0A0D),
+    surfaceContainer = Color(0xFF101014),
+    surfaceContainerHigh = Color(0xFF17171C),
+    surfaceContainerHighest = Color(0xFF1F1F25),
+)

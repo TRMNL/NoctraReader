@@ -3,7 +3,9 @@ package app.noctra.feature.library
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -13,9 +15,11 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -37,13 +41,17 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.noctra.core.LibraryItem
 import app.noctra.core.LibrarySort
+import app.noctra.data.LibraryDisplay
 import app.noctra.data.Loadable
 import app.noctra.ui.components.CoverGrid
 import app.noctra.ui.components.EmptyState
 import app.noctra.ui.components.ErrorState
 import app.noctra.ui.components.LoadingState
+import app.noctra.ui.components.MangaRow
 import app.noctra.ui.components.MangaTile
+import app.noctra.ui.navigation.appContainer
 import app.noctra.ui.navigation.noctraViewModel
 
 private val sortLabels = mapOf(
@@ -58,6 +66,8 @@ private val sortLabels = mapOf(
 @Composable
 fun LibraryScreen(onOpenManga: (Long) -> Unit, onBrowse: () -> Unit) {
     val vm = noctraViewModel { LibraryViewModel(it) }
+    val settings = appContainer().settings
+    val unreadOnly by settings.unreadOnly.flow.collectAsStateWithLifecycle()
     val items by vm.items.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val sort by vm.sort.collectAsStateWithLifecycle()
@@ -115,6 +125,12 @@ fun LibraryScreen(onOpenManga: (Long) -> Unit, onBrowse: () -> Unit) {
                                     trailingIcon = { if (value == sort) Icon(Icons.Default.Check, null) },
                                 )
                             }
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Unread only") },
+                                onClick = { settings.unreadOnly.set(!unreadOnly); sortMenu = false },
+                                trailingIcon = { Checkbox(checked = unreadOnly, onCheckedChange = null) },
+                            )
                         }
                     }
                     IconButton(onClick = vm::updateLibrary, enabled = !updating) {
@@ -144,18 +160,49 @@ fun LibraryScreen(onOpenManga: (Long) -> Unit, onBrowse: () -> Unit) {
                         "Find a series in Browse and add it to your library to follow new chapters.",
                         action = { Button(onClick = onBrowse) { Text("Browse sources") } },
                     )
-                    else -> CoverGrid {
-                        items(state.value, key = { it.mangaId }) { item ->
-                            MangaTile(
-                                title = item.title,
-                                coverUrl = item.coverUrl,
-                                sourceId = item.sourceId,
-                                badge = item.unreadCount.takeIf { it > 0u }?.toString(),
-                                onClick = { onOpenManga(item.mangaId) },
-                            )
-                        }
-                    }
+                    else -> LibraryItems(state.value, onOpenManga)
                 }
+            }
+        }
+    }
+}
+
+/** The library in the layout chosen in settings. */
+@Composable
+private fun LibraryItems(items: List<LibraryItem>, onOpenManga: (Long) -> Unit) {
+    val settings = appContainer().settings
+    val display by settings.libraryDisplay.flow.collectAsStateWithLifecycle()
+    val columns by settings.libraryColumns.flow.collectAsStateWithLifecycle()
+    val badges by settings.unreadBadges.flow.collectAsStateWithLifecycle()
+    val unreadOnly by settings.unreadOnly.flow.collectAsStateWithLifecycle()
+    val items = if (unreadOnly) items.filter { it.unreadCount > 0u } else items
+    if (items.isEmpty()) {
+        EmptyState(Icons.Outlined.CollectionsBookmark, "All caught up", "No series with unread chapters. Turn off the \"Unread only\" filter to see everything.")
+        return
+    }
+    val badge = { item: LibraryItem -> item.unreadCount.takeIf { badges && it > 0u }?.toString() }
+    when (display) {
+        LibraryDisplay.List -> LazyColumn(Modifier.fillMaxSize()) {
+            items(items, key = { it.mangaId }) { item ->
+                MangaRow(
+                    title = item.title,
+                    coverUrl = item.coverUrl,
+                    sourceId = item.sourceId,
+                    badge = badge(item),
+                    onClick = { onOpenManga(item.mangaId) },
+                )
+            }
+        }
+        LibraryDisplay.CompactGrid, LibraryDisplay.ComfortableGrid -> CoverGrid(columns = columns) {
+            items(items, key = { it.mangaId }) { item ->
+                MangaTile(
+                    title = item.title,
+                    coverUrl = item.coverUrl,
+                    sourceId = item.sourceId,
+                    badge = badge(item),
+                    titleBelow = display == LibraryDisplay.ComfortableGrid,
+                    onClick = { onOpenManga(item.mangaId) },
+                )
             }
         }
     }

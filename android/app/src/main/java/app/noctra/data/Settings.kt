@@ -18,6 +18,30 @@ enum class ReaderMode(val label: String) {
 
 enum class ThemeMode(val label: String) { System("Follow system"), Light("Light"), Dark("Dark") }
 
+enum class LibraryDisplay(val label: String) {
+    CompactGrid("Compact grid"),
+    ComfortableGrid("Comfortable grid"),
+    List("List"),
+}
+
+enum class UpdateInterval(val hours: Long, val label: String) {
+    Off(0, "Never"),
+    Every6Hours(6, "Every 6 hours"),
+    Every12Hours(12, "Every 12 hours"),
+    Daily(24, "Daily"),
+    Every2Days(48, "Every 2 days"),
+    Weekly(168, "Weekly"),
+}
+
+enum class ReaderBackground(val label: String) { Black("Black"), Gray("Gray"), White("White") }
+
+/** What tapping the sides of a page does. */
+enum class TapZones(val label: String) {
+    Default("Edges turn pages"),
+    Inverted("Edges turn pages (inverted)"),
+    Off("Off (tap shows the menu)"),
+}
+
 /**
  * User preferences, stored in the core's settings table so they live next to
  * the library data and survive reinstalls via backup.
@@ -42,12 +66,45 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
 
     private fun boolPref(key: String, default: Boolean) = Pref(key, default) { it.toBooleanStrictOrNull() }
 
+    private fun intPref(key: String, default: Int) = Pref(key, default) { it.toIntOrNull() }
+
+    // Appearance
+    val themeMode = enumPref("ui.theme", ThemeMode.System)
+    val dynamicColor = boolPref("ui.dynamic_color", false)
+    val pureBlack = boolPref("ui.pure_black", false)
+
+    // Library
+    val libraryDisplay = enumPref("library.display", LibraryDisplay.CompactGrid)
+    /** Grid columns; 0 picks a count from the screen width. */
+    val libraryColumns = intPref("library.columns", 0)
+    val unreadBadges = boolPref("library.unread_badges", true)
+    val unreadOnly = boolPref("library.unread_only", false)
+    val updateInterval = enumPref(
+        "library.update_interval",
+        // Carries over the old on/off switch.
+        if (runCatching { core.getSetting("library.auto_update") }.getOrNull() == "false") UpdateInterval.Off else UpdateInterval.Every12Hours,
+    )
+    val updateOnlyOnWifi = boolPref("library.update_wifi_only", false)
+    val updateOnlyWhileCharging = boolPref("library.update_charging", false)
+
+    // Reader
     val readerMode = enumPref("reader.mode", ReaderMode.Webtoon)
     val trimBorders = boolPref("reader.trim_borders", true)
     val keepScreenOn = boolPref("reader.keep_screen_on", true)
-    val themeMode = enumPref("ui.theme", ThemeMode.System)
-    val dynamicColor = boolPref("ui.dynamic_color", false)
-    val autoUpdateLibrary = boolPref("library.auto_update", true)
+    val fullscreen = boolPref("reader.fullscreen", true)
+    val showPageNumber = boolPref("reader.page_number", true)
+    val readerBackground = enumPref("reader.background", ReaderBackground.Black)
+    val tapZones = enumPref("reader.tap_zones", TapZones.Default)
+    val volumeKeys = boolPref("reader.volume_keys", false)
+    val volumeKeysInverted = boolPref("reader.volume_keys_inverted", false)
+    /** Empty space on each side of webtoon pages, in percent of the screen width. */
+    val webtoonSidePadding = intPref("reader.webtoon_padding", 0)
+
+    // Security and privacy
+    val appLock = boolPref("security.app_lock", false)
+    val secureScreen = boolPref("security.secure_screen", false)
+
+    // App
     val checkAppUpdates = boolPref("app.check_updates", true)
 }
 

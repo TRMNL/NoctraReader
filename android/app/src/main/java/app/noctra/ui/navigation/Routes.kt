@@ -4,10 +4,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.serialization.Serializable
@@ -15,10 +17,12 @@ import kotlinx.serialization.Serializable
 /** Type-safe navigation destinations. */
 sealed interface Route {
     @Serializable data object Library : Route
+    @Serializable data object History : Route
     @Serializable data object Browse : Route
     @Serializable data object Plugins : Route
     @Serializable data object Settings : Route
 
+    @Serializable data object GlobalSearch : Route
     @Serializable data class Source(val sourceId: String, val name: String) : Route
     @Serializable data class Details(val mangaId: Long) : Route
     @Serializable data class Reader(val chapterId: Long) : Route
@@ -32,6 +36,7 @@ enum class TopLevel(
     val selectedIcon: ImageVector,
 ) {
     Library(Route.Library, "Library", Icons.Outlined.CollectionsBookmark, Icons.Filled.CollectionsBookmark),
+    History(Route.History, "History", Icons.Outlined.History, Icons.Filled.History),
     Browse(Route.Browse, "Browse", Icons.Outlined.Explore, Icons.Filled.Explore),
     Plugins(Route.Plugins, "Plugins", Icons.Outlined.Extension, Icons.Filled.Extension),
     Settings(Route.Settings, "More", Icons.Outlined.Settings, Icons.Filled.Settings),
