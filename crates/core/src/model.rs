@@ -243,6 +243,17 @@ pub struct UpdateInfo {
     pub page_url: String,
 }
 
+/// Loads a page in a real browser engine (the app's WebView) and returns the
+/// rendered HTML. Some sites challenge every non-browser client on some pages
+/// (Cloudflare "managed challenge"); a browser passes those checks normally.
+/// Implemented by the app; the core calls it from a background thread only.
+#[uniffi::export(with_foreign)]
+pub trait BrowserFetcher: Send + Sync {
+    /// The page's HTML, or `None` if it could not be loaded in time, for
+    /// example because the check needs the user to interact with it.
+    fn fetch_html(&self, url: String) -> Option<String>;
+}
+
 /// Progress callback for long downloads, implemented by the app.
 #[uniffi::export(with_foreign)]
 pub trait DownloadProgress: Send + Sync {

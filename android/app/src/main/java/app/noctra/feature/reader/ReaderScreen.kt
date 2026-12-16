@@ -29,7 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.outlined.ChromeReaderMode
+import androidx.compose.material.icons.automirrored.outlined.ChromeReaderMode
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -314,7 +314,7 @@ private fun ReaderOverlay(
             actions = {
                 var menu by remember { mutableStateOf(false) }
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.ChromeReaderMode, "Reading mode") }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.AutoMirrored.Outlined.ChromeReaderMode, "Reading mode") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         ReaderMode.entries.forEach { m ->
                             DropdownMenuItem(

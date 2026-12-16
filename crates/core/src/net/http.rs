@@ -4,23 +4,33 @@
 //!   certificate plumbing is needed.
 //! * One cookie jar is shared by every request. Cookies solved in the app's
 //!   WebView are added with [`Http::set_cookies`] and persisted by the caller.
-//! * Anti-bot challenge pages (Cloudflare and similar) become
-//!   [`PluginError::Challenge`], which the UI turns into a "verify in browser" action.
+//! * When a page answers with an anti-bot challenge (Cloudflare and similar),
+//!   a GET is retried through the app's [`BrowserFetcher`] (a hidden WebView).
+//!   If that is unavailable or fails, the result is [`PluginError::Challenge`],
+//!   which the UI turns into a "verify in browser" action.
 
 use super::DiskCache;
 use crate::error::{CoreError, Result};
+use crate::model::BrowserFetcher;
 use noctra_plugin_api::{HttpRequest, HttpResponse, PluginError};
 use reqwest::cookie::Jar;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
-use std::sync::Arc;
-use std::time::Duration;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant};
 use url::Url;
+
+/// How long a page loaded through the browser is reused. A series page is
+/// usually requested twice in a row (details, then chapters).
+const BROWSER_PAGE_TTL: Duration = Duration::from_secs(120);
 
 pub struct Http {
     client: reqwest::Client,
     jar: Arc<Jar>,
     user_agent: String,
     images: DiskCache,
+    browser: RwLock<Option<Arc<dyn BrowserFetcher>>>,
+    browser_pages: Mutex<HashMap<String, (Instant, String)>>,
 }
 
 impl Http {
@@ -34,7 +44,19 @@ impl Http {
             .timeout(Duration::from_secs(60))
             .pool_idle_timeout(Duration::from_secs(90))
             .build()?;
-        Ok(Self { client, jar, user_agent: user_agent.to_owned(), images: image_cache })
+        Ok(Self {
+            client,
+            jar,
+            user_agent: user_agent.to_owned(),
+            images: image_cache,
+            browser: RwLock::new(None),
+            browser_pages: Mutex::new(HashMap::new()),
+        })
+    }
+
+    /// Lets challenged GET requests be retried in a real browser.
+    pub fn set_browser_fetcher(&self, fetcher: Arc<dyn BrowserFetcher>) {
+        *self.browser.write().unwrap_or_else(|e| e.into_inner()) = Some(fetcher);
     }
 
     pub fn client(&self) -> &reqwest::Client {
@@ -79,9 +101,38 @@ impl Http {
             .collect::<Vec<_>>();
         let body = res.text().await.map_err(network_error)?;
         if is_challenge(status, &headers, &body) {
+            if req.method.eq_ignore_ascii_case("GET")
+                && let Some(body) = self.fetch_in_browser(&url).await
+            {
+                return Ok(HttpResponse { status: 200, url, headers: Vec::new(), body });
+            }
             return Err(PluginError::Challenge { url });
         }
         Ok(HttpResponse { status, url, headers, body })
+    }
+
+    /// Loads `url` in the app's browser, reusing a recent copy if there is one.
+    async fn fetch_in_browser(&self, url: &str) -> Option<String> {
+        {
+            let mut pages = self.browser_pages.lock().unwrap_or_else(|e| e.into_inner());
+            pages.retain(|_, (at, _)| at.elapsed() < BROWSER_PAGE_TTL);
+            if let Some((_, html)) = pages.get(url) {
+                return Some(html.clone());
+            }
+        }
+
+        let fetcher = self.browser.read().unwrap_or_else(|e| e.into_inner()).clone()?;
+        let target = url.to_owned();
+        // The app's implementation blocks while the page loads.
+        let html = tokio::task::spawn_blocking(move || fetcher.fetch_html(target)).await.ok()??;
+        if is_challenge(403, &[], &html) {
+            return None;
+        }
+        self.browser_pages
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(url.to_owned(), (Instant::now(), html.clone()));
+        Some(html)
     }
 
     /// Downloads an image (cover or page), using the disk cache.

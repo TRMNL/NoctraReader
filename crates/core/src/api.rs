@@ -226,6 +226,12 @@ impl NoctraCore {
 
     // ---------------------------------------------------------------- network & storage
 
+    /// Lets the core load pages that block non-browser clients through the
+    /// app's WebView. Call once, right after creating the core.
+    pub fn set_browser_fetcher(&self, fetcher: Arc<dyn BrowserFetcher>) {
+        self.app.http.set_browser_fetcher(fetcher);
+    }
+
     /// Hands cookies from the WebView to the core (after an anti-bot check).
     pub fn set_cookies(&self, url: String, cookie_header: String) -> Result<()> {
         self.app.set_cookies(&url, &cookie_header)

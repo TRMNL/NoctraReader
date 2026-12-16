@@ -105,6 +105,8 @@ tasks.named("preBuild") { dependsOn(generateUniffiBindings) }
 android {
     namespace = "app.noctra"
     compileSdk = 36
+    // Same NDK as cargo-ndk, so AGP can strip the Rust libraries it packages.
+    ndkDir?.let { ndkPath = it.absolutePath }
 
     defaultConfig {
         applicationId = "app.noctra"

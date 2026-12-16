@@ -27,5 +27,7 @@ log = "0.4"
 [profile.release]
 lto = "thin"
 codegen-units = 1
-strip = "symbols"
+# Keep the symbol table: UniFFI reads its API metadata from it when generating
+# bindings. Android packaging strips the libraries in the APK anyway.
+strip = "debuginfo"
 panic = "unwind" # UniFFI converts panics into exceptions; keep unwinding.
