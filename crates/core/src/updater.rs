@@ -3,6 +3,11 @@
 //! The newest non-draft, non-prerelease release is compared with the
 //! installed version. Its `.apk` asset is downloaded to a path the app picks,
 //! and the app hands that file to the Android package installer.
+//!
+//! GitHub's API allows 60 unauthenticated requests an hour per network, which
+//! a household can use up. When it refuses, the check falls back to the
+//! public release page (not rate limited), whose `latest` link redirects to
+//! the newest tag; the APK name follows the release workflow's pattern.
 
 use crate::error::{CoreError, Result};
 use crate::model::{DownloadProgress, UpdateInfo};
@@ -44,7 +49,7 @@ pub async fn check(http: &Http, repo: &str, current_version: &str) -> Result<Opt
         .await?;
     match res.status().as_u16() {
         404 => return Ok(None), // no releases yet
-        403 | 429 => return Err(CoreError::Network { reason: "GitHub rate limit reached, try again later".into() }),
+        403 | 429 => return check_release_page(http, repo, current_version).await,
         s if !(200..300).contains(&s) => {
             return Err(CoreError::Network { reason: format!("GitHub returned {s}") });
         }
@@ -52,6 +57,35 @@ pub async fn check(http: &Http, repo: &str, current_version: &str) -> Result<Opt
     }
     let release: Release = res.json().await?;
     Ok(select_update(release, current_version))
+}
+
+/// The fallback: `/releases/latest` on github.com redirects to `/releases/tag/<tag>`.
+async fn check_release_page(http: &Http, repo: &str, current_version: &str) -> Result<Option<UpdateInfo>> {
+    let res = http.client().get(format!("https://github.com/{repo}/releases/latest")).send().await?;
+    if res.status().as_u16() == 404 {
+        return Ok(None);
+    }
+    if !res.status().is_success() {
+        return Err(CoreError::Network { reason: format!("GitHub returned {}", res.status()) });
+    }
+    let page_url = res.url().to_string();
+    Ok(update_from_tag_url(repo, &page_url, current_version))
+}
+
+fn update_from_tag_url(repo: &str, page_url: &str, current_version: &str) -> Option<UpdateInfo> {
+    let tag = page_url.split("/releases/tag/").nth(1)?.split(['?', '#', '/']).next()?;
+    let version = tag.trim_start_matches('v').to_owned();
+    if version.is_empty() || !is_newer(&version, current_version) {
+        return None;
+    }
+    Some(UpdateInfo {
+        download_url: format!("https://github.com/{repo}/releases/download/{tag}/noctra-{version}-universal.apk"),
+        notes: String::new(),
+        published_at: None,
+        size_bytes: 0,
+        page_url: page_url.to_owned(),
+        version,
+    })
 }
 
 fn select_update(release: Release, current_version: &str) -> Option<UpdateInfo> {
@@ -130,6 +164,16 @@ mod tests {
         assert_eq!(u.version, "1.2.0");
         assert_eq!(u.download_url, "https://dl/noctra-1.2.0-universal.apk");
         assert_eq!(u.notes, "Notes");
+    }
+
+    #[test]
+    fn release_page_fallback() {
+        let u = update_from_tag_url("o/r", "https://github.com/o/r/releases/tag/v0.4.0", "0.3.3").unwrap();
+        assert_eq!(u.version, "0.4.0");
+        assert_eq!(u.download_url, "https://github.com/o/r/releases/download/v0.4.0/noctra-0.4.0-universal.apk");
+        assert!(update_from_tag_url("o/r", "https://github.com/o/r/releases/tag/v0.3.3", "0.3.3").is_none());
+        // No releases: the redirect lands on the releases list.
+        assert!(update_from_tag_url("o/r", "https://github.com/o/r/releases", "0.3.3").is_none());
     }
 
     #[test]

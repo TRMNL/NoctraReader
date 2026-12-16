@@ -77,7 +77,8 @@ private tailrec fun Context.findActivity(): ComponentActivity = when (this) {
 @Composable
 private fun ReleaseNotes(notes: String, size: ULong) {
     Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-        Text("Download size: ${size.toLong() / (1024 * 1024)} MB", style = MaterialTheme.typography.labelMedium)
+        // Size is unknown (0) when the check fell back to the release page.
+        if (size > 0u) Text("Download size: ${size.toLong() / (1024 * 1024)} MB", style = MaterialTheme.typography.labelMedium)
         if (notes.isNotBlank()) Text(notes.trim(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
     }
 }
