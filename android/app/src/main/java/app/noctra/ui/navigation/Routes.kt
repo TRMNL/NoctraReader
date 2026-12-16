@@ -24,6 +24,7 @@ sealed interface Route {
 
     @Serializable data object GlobalSearch : Route
     @Serializable data object Themes : Route
+    @Serializable data object Changelog : Route
     @Serializable data class Source(val sourceId: String, val name: String) : Route
     @Serializable data class Details(val mangaId: Long) : Route
     @Serializable data class Reader(val chapterId: Long) : Route

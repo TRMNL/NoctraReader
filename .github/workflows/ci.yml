@@ -10,6 +10,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changelog:
+    name: Update log
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: CHANGELOG.md has an entry for the app version
+        run: |
+          version=$(sed -n 's/^noctra\.version=//p' android/gradle.properties)
+          python3 .github/scripts/release_notes.py --check "$version"
+
   rust:
     name: Rust (core, C++ kernels)
     runs-on: ubuntu-latest

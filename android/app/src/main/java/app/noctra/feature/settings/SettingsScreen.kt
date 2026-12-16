@@ -95,12 +95,12 @@ private enum class SettingsPage(val title: String, val summary: String, val icon
     Tracking("Tracking", "MyAnimeList", Icons.Outlined.Sync),
     Security("Security and privacy", "App lock, hide content", Icons.Outlined.Security),
     Storage("Data and storage", "Downloads, backup, cache", Icons.Outlined.Storage),
-    About("About", "Version, updates, source code", Icons.Outlined.Info),
+    About("About", "Version, what's new, updates, source code", Icons.Outlined.Info),
 }
 
 /** The "More" tab: settings grouped into pages. */
 @Composable
-fun SettingsScreen(onOpenThemes: () -> Unit) {
+fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit) {
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     BackHandler(enabled = page != null) { page = null }
     AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "settings") { current ->
@@ -115,7 +115,7 @@ fun SettingsScreen(onOpenThemes: () -> Unit) {
                     SettingsPage.Tracking -> TrackingSettings()
                     SettingsPage.Security -> SecuritySettings()
                     SettingsPage.Storage -> StorageSettings()
-                    SettingsPage.About -> AboutSettings()
+                    SettingsPage.About -> AboutSettings(onOpenChangelog)
                 }
             }
         }
@@ -412,12 +412,17 @@ private fun StorageSettings() {
 }
 
 @Composable
-private fun AboutSettings() {
+private fun AboutSettings(onOpenChangelog: () -> Unit) {
     val context = LocalContext.current
     val settings = appContainer().settings
     val updates = updateViewModel()
     val updateState by updates.state.collectAsStateWithLifecycle()
     ListItem(headlineContent = { Text("Version") }, supportingContent = { Text(BuildConfig.VERSION_NAME) })
+    ListItem(
+        headlineContent = { Text("Update log") },
+        supportingContent = { Text("What's new and what was fixed in every version") },
+        modifier = Modifier.clickable(onClick = onOpenChangelog),
+    )
     ListItem(
         headlineContent = { Text("Check for updates") },
         supportingContent = {
