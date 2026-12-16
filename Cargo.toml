@@ -7,8 +7,8 @@ members = [
     "crates/core",
     "crates/uniffi-bindgen",
 ]
-# Source plugins live in their own repository, noctra-plugins, which uses
-# crates/plugin-sdk and crates/plugin-api from here by path.
+# Source plugins live in their own repository, TRMNL/NoctraReaderPlugins, which
+# depends on crates/plugin-sdk (and its build tool on crates/core) from here via git.
 
 [workspace.package]
 version = "0.1.0"

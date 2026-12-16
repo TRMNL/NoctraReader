@@ -5,15 +5,9 @@ you install from a GitHub-hosted plugin repository. It also has a library with u
 checks, a fast tiled page renderer, MyAnimeList tracking, and an in-app updater that
 installs new GitHub releases.
 
-This repository is the app. The source plugins, such as Asura Scans, live in a second
-repository, **noctra-plugins**, which builds against `crates/plugin-sdk` from here. Clone
-both into the same folder:
-
-```
-some-folder/
-  noctra/            this repository
-  noctra-plugins/    source plugins + plugin repository publishing
-```
+This repository is the app. The source plugins, such as Asura Scans, live in
+[TRMNL/NoctraReaderPlugins](https://github.com/TRMNL/NoctraReaderPlugins), which downloads `crates/plugin-sdk` from here as a
+git dependency. Keep this repository public so that works.
 
 ## Architecture
 
@@ -36,7 +30,7 @@ some-folder/
    ┌────────────▼────────────┐                  ┌────────────▼─────────────┐
    │ imgproc (C++17 kernels) │                  │ plugins (.wasm, sandboxed)│
    │ margin detection, box/  │                  │ built with plugin-sdk,    │
-   │ bilinear resize, alpha  │                  │ (noctra-plugins repo)     │
+   │ bilinear resize, alpha  │                  │ (NoctraReaderPlugins)     │
    └─────────────────────────┘                  └───────────────────────────┘
 ```
 
@@ -55,8 +49,8 @@ one build runs on every device and every ABI.
 
 ## First-time setup
 
-1. **GitHub account.** `android/gradle.properties` points at `TRMNL/noctra` (app updates)
-   and `TRMNL/noctra-plugins` (plugins). If you fork the project, change these to your
+1. **GitHub account.** `android/gradle.properties` points at `TRMNL/NoctraReader` (app updates)
+   and `TRMNL/NoctraReaderPlugins` (plugins). If you fork the project, change these to your
    own account. Release builds in CI fill both in from the account that owns the
    repository anyway, so only local builds read them.
 2. **MyAnimeList (optional).** Create a client at <https://myanimelist.net/apiconfig>.
@@ -80,7 +74,7 @@ Rust only (core and C++ kernels):
 cargo test --workspace
 ```
 
-The plugins are built and tested in the noctra-plugins repository.
+The plugins are built and tested in NoctraReaderPlugins.
 
 The Android app needs the Android SDK, an NDK, and JDK 17:
 
@@ -110,13 +104,13 @@ Installed apps check the Releases page at launch (at most every 12 hours) or fro
 Settings. They download the `universal` APK and hand it to the system installer.
 
 **Plugin repository.** Out of the box the app adds
-`https://raw.githubusercontent.com/<owner>/noctra-plugins/repo/index.json`, which the
-noctra-plugins repository publishes. Users can add any other repository from
+`https://raw.githubusercontent.com/TRMNL/NoctraReaderPlugins/repo/index.json`, which
+NoctraReaderPlugins publishes. Users can add any other repository from
 *Plugins → Repositories*, either with a full URL or with `owner/repo` shorthand.
-To write a plugin, see `PLUGINS.md` in noctra-plugins.
+To write a plugin, see `PLUGINS.md` in NoctraReaderPlugins.
 
-**SDK changes.** When you change `crates/plugin-sdk` or `crates/plugin-api`, run the
-Plugins workflow in noctra-plugins by hand so the published plugins are rebuilt and
+**SDK changes.** After you push a change to `crates/plugin-sdk` or `crates/plugin-api`,
+run `cargo update` in NoctraReaderPlugins and push there. Plugins are then rebuilt and
 checked against the new SDK.
 
 ## Where to change things

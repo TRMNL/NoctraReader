@@ -47,7 +47,7 @@ jobs:
           gradle :app:assembleRelease --stacktrace \
             -Pnoctra.version="$VERSION" \
             -Pnoctra.githubRepo="$GITHUB_REPOSITORY" \
-            -Pnoctra.pluginRepo="https://raw.githubusercontent.com/$GITHUB_REPOSITORY_OWNER/noctra-plugins/repo/index.json"
+            -Pnoctra.pluginRepo="https://raw.githubusercontent.com/$GITHUB_REPOSITORY_OWNER/NoctraReaderPlugins/repo/index.json"
 
       - name: Collect artifacts
         run: |

@@ -6,7 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [lib]
-# cdylib: loaded by the Android app through UniFFI. lib: used by tests and by the plugin build tool in noctra-plugins.
+# cdylib: loaded by the Android app through UniFFI. lib: used by tests and by the plugin build tool in NoctraReaderPlugins.
 crate-type = ["cdylib", "lib"]
 name = "noctra_core"
 
