@@ -44,6 +44,17 @@ val ndkDir: File? =
         ?: androidSdkDir?.resolve("ndk")?.listFiles()?.filter { it.isDirectory }
             ?.maxByOrNull { dir -> dir.name.split('.').map { it.toIntOrNull() ?: 0 }.fold(0L) { acc, n -> acc * 100_000 + n } }
 
+/**
+ * cargo from CARGO_HOME (default ~/.cargo), so the build works even when the IDE
+ * was started without rustup's bin folder on its PATH. Falls back to PATH.
+ */
+val cargo: String = run {
+    val home = System.getenv("CARGO_HOME")?.takeIf { it.isNotBlank() }?.let(::File)
+        ?: File(System.getProperty("user.home"), ".cargo")
+    val exe = if (System.getProperty("os.name").startsWith("Windows")) "cargo.exe" else "cargo"
+    home.resolve("bin/$exe").takeIf { it.isFile }?.absolutePath ?: "cargo"
+}
+
 val cargoNdkBuild by tasks.registering(Exec::class) {
     group = "rust"
     description = "Cross-compiles noctra-core for every configured ABI with cargo-ndk."
@@ -52,7 +63,7 @@ val cargoNdkBuild by tasks.registering(Exec::class) {
     val out = rustJniLibs.get().asFile
     commandLine(
         buildList {
-            addAll(listOf("cargo", "ndk", "--platform", "26", "-o", out.absolutePath))
+            addAll(listOf(cargo, "ndk", "--platform", "26", "-o", out.absolutePath))
             abis.forEach { addAll(listOf("-t", it)) }
             addAll(listOf("build", "--release", "-p", "noctra-core"))
         },
@@ -61,6 +72,14 @@ val cargoNdkBuild by tasks.registering(Exec::class) {
     inputs.file(rustRoot.resolve("Cargo.toml"))
     inputs.files(rustRoot.resolve("Cargo.lock")).optional()
     outputs.dir(out)
+    doFirst {
+        if (ndkDir == null) {
+            throw GradleException(
+                "Android NDK not found. Install it in Android Studio (SDK Manager → SDK Tools → " +
+                    "NDK (Side by side)) or set ANDROID_NDK_HOME.",
+            )
+        }
+    }
 }
 
 val generateUniffiBindings by tasks.registering(Exec::class) {
@@ -71,7 +90,7 @@ val generateUniffiBindings by tasks.registering(Exec::class) {
     val out = uniffiKotlin.get().asFile
     val library = rustJniLibs.get().asFile.resolve("${abis.first()}/libnoctra_core.so")
     commandLine(
-        "cargo", "run", "--quiet", "-p", "uniffi-bindgen", "--",
+        cargo, "run", "--quiet", "-p", "uniffi-bindgen", "--",
         "generate", "--no-format", "--library", library.absolutePath,
         "--language", "kotlin", "--out-dir", out.absolutePath,
     )
