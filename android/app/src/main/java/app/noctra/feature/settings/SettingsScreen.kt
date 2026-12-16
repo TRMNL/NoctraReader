@@ -92,7 +92,7 @@ private enum class SettingsPage(val title: String, val summary: String, val icon
     Appearance("Appearance", "Themes, dark mode, pure black", Icons.Outlined.Palette),
     Library("Library", "Layout, badges, new chapter checks", Icons.Outlined.CollectionsBookmark),
     Reader("Reader", "Reading mode, navigation, display", Icons.AutoMirrored.Outlined.ChromeReaderMode),
-    Tracking("Tracking", "MyAnimeList", Icons.Outlined.Sync),
+    Tracking("Tracking", "MyAnimeList, AniList", Icons.Outlined.Sync),
     Security("Security and privacy", "App lock, hide content", Icons.Outlined.Security),
     Storage("Data and storage", "Downloads, backup, cache", Icons.Outlined.Storage),
     About("About", "Version, updates, source code", Icons.Outlined.Info),
@@ -232,42 +232,19 @@ private fun ReaderSettings() {
 @Composable
 private fun TrackingSettings() {
     val container = appContainer()
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val accountVersion by TrackerLogin.accountVersion.collectAsStateWithLifecycle()
-    var configured by remember { mutableStateOf(true) }
-    var account by remember { mutableStateOf<TrackerAccount?>(null) }
+    var configured by remember { mutableStateOf<List<String>?>(null) }
+    var accounts by remember { mutableStateOf<Map<String, TrackerAccount>>(emptyMap()) }
     LaunchedEffect(accountVersion) {
         io {
-            configured = TrackerLogin.MAL in container.core.trackers()
-            account = runCatching { container.core.trackerAccount(TrackerLogin.MAL) }.getOrNull()
+            val services = container.core.trackers()
+            accounts = services.mapNotNull { s -> runCatching { container.core.trackerAccount(s) }.getOrNull()?.let { s to it } }.toMap()
+            configured = services
         }
     }
-    val signedIn = account
-    when {
-        !configured -> ListItem(
-            headlineContent = { Text("MyAnimeList") },
-            supportingContent = { Text("Not configured in this build (missing client ID)") },
-        )
-        signedIn == null -> ListItem(
-            leadingContent = { Icon(Icons.Outlined.AccountCircle, null) },
-            headlineContent = { Text("MyAnimeList") },
-            supportingContent = { Text("Sign in to sync reading progress") },
-            trailingContent = { TextButton(onClick = { scope.launch { TrackerLogin.start(context, container) } }) { Text("Sign in") } },
-        )
-        else -> ListItem(
-            leadingContent = {
-                val avatar = signedIn.avatarUrl
-                if (avatar != null) {
-                    AsyncImage(CoreImage(avatar), null, Modifier.size(40.dp).clip(CircleShape))
-                } else {
-                    Icon(Icons.Outlined.AccountCircle, null)
-                }
-            },
-            headlineContent = { Text("MyAnimeList") },
-            supportingContent = { Text("Signed in as ${signedIn.username}") },
-            trailingContent = { TextButton(onClick = { scope.launch { TrackerLogin.logout(container) } }) { Text("Sign out") } },
-        )
+    val loaded = configured ?: return
+    listOf(TrackerLogin.MAL, TrackerLogin.ANILIST).forEach { service ->
+        TrackerAccountRow(service, configured = service in loaded, account = accounts[service])
     }
     Text(
         "Progress is sent automatically when you finish a chapter of a tracked series.",
@@ -275,6 +252,43 @@ private fun TrackingSettings() {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(16.dp),
     )
+}
+
+@Composable
+private fun TrackerAccountRow(service: String, configured: Boolean, account: TrackerAccount?) {
+    val container = appContainer()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val name = TrackerLogin.displayName(service)
+    when {
+        !configured -> ListItem(
+            headlineContent = { Text(name) },
+            supportingContent = { Text("Not configured in this build (missing client ID)") },
+        )
+        account == null -> ListItem(
+            leadingContent = { Icon(Icons.Outlined.AccountCircle, null) },
+            headlineContent = { Text(name) },
+            supportingContent = { Text("Sign in to sync reading progress") },
+            trailingContent = {
+                TextButton(onClick = { scope.launch { TrackerLogin.start(context, container, service) } }) { Text("Sign in") }
+            },
+        )
+        else -> ListItem(
+            leadingContent = {
+                val avatar = account.avatarUrl
+                if (avatar != null) {
+                    AsyncImage(CoreImage(avatar), null, Modifier.size(40.dp).clip(CircleShape))
+                } else {
+                    Icon(Icons.Outlined.AccountCircle, null)
+                }
+            },
+            headlineContent = { Text(name) },
+            supportingContent = { Text("Signed in as ${account.username}") },
+            trailingContent = {
+                TextButton(onClick = { scope.launch { TrackerLogin.logout(container, service) } }) { Text("Sign out") }
+            },
+        )
+    }
 }
 
 @Composable

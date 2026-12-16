@@ -52,8 +52,13 @@ impl App {
 
         let runtime = PluginRuntime::new(http.clone(), rt.clone());
         let plugins = PluginManager::new(db.clone(), http.clone(), runtime, data.join("plugins"))?;
-        let trackers =
-            Trackers::new(db.clone(), http.clone(), config.mal_client_id.clone(), config.mal_redirect_uri.clone());
+        let trackers = Trackers::new(
+            db.clone(),
+            http.clone(),
+            config.mal_client_id.clone(),
+            config.mal_redirect_uri.clone(),
+            config.anilist_client_id.clone(),
+        );
 
         let app = Arc::new(Self { config, db, http, plugins, trackers, rt });
         app.seed_default_repo()?;

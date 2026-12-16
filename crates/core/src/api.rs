@@ -245,7 +245,7 @@ impl NoctraCore {
 
     // ---------------------------------------------------------------- tracking
 
-    /// Tracker services available in this build (e.g. `["myanimelist"]`).
+    /// Tracker services available in this build (e.g. `["myanimelist", "anilist"]`).
     pub fn trackers(&self) -> Vec<String> {
         self.app.trackers.services()
     }

@@ -8,7 +8,7 @@
 //! | [`net`]     | shared HTTP client, cookies, anti-bot detection, disk cache |
 //! | [`plugins`] | plugin repositories, install/update, wasm sandbox           |
 //! | `imaging`   | page decoding plus the C++ trim/scale/tile pipeline         |
-//! | `tracker`   | MyAnimeList (and future trackers)                           |
+//! | `tracker`   | MyAnimeList and AniList                                     |
 //! | `updater`   | GitHub Releases self-update                                 |
 //! | [`themes`]  | theme file format and validation                            |
 //! | `services`  | use cases composed from the layers above                    |
