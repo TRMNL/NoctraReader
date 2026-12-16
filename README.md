@@ -2,7 +2,7 @@
 
 A manga reader for Android, written mostly in Rust and C++. Sources are plugins that
 you install from a GitHub-hosted plugin repository. It also has a library with update
-checks, a fast tiled page renderer, MyAnimeList tracking, and an in-app updater that
+checks, a fast tiled page renderer, MyAnimeList and AniList tracking, and an in-app updater that
 installs new GitHub releases.
 
 This repository is the app. The source plugins, such as Asura Scans, live in
@@ -20,7 +20,7 @@ git dependency. Keep this repository public so that works.
 │ noctra-core (Rust)                                                                     │
 │  services/   browse · library · reader       ← use cases, one file each               │
 │  plugins/    repository · manager · runtime  ← GitHub repos, install, wasmi sandbox   │
-│  tracker/    MyAnimeList (OAuth2 PKCE, auto-sync)                                     │
+│  tracker/    MyAnimeList (OAuth2 PKCE), AniList (implicit grant), auto-sync           │
 │  updater     GitHub Releases → APK download                                           │
 │  net/        HTTP client, cookies (Cloudflare hand-off), disk image cache             │
 │  db/         SQLite with versioned migrations                                         │
@@ -57,6 +57,9 @@ one build runs on every device and every ABI.
    Choose the *Android* app type and set the redirect URL to `noctra://mal-auth`.
    Save the Client ID as the `MAL_CLIENT_ID` repository secret, or put it in
    `noctra.malClientId` for local builds.
+   **AniList (optional)** works the same way: create a client at
+   <https://anilist.co/settings/developer> with the redirect URL `noctra://anilist-auth`,
+   and save its numeric Client ID as `ANILIST_CLIENT_ID` or `noctra.anilistClientId`.
 3. **Signing key for releases.** The updater can only install a new version if it is
    signed with the same key as the installed one, so create the key once and keep it safe:
    ```

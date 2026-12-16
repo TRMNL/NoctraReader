@@ -374,7 +374,7 @@ fn status_from_mal(s: &str) -> TrackStatus {
 }
 
 /// URL-safe random string from the OS CSPRNG (PKCE allows 43-128 chars of `[A-Za-z0-9-._~]`).
-fn random_token(len: usize) -> String {
+pub(super) fn random_token(len: usize) -> String {
     const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
     let mut bytes = vec![0u8; len];
     getrandom::fill(&mut bytes).expect("OS random source available");

@@ -33,12 +33,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- OAuth redirect from MyAnimeList: noctra://mal-auth?code=… -->
+            <!-- OAuth redirects: noctra://mal-auth?code=… (MyAnimeList),
+                 noctra://anilist-auth#access_token=… (AniList) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="noctra" android:host="mal-auth" />
+                <data android:scheme="noctra" android:host="anilist-auth" />
             </intent-filter>
         </activity>
 

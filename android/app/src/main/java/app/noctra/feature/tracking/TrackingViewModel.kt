@@ -28,9 +28,12 @@ data class TrackingState(
     val loaded: Boolean = false,
 )
 
-class TrackingViewModel(private val container: AppContainer, private val manga: Manga) : ViewModel() {
+class TrackingViewModel(
+    private val container: AppContainer,
+    private val manga: Manga,
+    private val service: String,
+) : ViewModel() {
     private val core get() = container.core
-    private val service = TrackerLogin.MAL
     private val _state = MutableStateFlow(TrackingState(query = manga.title))
     val state = _state.asStateFlow()
     private var searchJob: Job? = null

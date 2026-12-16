@@ -42,6 +42,7 @@ class AppContainer(context: Context) {
                 defaultThemeRepo = BuildConfig.THEME_REPO,
                 malClientId = BuildConfig.MAL_CLIENT_ID,
                 malRedirectUri = BuildConfig.MAL_REDIRECT_URI,
+                anilistClientId = BuildConfig.ANILIST_CLIENT_ID,
                 // Same UA as the WebView, so anti-bot cookies solved there stay valid.
                 userAgent = userAgent,
             ),

@@ -134,6 +134,7 @@ android {
         buildConfigField("String", "THEME_REPO", config("noctra.themeRepo").quoted())
         buildConfigField("String", "MAL_CLIENT_ID", config("noctra.malClientId", env = "MAL_CLIENT_ID").quoted())
         buildConfigField("String", "MAL_REDIRECT_URI", "noctra://mal-auth".quoted())
+        buildConfigField("String", "ANILIST_CLIENT_ID", config("noctra.anilistClientId", env = "ANILIST_CLIENT_ID").quoted())
 
         ndk { abiFilters += abis }
     }

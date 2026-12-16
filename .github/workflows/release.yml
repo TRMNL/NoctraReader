@@ -8,6 +8,7 @@
 #   NOCTRA_KEY_PASSWORD       key password
 # Optional:
 #   MAL_CLIENT_ID             MyAnimeList client ID baked into the build
+#   ANILIST_CLIENT_ID         AniList client ID baked into the build
 name: Release
 
 on:
@@ -47,6 +48,7 @@ jobs:
           NOCTRA_KEY_ALIAS: ${{ secrets.NOCTRA_KEY_ALIAS }}
           NOCTRA_KEY_PASSWORD: ${{ secrets.NOCTRA_KEY_PASSWORD }}
           MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
+          ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           gradle :app:assembleRelease --stacktrace \

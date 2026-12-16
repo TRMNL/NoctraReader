@@ -19,6 +19,8 @@ How to write an entry:
 - "What's new" appears once after every update with what changed since the version you
   had before.
 - Update log in More > About lists what's new and fixed in every version.
+- AniList tracking. Sign in under Settings > Tracking, then link a series from its
+  tracking sheet to send your reading progress to AniList, alongside MyAnimeList.
 
 ## 0.3.4 — 2026-12-16
 

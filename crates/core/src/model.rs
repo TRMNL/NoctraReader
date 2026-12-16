@@ -21,6 +21,8 @@ pub struct CoreConfig {
     pub mal_client_id: String,
     /// Redirect URI registered for the MAL client, e.g. `noctra://mal-auth`.
     pub mal_redirect_uri: String,
+    /// AniList API client ID; empty disables AniList. Its redirect URL is set on the client itself.
+    pub anilist_client_id: String,
     /// User agent for every request. It must match the WebView's so solved challenges stay valid.
     pub user_agent: String,
 }
