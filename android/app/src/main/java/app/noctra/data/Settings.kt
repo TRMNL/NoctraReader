@@ -116,6 +116,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
 
     // App
     val checkAppUpdates = boolPref("app.check_updates", true)
+    /** The newest version whose "What's new" the user has seen; empty before the first launch that records it. */
+    val lastSeenVersion = Pref("app.last_seen_version", "") { it }
 }
 
 /** One-shot messages for the app-wide snackbar host. */

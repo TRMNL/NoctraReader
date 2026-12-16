@@ -1,0 +1,112 @@
+# Update log
+
+Every release has a section here. The app shows the newest section as "What's new"
+after it updates, and the whole file under More > About > Update log. The release
+workflow copies the section into the GitHub release notes, and it refuses to publish a
+version that has no section.
+
+How to write an entry:
+
+- Add a `## Unreleased` section at the top while you work, and rename it to
+  `## X.Y.Z — YYYY-MM-DD` before you push the `vX.Y.Z` tag.
+- Group items under `### New`, `### Improved` and `### Fixed`.
+- Write each item for readers of the app, not for developers: say what changed for them.
+
+## Unreleased
+
+### New
+
+- "What's new" appears once after every update with what changed since the version you
+  had before.
+- Update log in More > About lists what's new and fixed in every version.
+
+## 0.3.4 — 2026-12-16
+
+### Fixed
+
+- Checking for app updates no longer fails with a network error when GitHub's hourly
+  limit for your connection is used up. The app reads the public release page instead.
+
+## 0.3.3 — 2026-12-16
+
+### New
+
+- Themes can now change the layout, not just the colors. A theme can pick the library
+  look (classic, or spotlight with a big Continue reading card) and the series page look
+  (classic small cover, or a full-width banner).
+
+### Improved
+
+- Noctra, the original look without the big cover pictures, is the default theme again.
+  Ember is the theme with the pictures.
+
+## 0.3.2 — 2026-12-16
+
+### Improved
+
+- Adding a plugin or theme repository accepts any GitHub link: with or without
+  `https://` or `www.`, `.git` clone links, and links to a branch or the readme.
+
+## 0.3.1 — 2026-12-16
+
+### Fixed
+
+- "Get themes" no longer fails with a 404. The theme store now points at the
+  Noctra-Themes repository, and installs that saved the old address are updated once.
+
+## 0.3.0 — 2026-12-16
+
+### New
+
+- Themes: install themes from theme repositories, import one from a file, and see live
+  previews in More > Appearance > Theme. Ember, ink black with a vermilion accent, is
+  new.
+- Downloads: download a chapter, the next 1 or 5, all unread or everything, and read
+  offline. Options for Wi-Fi only, delete after reading, and delete all.
+- Backup and restore of your library, progress, tracking, repositories, themes and
+  settings. Account sign-ins are never included.
+
+### Improved
+
+- Library redesign with a Continue reading card and tabs for All, Reading, Planned and
+  Caught up.
+- Series page redesign with a full cover, genre chips, per-chapter progress and a Resume
+  button that opens the chapter you are actually reading.
+- Reader bars: chapter arrows, page counter, slider, bookmark, a settings sheet and quick
+  toggles for reading direction and fit. Paged mode can fit to width.
+- Status and navigation bar icons follow the app theme.
+
+## 0.2.0 — 2026-12-16
+
+### New
+
+- History tab: recently read series by day. Tap to resume, remove one or clear all.
+- Search every installed source at once.
+- Library display options: compact grid, comfortable grid or list, covers per row,
+  unread badges and an "Unread only" filter.
+- Reader options: tap zones, volume-key page turning, fullscreen, page counter,
+  background color and webtoon side padding.
+- Pure black dark mode.
+- New chapter checks can run every 6 hours to weekly, on Wi-Fi only or while charging.
+- App lock with fingerprint or screen lock, and hiding content in recents and
+  screenshots.
+
+### Improved
+
+- Pages open much faster and use less memory. The reader loads ahead and preloads the
+  next chapter near the end of the current one.
+- Cloudflare-protected sources load faster.
+- Settings are grouped into pages.
+
+## 0.1.1 — 2026-12-16
+
+### New
+
+- First release: a library with new chapter checks, a fast page renderer, source plugins
+  installed from GitHub, MyAnimeList tracking and in-app updates.
+- Sources protected by Cloudflare, such as Asura Scans, load inside the app instead of
+  sending you to a browser.
+
+### Fixed
+
+- The app no longer hangs on startup.
