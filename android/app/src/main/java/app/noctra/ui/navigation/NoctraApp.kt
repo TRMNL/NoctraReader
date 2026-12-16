@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -47,6 +49,7 @@ import app.noctra.feature.library.LibraryScreen
 import app.noctra.feature.plugins.PluginsScreen
 import app.noctra.feature.reader.ReaderScreen
 import app.noctra.feature.settings.SettingsScreen
+import app.noctra.feature.themes.ThemesScreen
 import app.noctra.feature.update.UpdatePrompt
 import app.noctra.feature.webview.WebViewScreen
 
@@ -87,6 +90,11 @@ fun NoctraApp(navController: NavHostController = rememberNavController()) {
                             onClick = { navController.navigateTopLevel(tab.route) },
                             icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
                             label = { Text(tab.label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            ),
                         )
                     }
                 }
@@ -119,7 +127,7 @@ private fun NoctraNavHost(nav: NavHostController) {
         popExitTransition = { fadeOut() + slideOutHorizontally { it / 12 } },
     ) {
         composable<Route.Library> {
-            LibraryScreen(onOpenManga = { nav.navigate(Route.Details(it)) }, onBrowse = { nav.navigateTopLevel(Route.Browse) })
+            LibraryScreen(onOpenManga = { nav.navigate(Route.Details(it)) }, onRead = { nav.navigate(Route.Reader(it)) }, onBrowse = { nav.navigateTopLevel(Route.Browse) })
         }
         composable<Route.History> {
             HistoryScreen(onOpenManga = { nav.navigate(Route.Details(it)) }, onRead = { nav.navigate(Route.Reader(it)) })
@@ -135,7 +143,8 @@ private fun NoctraNavHost(nav: NavHostController) {
             GlobalSearchScreen(onBack = nav::popBackStack, onOpenManga = { nav.navigate(Route.Details(it)) })
         }
         composable<Route.Plugins> { PluginsScreen() }
-        composable<Route.Settings> { SettingsScreen() }
+        composable<Route.Settings> { SettingsScreen(onOpenThemes = { nav.navigate(Route.Themes) }) }
+        composable<Route.Themes> { ThemesScreen(onBack = nav::popBackStack) }
 
         composable<Route.Source> { entry ->
             val route = entry.toRoute<Route.Source>()

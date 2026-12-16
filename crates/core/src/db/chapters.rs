@@ -4,8 +4,7 @@ use crate::model::{Chapter, HistoryItem};
 use noctra_plugin_api::ChapterEntry;
 use rusqlite::{OptionalExtension, Row, params};
 
-const CHAPTER_COLUMNS: &str =
-    "id, manga_id, key, title, number, uploaded_at, url, read, bookmarked, last_page, fetched_at";
+const CHAPTER_COLUMNS: &str = "id, manga_id, key, title, number, uploaded_at, url, read, bookmarked, last_page, page_count, downloaded, fetched_at";
 
 fn chapter_from_row(r: &Row<'_>) -> rusqlite::Result<Chapter> {
     Ok(Chapter {
@@ -19,7 +18,9 @@ fn chapter_from_row(r: &Row<'_>) -> rusqlite::Result<Chapter> {
         read: r.get(7)?,
         bookmarked: r.get(8)?,
         last_page: r.get(9)?,
-        fetched_at: r.get(10)?,
+        page_count: r.get(10)?,
+        downloaded: r.get(11)?,
+        fetched_at: r.get(12)?,
     })
 }
 
@@ -153,11 +154,41 @@ impl Database {
         })
     }
 
+    /// Remembers how many pages a chapter has, for progress bars.
+    pub fn set_page_count(&self, chapter_id: i64, count: u32) -> Result<()> {
+        self.with(|c| {
+            c.execute("UPDATE chapters SET page_count = ?2 WHERE id = ?1", params![chapter_id, count])?;
+            Ok(())
+        })
+    }
+
+    pub fn set_downloaded(&self, chapter_ids: &[i64], downloaded: bool) -> Result<()> {
+        self.with(|c| {
+            let tx = c.transaction()?;
+            {
+                let mut stmt = tx.prepare_cached("UPDATE chapters SET downloaded = ?2 WHERE id = ?1")?;
+                for id in chapter_ids {
+                    stmt.execute(params![id, downloaded])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    /// Forgets every download (after the files were deleted).
+    pub fn clear_downloaded(&self) -> Result<()> {
+        self.with(|c| {
+            c.execute("UPDATE chapters SET downloaded = 0 WHERE downloaded = 1", [])?;
+            Ok(())
+        })
+    }
+
     /// The most recently read chapter of each series, newest first.
     pub fn history(&self, limit: u32) -> Result<Vec<HistoryItem>> {
         self.with(|c| {
             let mut stmt = c.prepare_cached(
-                "SELECT m.id, m.source_id, m.title, m.cover_url, ch.id, ch.title, ch.read, ch.last_page, ch.last_read_at
+                "SELECT m.id, m.source_id, m.title, m.cover_url, ch.id, ch.title, ch.read, ch.last_page, ch.last_read_at, ch.page_count
                  FROM chapters ch JOIN manga m ON m.id = ch.manga_id
                  WHERE ch.id = (SELECT c2.id FROM chapters c2
                                 WHERE c2.manga_id = ch.manga_id AND c2.last_read_at IS NOT NULL
@@ -177,6 +208,7 @@ impl Database {
                         chapter_read: r.get(6)?,
                         last_page: r.get(7)?,
                         read_at: r.get(8)?,
+                        page_count: r.get(9)?,
                     })
                 })?
                 .collect::<rusqlite::Result<_>>()?;
@@ -204,18 +236,31 @@ impl Database {
 
     /// The chapter to continue with: the oldest unread one, else the most recently read.
     pub fn next_chapter(&self, manga_id: i64) -> Result<Option<Chapter>> {
+        // In order: the unfinished chapter opened most recently; the oldest unread
+        // chapter after the newest one read; any unread chapter; the last one read.
+        const QUERIES: [&str; 3] = [
+            "WHERE manga_id = ?1 AND read = 0 AND last_read_at IS NOT NULL
+             ORDER BY last_read_at DESC, source_order DESC",
+            "WHERE manga_id = ?1 AND read = 0 AND source_order <
+                 COALESCE((SELECT MIN(source_order) FROM chapters WHERE manga_id = ?1 AND read = 1), 9223372036854775807)
+             ORDER BY source_order DESC",
+            "WHERE manga_id = ?1
+             ORDER BY read ASC, CASE WHEN read = 0 THEN -source_order ELSE 0 END ASC, last_read_at DESC",
+        ];
         self.with(|c| {
-            Ok(c.query_row(
-                &format!(
-                    "SELECT {CHAPTER_COLUMNS} FROM chapters WHERE manga_id = ?1
-                     ORDER BY read ASC, CASE WHEN read = 0 THEN -source_order ELSE 0 END ASC,
-                              last_read_at DESC
-                     LIMIT 1"
-                ),
-                [manga_id],
-                chapter_from_row,
-            )
-            .optional()?)
+            for filter in QUERIES {
+                let found = c
+                    .query_row(
+                        &format!("SELECT {CHAPTER_COLUMNS} FROM chapters {filter} LIMIT 1"),
+                        [manga_id],
+                        chapter_from_row,
+                    )
+                    .optional()?;
+                if found.is_some() {
+                    return Ok(found);
+                }
+            }
+            Ok(None)
         })
     }
 }
@@ -245,6 +290,9 @@ mod tests {
         assert!(list[2].read, "read state survives a refresh");
         assert_eq!(db.max_read_number(m).unwrap(), Some(1.0));
         assert_eq!(db.next_chapter(m).unwrap().unwrap().key, "/2", "oldest unread");
+        db.set_progress(list[0].id, 4).unwrap();
+        assert_eq!(db.next_chapter(m).unwrap().unwrap().key, "/3", "the chapter being read comes first");
+        db.clear_history(Some(m)).unwrap();
 
         db.mark_previous_read(list[0].id).unwrap();
         assert!(db.chapters(m).unwrap().iter().all(|c| c.read));

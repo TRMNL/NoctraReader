@@ -10,6 +10,7 @@
 //! | `imaging`   | page decoding plus the C++ trim/scale/tile pipeline         |
 //! | `tracker`   | MyAnimeList (and future trackers)                           |
 //! | `updater`   | GitHub Releases self-update                                 |
+//! | [`themes`]  | theme file format and validation                            |
 //! | `services`  | use cases composed from the layers above                    |
 //! | `api`       | the UniFFI object the Android app talks to                  |
 
@@ -23,6 +24,7 @@ mod model;
 pub mod net;
 pub mod plugins;
 mod services;
+pub mod themes;
 mod tracker;
 mod updater;
 

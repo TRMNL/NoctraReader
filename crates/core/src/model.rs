@@ -15,6 +15,8 @@ pub struct CoreConfig {
     pub update_repo: String,
     /// Plugin repository added on first launch (URL of an `index.json`).
     pub default_plugin_repo: String,
+    /// Theme repository added on first launch (URL of an `index.json`, or `owner/repo`).
+    pub default_theme_repo: String,
     /// MyAnimeList API client ID; empty disables MAL.
     pub mal_client_id: String,
     /// Redirect URI registered for the MAL client, e.g. `noctra://mal-auth`.
@@ -121,6 +123,10 @@ pub struct Chapter {
     pub bookmarked: bool,
     /// Last page viewed (0-based), for resuming.
     pub last_page: u32,
+    /// Pages in the chapter, once it has been opened (0 = unknown).
+    pub page_count: u32,
+    /// Saved on the device for offline reading.
+    pub downloaded: bool,
     pub fetched_at: i64,
 }
 
@@ -135,6 +141,8 @@ pub struct HistoryItem {
     pub chapter_title: String,
     pub chapter_read: bool,
     pub last_page: u32,
+    /// 0 when unknown.
+    pub page_count: u32,
     pub read_at: i64,
 }
 
@@ -324,4 +332,55 @@ pub struct Track {
     pub chapters_read: u32,
     pub total_chapters: Option<u32>,
     pub remote_url: String,
+}
+
+// ---------------------------------------------------------------- themes
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ThemeRepo {
+    pub url: String,
+    pub name: String,
+}
+
+/// A theme offered by a repository.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ThemeListing {
+    pub repo_url: String,
+    pub id: String,
+    pub name: String,
+    pub author: String,
+    pub description: String,
+    pub version: String,
+    /// A few `#RRGGBB` colors for the store's swatch (accent first).
+    pub preview: Vec<String>,
+    pub installed_version: Option<String>,
+    pub has_update: bool,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ThemeCatalog {
+    pub themes: Vec<ThemeListing>,
+    pub errors: Vec<RepoError>,
+}
+
+/// A theme on this device. `json` is the validated theme file; the app turns it into colors.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct InstalledTheme {
+    pub id: String,
+    pub name: String,
+    pub author: String,
+    pub version: String,
+    /// Repository it came from, or `local` for a file the user imported.
+    pub repo_url: String,
+    pub json: String,
+}
+
+// ---------------------------------------------------------------- backup
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct BackupSummary {
+    pub manga: u32,
+    pub chapters: u32,
+    /// Sources the backup uses that could not be installed (no repository offers them).
+    pub missing_sources: Vec<String>,
 }

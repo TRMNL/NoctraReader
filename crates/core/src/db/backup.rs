@@ -1,0 +1,318 @@
+//! Library export and restore for backups. The file format lives in
+//! `services/backup.rs`; these are the rows it is made of.
+
+use super::{Database, from_json, now, to_json};
+use crate::error::Result;
+#[cfg(test)]
+use rusqlite::OptionalExtension;
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BackupManga {
+    pub source_id: String,
+    pub key: String,
+    pub title: String,
+    #[serde(default)]
+    pub cover_url: Option<String>,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub authors: Vec<String>,
+    #[serde(default)]
+    pub artists: Vec<String>,
+    #[serde(default)]
+    pub genres: Vec<String>,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub added_at: Option<i64>,
+    #[serde(default)]
+    pub chapters: Vec<BackupChapter>,
+    #[serde(default)]
+    pub tracks: Vec<BackupTrack>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BackupChapter {
+    pub key: String,
+    pub title: String,
+    #[serde(default)]
+    pub number: Option<f64>,
+    #[serde(default)]
+    pub uploaded_at: Option<i64>,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub source_order: i64,
+    #[serde(default)]
+    pub read: bool,
+    #[serde(default)]
+    pub bookmarked: bool,
+    #[serde(default)]
+    pub last_page: u32,
+    #[serde(default)]
+    pub page_count: u32,
+    #[serde(default)]
+    pub last_read_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BackupTrack {
+    pub service: String,
+    pub remote_id: i64,
+    pub title: String,
+    pub status: String,
+    #[serde(default)]
+    pub score: u32,
+    #[serde(default)]
+    pub chapters_read: u32,
+    #[serde(default)]
+    pub total_chapters: Option<u32>,
+}
+
+impl Database {
+    /// Every library series with its chapters' reading state and tracks.
+    pub fn backup_library(&self) -> Result<Vec<BackupManga>> {
+        self.with(|c| {
+            let mut manga_stmt = c.prepare(
+                "SELECT id, source_id, key, title, cover_url, url, description, authors, artists, genres, status, added_at
+                 FROM manga WHERE in_library = 1 ORDER BY id",
+            )?;
+            let mut chapter_stmt = c.prepare(
+                "SELECT key, title, number, uploaded_at, url, source_order, read, bookmarked, last_page, page_count, last_read_at
+                 FROM chapters WHERE manga_id = ?1 ORDER BY source_order",
+            )?;
+            let mut track_stmt = c.prepare(
+                "SELECT service, remote_id, title, status, score, chapters_read, total_chapters
+                 FROM tracks WHERE manga_id = ?1",
+            )?;
+            let rows: Vec<(i64, BackupManga)> = manga_stmt
+                .query_map([], |r| {
+                    Ok((
+                        r.get(0)?,
+                        BackupManga {
+                            source_id: r.get(1)?,
+                            key: r.get(2)?,
+                            title: r.get(3)?,
+                            cover_url: r.get(4)?,
+                            url: r.get(5)?,
+                            description: r.get(6)?,
+                            authors: from_json(r.get(7)?),
+                            artists: from_json(r.get(8)?),
+                            genres: from_json(r.get(9)?),
+                            status: r.get(10)?,
+                            added_at: r.get(11)?,
+                            chapters: Vec::new(),
+                            tracks: Vec::new(),
+                        },
+                    ))
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            let mut out = Vec::with_capacity(rows.len());
+            for (id, mut manga) in rows {
+                manga.chapters = chapter_stmt
+                    .query_map([id], |r| {
+                        Ok(BackupChapter {
+                            key: r.get(0)?,
+                            title: r.get(1)?,
+                            number: r.get(2)?,
+                            uploaded_at: r.get(3)?,
+                            url: r.get(4)?,
+                            source_order: r.get(5)?,
+                            read: r.get(6)?,
+                            bookmarked: r.get(7)?,
+                            last_page: r.get(8)?,
+                            page_count: r.get(9)?,
+                            last_read_at: r.get(10)?,
+                        })
+                    })?
+                    .collect::<rusqlite::Result<_>>()?;
+                manga.tracks = track_stmt
+                    .query_map([id], |r| {
+                        Ok(BackupTrack {
+                            service: r.get(0)?,
+                            remote_id: r.get(1)?,
+                            title: r.get(2)?,
+                            status: r.get(3)?,
+                            score: r.get(4)?,
+                            chapters_read: r.get(5)?,
+                            total_chapters: r.get(6)?,
+                        })
+                    })?
+                    .collect::<rusqlite::Result<_>>()?;
+                out.push(manga);
+            }
+            Ok(out)
+        })
+    }
+
+    /// Adds a backed-up series to the library, merging with what is already
+    /// here: nothing read is ever marked unread. Returns the chapters restored.
+    pub fn restore_manga(&self, m: &BackupManga) -> Result<u32> {
+        let fetched_at = now();
+        self.with(|c| {
+            let tx = c.transaction()?;
+            tx.execute(
+                "INSERT INTO manga (source_id, key, title, cover_url, url, description, authors, artists, genres,
+                                    status, in_library, added_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11)
+                 ON CONFLICT (source_id, key) DO UPDATE SET
+                    in_library = 1,
+                    added_at = COALESCE(manga.added_at, excluded.added_at),
+                    cover_url = COALESCE(manga.cover_url, excluded.cover_url),
+                    description = COALESCE(manga.description, excluded.description)",
+                params![
+                    m.source_id,
+                    m.key,
+                    m.title,
+                    m.cover_url,
+                    m.url,
+                    m.description,
+                    to_json(&m.authors),
+                    to_json(&m.artists),
+                    to_json(&m.genres),
+                    if m.status.is_empty() { "unknown" } else { m.status.as_str() },
+                    m.added_at.unwrap_or(fetched_at),
+                ],
+            )?;
+            let manga_id: i64 = tx.query_row(
+                "SELECT id FROM manga WHERE source_id = ?1 AND key = ?2",
+                params![m.source_id, m.key],
+                |r| r.get(0),
+            )?;
+            {
+                let mut upsert = tx.prepare_cached(
+                    "INSERT INTO chapters (manga_id, key, title, number, uploaded_at, url, source_order, read,
+                                           bookmarked, last_page, page_count, last_read_at, fetched_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                     ON CONFLICT (manga_id, key) DO UPDATE SET
+                        read = chapters.read OR excluded.read,
+                        bookmarked = chapters.bookmarked OR excluded.bookmarked,
+                        last_page = MAX(chapters.last_page, excluded.last_page),
+                        page_count = MAX(chapters.page_count, excluded.page_count),
+                        last_read_at = MAX(COALESCE(chapters.last_read_at, 0), COALESCE(excluded.last_read_at, 0))",
+                )?;
+                for ch in &m.chapters {
+                    upsert.execute(params![
+                        manga_id,
+                        ch.key,
+                        ch.title,
+                        ch.number,
+                        ch.uploaded_at,
+                        ch.url,
+                        ch.source_order,
+                        ch.read,
+                        ch.bookmarked,
+                        ch.last_page,
+                        ch.page_count,
+                        ch.last_read_at,
+                        fetched_at,
+                    ])?;
+                }
+                // MAX(.., 0) above turns "never read" into 0; put NULL back.
+                tx.execute("UPDATE chapters SET last_read_at = NULL WHERE manga_id = ?1 AND last_read_at = 0", [manga_id])?;
+                let mut track = tx.prepare_cached(
+                    "INSERT OR IGNORE INTO tracks (manga_id, service, remote_id, title, status, score, chapters_read, total_chapters)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                )?;
+                for t in &m.tracks {
+                    track.execute(params![
+                        manga_id,
+                        t.service,
+                        t.remote_id,
+                        t.title,
+                        t.status,
+                        t.score,
+                        t.chapters_read,
+                        t.total_chapters
+                    ])?;
+                }
+            }
+            tx.commit()?;
+            Ok(m.chapters.len() as u32)
+        })
+    }
+
+    /// Settings worth carrying to another device (no account tokens).
+    pub fn portable_settings(&self) -> Result<Vec<(String, String)>> {
+        self.with(|c| {
+            let mut stmt = c.prepare("SELECT key, value FROM kv ORDER BY key")?;
+            let rows: Vec<(String, String)> =
+                stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+            Ok(rows.into_iter().filter(|(k, _)| is_portable_setting(k)).collect())
+        })
+    }
+
+    pub fn installed_plugin_ids(&self) -> Result<Vec<String>> {
+        self.with(|c| {
+            let mut stmt = c.prepare("SELECT id FROM plugins ORDER BY id")?;
+            let ids = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            Ok(ids)
+        })
+    }
+
+    #[cfg(test)]
+    pub fn chapter_last_read_at(&self, manga_id: i64, key: &str) -> Result<Option<i64>> {
+        self.with(|c| {
+            Ok(c.query_row(
+                "SELECT last_read_at FROM chapters WHERE manga_id = ?1 AND key = ?2",
+                params![manga_id, key],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten())
+        })
+    }
+}
+
+/// Tracker tokens and one-time markers stay on the device they belong to.
+pub fn is_portable_setting(key: &str) -> bool {
+    !(key.starts_with("mal.") || key.ends_with("_seeded"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use noctra_plugin_api::{ChapterEntry, MangaEntry};
+
+    #[test]
+    fn backup_round_trip_merges_without_losing_progress() {
+        let db = Database::in_memory().unwrap();
+        let id = db.ensure_manga("src", &MangaEntry { key: "/m".into(), title: "M".into(), cover_url: None }).unwrap();
+        db.set_in_library(id, true).unwrap();
+        let entries: Vec<ChapterEntry> = [3.0, 2.0, 1.0]
+            .iter()
+            .map(|n| ChapterEntry { key: format!("/{n}"), number: Some(*n), ..Default::default() })
+            .collect();
+        db.sync_chapters(id, &entries).unwrap();
+        let chapters = db.chapters(id).unwrap();
+        db.set_chapters_read(&[chapters[2].id], true).unwrap();
+        db.set_progress(chapters[0].id, 7).unwrap();
+        db.set_setting("ui.theme_id", "ember").unwrap();
+        db.set_setting("mal.tokens", "secret").unwrap();
+
+        let backup = db.backup_library().unwrap();
+        assert_eq!(backup.len(), 1);
+        assert_eq!(backup[0].chapters.len(), 3);
+        let settings = db.portable_settings().unwrap();
+        assert!(settings.iter().any(|(k, _)| k == "ui.theme_id"));
+        assert!(!settings.iter().any(|(k, _)| k == "mal.tokens"), "tokens are not exported");
+
+        // Restore into a fresh database.
+        let fresh = Database::in_memory().unwrap();
+        assert_eq!(fresh.restore_manga(&backup[0]).unwrap(), 3);
+        let (restored_id, _, _) = fresh.library_ids().unwrap()[0].clone();
+        let restored = fresh.chapters(restored_id).unwrap();
+        assert!(restored[2].read);
+        assert_eq!(restored[0].last_page, 7);
+        assert!(fresh.chapter_last_read_at(restored_id, "/2").unwrap().is_none(), "never-read stays unset");
+
+        // Restoring onto a library with newer progress keeps the newer progress.
+        db.set_progress(chapters[0].id, 12).unwrap();
+        db.restore_manga(&backup[0]).unwrap();
+        assert_eq!(db.chapters(id).unwrap()[0].last_page, 12);
+    }
+}

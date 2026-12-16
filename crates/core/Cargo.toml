@@ -19,7 +19,7 @@ thiserror.workspace = true
 log.workspace = true
 
 uniffi = "0.33"
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "fs"] }
 # rustls with ring and bundled Mozilla roots: no aws-lc/cmake and no Android
 # platform-verifier JNI setup needed.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "json", "form", "gzip", "brotli", "cookies", "charset"] }

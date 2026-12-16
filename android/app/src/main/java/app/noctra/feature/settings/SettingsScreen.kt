@@ -77,6 +77,7 @@ import app.noctra.data.TapZones
 import app.noctra.data.ThemeMode
 import app.noctra.data.UpdateInterval
 import app.noctra.data.io
+import app.noctra.data.userMessage
 import app.noctra.feature.library.LibraryUpdateWorker
 import app.noctra.feature.security.AppLock
 import app.noctra.feature.tracking.TrackerLogin
@@ -88,18 +89,18 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 
 private enum class SettingsPage(val title: String, val summary: String, val icon: ImageVector) {
-    Appearance("Appearance", "Theme, colors, pure black", Icons.Outlined.Palette),
+    Appearance("Appearance", "Themes, dark mode, pure black", Icons.Outlined.Palette),
     Library("Library", "Layout, badges, new chapter checks", Icons.Outlined.CollectionsBookmark),
     Reader("Reader", "Reading mode, navigation, display", Icons.AutoMirrored.Outlined.ChromeReaderMode),
     Tracking("Tracking", "MyAnimeList", Icons.Outlined.Sync),
     Security("Security and privacy", "App lock, hide content", Icons.Outlined.Security),
-    Storage("Data and storage", "Image cache, cookies", Icons.Outlined.Storage),
+    Storage("Data and storage", "Downloads, backup, cache", Icons.Outlined.Storage),
     About("About", "Version, updates, source code", Icons.Outlined.Info),
 }
 
 /** The "More" tab: settings grouped into pages. */
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(onOpenThemes: () -> Unit) {
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     BackHandler(enabled = page != null) { page = null }
     AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "settings") { current ->
@@ -108,7 +109,7 @@ fun SettingsScreen() {
         } else {
             SettingsPageScaffold(current.title, onBack = { page = null }) {
                 when (current) {
-                    SettingsPage.Appearance -> AppearanceSettings()
+                    SettingsPage.Appearance -> AppearanceSettings(onOpenThemes)
                     SettingsPage.Library -> LibrarySettings()
                     SettingsPage.Reader -> ReaderSettings()
                     SettingsPage.Tracking -> TrackingSettings()
@@ -156,9 +157,17 @@ private fun SettingsPageScaffold(title: String, onBack: () -> Unit, content: @Co
 // ------------------------------------------------------------------ pages
 
 @Composable
-private fun AppearanceSettings() {
-    val settings = appContainer().settings
-    ChoicePref("Theme", settings.themeMode, ThemeMode.entries) { it.label }
+private fun AppearanceSettings(onOpenThemes: () -> Unit) {
+    val container = appContainer()
+    val settings = container.settings
+    val themeId by settings.themeId.flow.collectAsStateWithLifecycle()
+    val themes by container.themes.themes.collectAsStateWithLifecycle()
+    ListItem(
+        headlineContent = { Text("Theme") },
+        supportingContent = { Text((themes.firstOrNull { it.id == themeId } ?: container.themes.default).name + " · browse and install more") },
+        modifier = Modifier.clickable(onClick = onOpenThemes),
+    )
+    ChoicePref("Dark mode", settings.themeMode, ThemeMode.entries) { it.label }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         SwitchPref("Wallpaper colors", "Use Material You colors from your wallpaper", settings.dynamicColor)
     }
@@ -294,10 +303,90 @@ private fun StorageSettings() {
     val container = appContainer()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val settings = container.settings
     var cacheSize by remember { mutableLongStateOf(0L) }
+    var downloadsSize by remember { mutableLongStateOf(0L) }
     var version by remember { mutableIntStateOf(0) }
-    LaunchedEffect(version) { cacheSize = io { container.core.imageCacheSize().toLong() } }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var restoring by remember { mutableStateOf(false) }
+    LaunchedEffect(version) {
+        cacheSize = io { container.core.imageCacheSize().toLong() }
+        downloadsSize = io { container.core.downloadsSize().toLong() }
+    }
 
+    // Backup: one JSON file the user saves wherever they like (Drive, Downloads…).
+    val createBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                val json = io { container.core.exportBackup() }
+                io { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(json.toByteArray()) } }
+            }
+                .onSuccess { container.messages.show("Backup saved") }
+                .onFailure { container.messages.show(it.userMessage()) }
+        }
+    }
+    val restoreBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            restoring = true
+            runCatching {
+                val json = io { context.contentResolver.openInputStream(uri)!!.use { it.bufferedReader().readText() } }
+                container.core.importBackup(json)
+            }
+                .onSuccess { r ->
+                    io { container.themes.reload() }
+                    val missing = if (r.missingSources.isEmpty()) "" else ". Not available: ${r.missingSources.joinToString()}"
+                    container.messages.show("Restored ${r.manga} series$missing")
+                }
+                .onFailure { container.messages.show(it.userMessage()) }
+            restoring = false
+        }
+    }
+
+    SectionHeader("Backup")
+    ListItem(
+        headlineContent = { Text("Create backup") },
+        supportingContent = { Text("Library, reading progress, tracking, plugins, themes and settings. Account sign-ins are not included.") },
+        modifier = Modifier.clickable {
+            val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            createBackup.launch("noctra-backup-$date.json")
+        },
+    )
+    ListItem(
+        headlineContent = { Text("Restore backup") },
+        supportingContent = { Text(if (restoring) "Restoring…" else "Merges with what is here; nothing is deleted") },
+        modifier = Modifier.clickable(enabled = !restoring) { restoreBackup.launch(arrayOf("application/json", "*/*")) },
+    )
+
+    SectionHeader("Downloads")
+    SwitchPref("Download only on Wi-Fi", "Queued chapters wait for Wi-Fi", settings.downloadOnlyOnWifi)
+    SwitchPref("Delete after reading", "Remove a downloaded chapter once you finish it", settings.deleteAfterReading)
+    ListItem(
+        headlineContent = { Text("Delete all downloads") },
+        supportingContent = { Text("Using ${Formatter.formatShortFileSize(context, downloadsSize)}") },
+        modifier = Modifier.clickable(enabled = downloadsSize > 0) { confirmDelete = true },
+    )
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete all downloads?") },
+            text = { Text("Every downloaded chapter is removed from this device. Reading progress is kept.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    scope.launch {
+                        io { container.core.deleteAllDownloads() }
+                        version++
+                        container.messages.show("Downloads deleted")
+                    }
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
+
+    SectionHeader("Cache")
     ListItem(
         headlineContent = { Text("Clear image cache") },
         supportingContent = { Text("Using ${Formatter.formatShortFileSize(context, cacheSize)}") },

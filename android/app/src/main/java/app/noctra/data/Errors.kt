@@ -16,6 +16,8 @@ fun Throwable.userMessage(): String = when (this) {
     is CoreException.NotAuthenticated -> "Sign in to $service again."
     is CoreException.Image -> "Couldn't load the image: $reason"
     is CoreException.Io -> "Storage error: $reason"
+    is CoreException.Theme -> reason
+    is CoreException.Backup -> reason
     else -> message ?: toString()
 }
 

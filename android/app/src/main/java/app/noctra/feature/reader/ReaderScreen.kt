@@ -1,6 +1,34 @@
 package app.noctra.feature.reader
 
 import android.app.Activity
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.CropFree
+import androidx.compose.material.icons.outlined.FitScreen
+import androidx.compose.material.icons.outlined.Padding
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.ViewDay
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import app.noctra.data.PageScale
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -102,6 +130,7 @@ fun ReaderScreen(
     val background by settings.readerBackground.flow.collectAsStateWithLifecycle()
     val tapZones by settings.tapZones.flow.collectAsStateWithLifecycle()
     val sidePadding by settings.webtoonSidePadding.flow.collectAsStateWithLifecycle()
+    val pageScale by settings.pageScale.flow.collectAsStateWithLifecycle()
     var overlay by rememberSaveable { mutableStateOf(false) }
     val containerWidth = LocalWindowInfo.current.containerSize.width
     val pageColor = when (background) {
@@ -144,6 +173,7 @@ fun ReaderScreen(
                         vm, count, state.startPage, containerWidth.coerceAtLeast(480),
                         rtl = mode == ReaderMode.PagedRtl,
                         tapZones = tapZones,
+                        scale = pageScale,
                         onTapCenter = { overlay = !overlay },
                         end = end,
                     )
@@ -168,7 +198,12 @@ fun ReaderScreen(
             ReaderOverlay(
                 state = state,
                 mode = mode,
+                scale = pageScale,
+                sidePadding = sidePadding,
                 onMode = settings.readerMode::set,
+                onScale = settings.pageScale::set,
+                onSidePadding = settings.webtoonSidePadding::set,
+                onBookmark = vm::toggleBookmark,
                 onBack = onBack,
                 onOpenChapter = onOpenChapter,
                 onJump = vm::jumpTo,
@@ -239,6 +274,7 @@ private fun PagedReader(
     width: Int,
     rtl: Boolean,
     tapZones: TapZones,
+    scale: PageScale,
     onTapCenter: () -> Unit,
     end: @Composable () -> Unit,
 ) {
@@ -271,7 +307,14 @@ private fun PagedReader(
                 },
                 onTapCenter = onTapCenter,
                 rtl = rtl,
-            ) { PageView(vm, index, width, fitHeight = true) }
+            ) {
+                if (scale == PageScale.FitWidth) {
+                    // Tall pages scroll down; sideways swipes still turn the page.
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { PageView(vm, index, width, fitHeight = false) }
+                } else {
+                    PageView(vm, index, width, fitHeight = true)
+                }
+            }
         }
     }
 }
@@ -370,69 +413,160 @@ private fun ChapterEnd(nextId: Long?, onOpenChapter: (Long) -> Unit, onBack: () 
     }
 }
 
+private fun ReaderMode.short() = when (this) {
+    ReaderMode.Webtoon -> "Webtoon"
+    ReaderMode.PagedLtr -> "Left to right"
+    ReaderMode.PagedRtl -> "Right to left"
+}
+
+private val WEBTOON_PADDINGS = listOf(0, 5, 10, 15, 20, 25)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReaderOverlay(
     state: ReaderState,
     mode: ReaderMode,
+    scale: PageScale,
+    sidePadding: Int,
     onMode: (ReaderMode) -> Unit,
+    onScale: (PageScale) -> Unit,
+    onSidePadding: (Int) -> Unit,
+    onBookmark: () -> Unit,
     onBack: () -> Unit,
     onOpenChapter: (Long) -> Unit,
     onJump: (Int) -> Unit,
 ) {
-    val barColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f)
+    val scheme = MaterialTheme.colorScheme
+    val barColor = scheme.surfaceContainer.copy(alpha = 0.96f)
+    var settingsOpen by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         TopAppBar(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor),
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             title = {
                 Column {
-                    Text(state.chapter?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                    Text(state.mangaTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                    Text(state.mangaTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(state.chapter?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                 }
             },
             actions = {
-                var menu by remember { mutableStateOf(false) }
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.AutoMirrored.Outlined.ChromeReaderMode, "Reading mode") }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        ReaderMode.entries.forEach { m ->
-                            DropdownMenuItem(
-                                text = { Text(m.label) },
-                                onClick = { onMode(m); menu = false },
-                                trailingIcon = { if (m == mode) Icon(Icons.Default.Check, null) },
-                            )
-                        }
-                    }
+                val bookmarked = state.chapter?.bookmarked == true
+                IconButton(onClick = onBookmark) {
+                    Icon(
+                        if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                        if (bookmarked) "Remove bookmark" else "Bookmark chapter",
+                        tint = if (bookmarked) scheme.primary else LocalContentColor.current,
+                    )
                 }
+                IconButton(onClick = { settingsOpen = true }) { Icon(Icons.Outlined.Settings, "Reader settings") }
             },
             modifier = Modifier.align(Alignment.TopCenter),
         )
         val total = (state.pages as? Loadable.Ready)?.value?.size ?: 0
         Surface(color = barColor, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-            Row(
-                Modifier.navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { state.previousId?.let(onOpenChapter) }, enabled = state.previousId != null) {
-                    Icon(Icons.Default.SkipPrevious, "Previous chapter")
-                }
+            Column(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 // Follows the reader, except while the user is dragging it.
                 var dragging by remember { mutableStateOf<Float?>(null) }
                 val shown = dragging?.toInt() ?: state.current
-                Text("${(shown + 1).coerceAtMost(total)} / $total", style = MaterialTheme.typography.labelLarge)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { state.previousId?.let(onOpenChapter) }, enabled = state.previousId != null) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous chapter")
+                    }
+                    Text(
+                        "${(shown + 1).coerceAtMost(total)} / $total",
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { state.nextId?.let(onOpenChapter) }, enabled = state.nextId != null) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next chapter")
+                    }
+                }
                 Slider(
                     value = (dragging ?: state.current.toFloat()).coerceIn(0f, (total - 1).coerceAtLeast(0).toFloat()),
                     onValueChange = { dragging = it },
                     onValueChangeFinished = { dragging?.let { onJump(it.toInt()) }; dragging = null },
                     valueRange = 0f..(total - 1).coerceAtLeast(1).toFloat(),
                     enabled = total > 1,
-                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp),
                 )
-                IconButton(onClick = { state.nextId?.let(onOpenChapter) }, enabled = state.nextId != null) {
-                    Icon(Icons.Default.SkipNext, "Next chapter")
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(48.dp)) {
+                    QuickButton(
+                        icon = if (mode == ReaderMode.Webtoon) Icons.Outlined.ViewDay else Icons.Outlined.SwapHoriz,
+                        label = mode.short(),
+                        onClick = { onMode(ReaderMode.entries[(mode.ordinal + 1) % ReaderMode.entries.size]) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    VerticalDivider(Modifier.height(24.dp), color = scheme.outlineVariant)
+                    if (mode == ReaderMode.Webtoon) {
+                        QuickButton(
+                            icon = Icons.Outlined.Padding,
+                            label = if (sidePadding == 0) "No padding" else "Padding $sidePadding%",
+                            onClick = { onSidePadding(WEBTOON_PADDINGS[(WEBTOON_PADDINGS.indexOf(sidePadding) + 1) % WEBTOON_PADDINGS.size]) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        QuickButton(
+                            icon = if (scale == PageScale.FitWidth) Icons.Outlined.FitScreen else Icons.Outlined.CropFree,
+                            label = scale.label,
+                            onClick = { onScale(PageScale.entries[(scale.ordinal + 1) % PageScale.entries.size]) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
+        }
+    }
+    if (settingsOpen) ReaderSettingsSheet(onDismiss = { settingsOpen = false })
+}
+
+@Composable
+private fun QuickButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    TextButton(onClick = onClick, modifier = modifier, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
+        Icon(icon, null, Modifier.size(20.dp))
+        Text(label, modifier = Modifier.padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The reader settings that matter mid-chapter, without leaving the page. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun ReaderSettingsSheet(onDismiss: () -> Unit) {
+    val settings = appContainer().settings
+    val mode by settings.readerMode.flow.collectAsStateWithLifecycle()
+    val scale by settings.pageScale.flow.collectAsStateWithLifecycle()
+    val background by settings.readerBackground.flow.collectAsStateWithLifecycle()
+    val tapZones by settings.tapZones.flow.collectAsStateWithLifecycle()
+    val pageNumber by settings.showPageNumber.flow.collectAsStateWithLifecycle()
+    val fullscreen by settings.fullscreen.flow.collectAsStateWithLifecycle()
+    val trim by settings.trimBorders.flow.collectAsStateWithLifecycle()
+    val keepOn by settings.keepScreenOn.flow.collectAsStateWithLifecycle()
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            @Composable
+            fun <T> Choices(title: String, options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    options.forEach { o -> FilterChip(selected = o == selected, onClick = { onSelect(o) }, label = { Text(label(o)) }) }
+                }
+            }
+            @Composable
+            fun Toggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+                Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Switch(checked = checked, onCheckedChange = onChange)
+                }
+            }
+            Choices("Reading mode", ReaderMode.entries, mode, { it.short() }, settings.readerMode::set)
+            if (mode != ReaderMode.Webtoon) Choices("Page scale", PageScale.entries, scale, { it.label }, settings.pageScale::set)
+            Choices("Background", ReaderBackground.entries, background, { it.label }, settings.readerBackground::set)
+            Choices("Tap zones", TapZones.entries, tapZones, { if (it == TapZones.Off) "Off" else if (it == TapZones.Inverted) "Inverted" else "Normal" }, settings.tapZones::set)
+            Spacer(Modifier.height(8.dp))
+            Toggle("Show page number", pageNumber, settings.showPageNumber::set)
+            Toggle("Fullscreen", fullscreen, settings.fullscreen::set)
+            Toggle("Trim page margins", trim, settings.trimBorders::set)
+            Toggle("Keep screen on", keepOn, settings.keepScreenOn::set)
         }
     }
 }

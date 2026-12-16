@@ -174,9 +174,22 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
         }
     }
 
+    /** Bookmarks (or un-bookmarks) the open chapter. */
+    fun toggleBookmark() {
+        val chapter = _state.value.chapter ?: return
+        val bookmarked = !chapter.bookmarked
+        _state.update { it.copy(chapter = chapter.copy(bookmarked = bookmarked)) }
+        viewModelScope.launch { runCatching { io { core.setBookmarked(chapterId, bookmarked) } } }
+        container.messages.show(if (bookmarked) "Chapter bookmarked" else "Bookmark removed")
+    }
+
     override fun onCleared() {
         cache.evictAll()
         encoded.evictAll()
+        // Deleted on the way out, not at the last page, so scrolling back still works.
+        if (markedRead && _state.value.chapter?.downloaded == true && container.settings.deleteAfterReading.value) {
+            container.scope.launch(Dispatchers.IO) { runCatching { core.deleteDownloads(listOf(chapterId)) } }
+        }
     }
 
     private companion object {

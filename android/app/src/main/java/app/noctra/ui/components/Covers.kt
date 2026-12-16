@@ -75,7 +75,7 @@ fun MangaTile(
             Box {
                 MangaCover(coverUrl, sourceId, contentDescription = title, modifier = Modifier.fillMaxWidth())
                 if (dimmed) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)))
-                if (badge != null) Badge(badge, Modifier.align(Alignment.TopStart))
+                if (badge != null) Badge(badge, Modifier.align(Alignment.TopEnd))
             }
             Text(
                 text = title,
@@ -113,7 +113,7 @@ fun MangaTile(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
         )
-        if (badge != null) Badge(badge, Modifier.align(Alignment.TopStart))
+        if (badge != null) Badge(badge, Modifier.align(Alignment.TopEnd))
     }
 }
 
@@ -121,14 +121,15 @@ fun MangaTile(
 private fun Badge(text: String, modifier: Modifier = Modifier) {
     Surface(
         color = MaterialTheme.colorScheme.primary,
-        shape = MaterialTheme.shapes.small,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        shape = androidx.compose.foundation.shape.CircleShape,
         modifier = modifier.padding(6.dp),
     ) {
         Text(
             text,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
         )
     }
 }

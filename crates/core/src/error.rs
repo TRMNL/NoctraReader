@@ -36,6 +36,12 @@ pub enum CoreError {
 
     #[error("Storage error: {reason}")]
     Io { reason: String },
+
+    #[error("Theme error: {reason}")]
+    Theme { reason: String },
+
+    #[error("Backup error: {reason}")]
+    Backup { reason: String },
 }
 
 impl CoreError {

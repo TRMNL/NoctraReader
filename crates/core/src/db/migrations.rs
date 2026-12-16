@@ -88,6 +88,27 @@ const MIGRATIONS: &[&str] = &[
         header TEXT NOT NULL
     );
     "#,
+    // 2: page counts, offline downloads, themes
+    r#"
+    ALTER TABLE chapters ADD COLUMN page_count INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE chapters ADD COLUMN downloaded INTEGER NOT NULL DEFAULT 0;
+
+    CREATE TABLE theme_repos (
+        url      TEXT PRIMARY KEY,
+        name     TEXT NOT NULL,
+        added_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE themes (
+        id           TEXT PRIMARY KEY,
+        name         TEXT NOT NULL,
+        author       TEXT NOT NULL,
+        version      TEXT NOT NULL,
+        repo_url     TEXT NOT NULL,
+        json         TEXT NOT NULL,
+        installed_at INTEGER NOT NULL
+    );
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> Result<()> {

@@ -147,6 +147,76 @@ impl NoctraCore {
         self.run(move |app| async move { app.image_bytes(&url, source_id.as_deref()).await }).await
     }
 
+    // -------------------------------------------------------------- downloads
+
+    /// Saves one page for offline reading (skipped when already saved).
+    pub async fn download_page(&self, chapter_id: i64, page: PageRef) -> Result<()> {
+        self.run(move |app| async move { app.download_page(chapter_id, &page).await }).await
+    }
+
+    /// Marks a chapter downloaded once all its pages are saved.
+    pub fn finish_download(&self, chapter_id: i64, pages: Vec<PageRef>) -> Result<()> {
+        self.app.finish_download(chapter_id, &pages)
+    }
+
+    pub fn delete_downloads(&self, chapter_ids: Vec<i64>) -> Result<()> {
+        self.app.delete_downloads(&chapter_ids)
+    }
+
+    pub fn delete_all_downloads(&self) -> Result<()> {
+        self.app.delete_all_downloads()
+    }
+
+    pub fn downloads_size(&self) -> u64 {
+        self.app.downloads_size()
+    }
+
+    // ------------------------------------------------------------------ themes
+
+    pub fn theme_repos(&self) -> Result<Vec<ThemeRepo>> {
+        self.app.theme_repos()
+    }
+
+    pub async fn add_theme_repo(&self, url: String) -> Result<ThemeRepo> {
+        self.run(move |app| async move { app.add_theme_repo(&url).await }).await
+    }
+
+    pub fn remove_theme_repo(&self, url: String) -> Result<()> {
+        self.app.remove_theme_repo(&url)
+    }
+
+    pub async fn theme_catalog(&self) -> Result<ThemeCatalog> {
+        self.run(move |app| async move { app.theme_catalog().await }).await
+    }
+
+    pub async fn install_theme(&self, repo_url: String, theme_id: String) -> Result<InstalledTheme> {
+        self.run(move |app| async move { app.install_theme(&repo_url, &theme_id).await }).await
+    }
+
+    /// Validates and installs a theme file the user picked.
+    pub fn import_theme(&self, json: String) -> Result<InstalledTheme> {
+        self.app.import_theme(&json)
+    }
+
+    pub fn uninstall_theme(&self, theme_id: String) -> Result<()> {
+        self.app.uninstall_theme(&theme_id)
+    }
+
+    pub fn installed_themes(&self) -> Result<Vec<InstalledTheme>> {
+        self.app.installed_themes()
+    }
+
+    // ------------------------------------------------------------------ backup
+
+    /// The library, progress, tracks, repositories, themes and settings as JSON.
+    pub fn export_backup(&self) -> Result<String> {
+        self.app.export_backup()
+    }
+
+    pub async fn import_backup(&self, json: String) -> Result<BackupSummary> {
+        self.run(move |app| async move { app.import_backup(&json).await }).await
+    }
+
     /// Recently read series (their latest chapter), newest first.
     pub fn history(&self, limit: u32) -> Result<Vec<HistoryItem>> {
         self.app.db.history(limit)

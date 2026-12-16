@@ -33,6 +33,9 @@ enum class UpdateInterval(val hours: Long, val label: String) {
     Weekly(168, "Weekly"),
 }
 
+/** How a page fits the screen in paged mode. */
+enum class PageScale(val label: String) { FitScreen("Fit screen"), FitWidth("Fit width") }
+
 enum class ReaderBackground(val label: String) { Black("Black"), Gray("Gray"), White("White") }
 
 /** What tapping the sides of a page does. */
@@ -70,11 +73,13 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
 
     // Appearance
     val themeMode = enumPref("ui.theme", ThemeMode.System)
+    /** Theme id: bundled (noctra, ember) or installed. */
+    val themeId = Pref("ui.theme_id", "ember") { it }
     val dynamicColor = boolPref("ui.dynamic_color", false)
     val pureBlack = boolPref("ui.pure_black", false)
 
     // Library
-    val libraryDisplay = enumPref("library.display", LibraryDisplay.CompactGrid)
+    val libraryDisplay = enumPref("library.display", LibraryDisplay.ComfortableGrid)
     /** Grid columns; 0 picks a count from the screen width. */
     val libraryColumns = intPref("library.columns", 0)
     val unreadBadges = boolPref("library.unread_badges", true)
@@ -89,6 +94,7 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
 
     // Reader
     val readerMode = enumPref("reader.mode", ReaderMode.Webtoon)
+    val pageScale = enumPref("reader.page_scale", PageScale.FitScreen)
     val trimBorders = boolPref("reader.trim_borders", true)
     val keepScreenOn = boolPref("reader.keep_screen_on", true)
     val fullscreen = boolPref("reader.fullscreen", true)
@@ -99,6 +105,10 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     val volumeKeysInverted = boolPref("reader.volume_keys_inverted", false)
     /** Empty space on each side of webtoon pages, in percent of the screen width. */
     val webtoonSidePadding = intPref("reader.webtoon_padding", 0)
+
+    // Downloads
+    val downloadOnlyOnWifi = boolPref("downloads.wifi_only", false)
+    val deleteAfterReading = boolPref("downloads.delete_after_reading", false)
 
     // Security and privacy
     val appLock = boolPref("security.app_lock", false)

@@ -1,13 +1,16 @@
 //! SQLite persistence. One connection behind a mutex: every query is short,
 //! and SQLite serialises writers anyway.
 
+mod backup;
 mod chapters;
 mod kv;
 mod manga;
 mod migrations;
 mod plugins;
+mod themes;
 mod tracks;
 
+pub use backup::{BackupChapter, BackupManga, BackupTrack, is_portable_setting};
 pub use plugins::InstalledPlugin;
 
 use crate::error::Result;

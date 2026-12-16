@@ -22,6 +22,9 @@ import app.noctra.feature.security.LockScreen
 import app.noctra.feature.tracking.TrackerLogin
 import app.noctra.ui.navigation.NoctraApp
 import app.noctra.ui.theme.NoctraTheme
+import app.noctra.ui.theme.isDarkTheme
+import androidx.compose.runtime.SideEffect
+import androidx.core.view.WindowCompat
 import kotlinx.coroutines.launch
 
 // FragmentActivity (a ComponentActivity) because the biometric prompt needs one.
@@ -55,10 +58,21 @@ class MainActivity : FragmentActivity() {
         }
 
         setContent {
-            val theme by settings.themeMode.flow.collectAsStateWithLifecycle()
+            val mode by settings.themeMode.flow.collectAsStateWithLifecycle()
+            val themeId by settings.themeId.flow.collectAsStateWithLifecycle()
+            val themes by container.themes.themes.collectAsStateWithLifecycle()
             val dynamic by settings.dynamicColor.flow.collectAsStateWithLifecycle()
             val pureBlack by settings.pureBlack.flow.collectAsStateWithLifecycle()
-            NoctraTheme(themeMode = theme, dynamicColor = dynamic, pureBlack = pureBlack) {
+            val theme = themes.firstOrNull { it.id == themeId } ?: container.themes.default
+            // Status and navigation bar icons follow the app's theme, not the system's.
+            val dark = isDarkTheme(mode, theme)
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+            NoctraTheme(theme = theme, themeMode = mode, dynamicColor = dynamic, pureBlack = pureBlack) {
                 if (locked) {
                     LockScreen(onUnlock = { AppLock.prompt(this) { locked = false } })
                 } else {

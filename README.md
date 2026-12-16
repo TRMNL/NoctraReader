@@ -117,6 +117,9 @@ checked against the new SDK.
 
 - **Add a screen:** add a route in `ui/navigation/Routes.kt` and a `feature/<name>/`
   package with a ViewModel and a Screen.
+- **Add a theme:** themes live in [TRMNL/NoctraThemes](https://github.com/TRMNL/NoctraThemes)
+  (format in its README). Bundled themes are in `android/app/src/main/assets/themes/`; a core
+  test checks them against the same rules as downloaded ones.
 - **Add a setting:** add a `Pref` in `android/.../data/Settings.kt` and a row on its page in
   `feature/settings/SettingsScreen.kt`; read it with `settings.<name>.flow` where it applies.
 - **Add a core feature:** add a use case in `crates/core/src/services/`, then a thin method

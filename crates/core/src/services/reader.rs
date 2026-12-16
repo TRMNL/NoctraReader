@@ -8,19 +8,31 @@ use noctra_plugin_api::{PageEntry, Request};
 use std::sync::Arc;
 
 impl App {
+    /// A chapter's pages: from the device when downloaded, otherwise from the source.
     pub async fn chapter_pages(&self, chapter_id: i64) -> Result<Vec<PageRef>> {
         let chapter = self.db.chapter(chapter_id)?;
+        if chapter.downloaded {
+            match self.local_pages(chapter_id) {
+                Some(pages) => return Ok(pages),
+                // The files were removed (e.g. storage cleared): fall back to the source.
+                None => self.db.set_downloaded(&[chapter_id], false)?,
+            }
+        }
         let manga = self.db.manga(chapter.manga_id)?;
         let pages: Vec<PageEntry> =
             self.plugins.call(&manga.source_id, Request::Pages { chapter_key: chapter.key }).await?;
-        Ok(pages
+        let pages: Vec<PageRef> = pages
             .into_iter()
             .map(|p| PageRef {
                 index: p.index,
                 url: p.url,
                 headers: p.headers.into_iter().map(|(name, value)| HttpHeader { name, value }).collect(),
             })
-            .collect())
+            .collect();
+        if chapter.page_count != pages.len() as u32 {
+            self.db.set_page_count(chapter_id, pages.len() as u32)?;
+        }
+        Ok(pages)
     }
 
     /// Downloads (or loads from cache) and renders one page for display.
@@ -31,6 +43,9 @@ impl App {
 
     /// The page's encoded image (cached on disk), checked to really be an image.
     pub async fn page_bytes(&self, page: &PageRef) -> Result<Vec<u8>> {
+        if let Some(local) = self.local_page_bytes(&page.url).await {
+            return local;
+        }
         let headers: Vec<(String, String)> = page.headers.iter().map(|h| (h.name.clone(), h.value.clone())).collect();
         let bytes = self.http.image(&page.url, &headers).await?;
         imaging::sniff_image(&bytes)?;

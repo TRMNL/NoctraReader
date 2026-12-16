@@ -7,7 +7,10 @@ import app.noctra.core.Chapter
 import app.noctra.core.MangaWithChapters
 import app.noctra.data.io
 import app.noctra.data.userMessage
+import app.noctra.feature.downloads.Downloads
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -62,6 +65,40 @@ class DetailsViewModel(private val container: AppContainer, val mangaId: Long) :
         val inLibrary = _state.value.data?.manga?.inLibrary ?: return@mutate
         core.setInLibrary(mangaId, !inLibrary)
         container.messages.show(if (inLibrary) "Removed from library" else "Added to library")
+    }
+
+    /** Queued and running downloads of this series, by chapter id. */
+    val downloads = Downloads.states(container.context, mangaId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    init {
+        // A finished download changes the chapter's `downloaded` flag: re-read when the queue shrinks.
+        viewModelScope.launch {
+            var previous = emptySet<Long>()
+            downloads.collect { now ->
+                if ((previous - now.keys).isNotEmpty()) loadLocal()
+                previous = now.keys
+            }
+        }
+    }
+
+    fun download(chapters: List<Chapter>) {
+        val todo = chapters.filter { !it.downloaded }
+        if (todo.isEmpty()) return
+        Downloads.enqueue(container.context, todo)
+        container.messages.show(if (todo.size == 1) "Downloading ${todo[0].title}" else "Downloading ${todo.size} chapters")
+    }
+
+    /** The next [count] unread chapters, oldest first. */
+    fun downloadNextUnread(count: Int) {
+        val unread = _state.value.data?.chapters?.asReversed()?.filter { !it.read } ?: return
+        download(unread.take(count))
+    }
+
+    fun cancelDownloads() = Downloads.cancel(container.context, mangaId)
+
+    fun deleteDownloads(chapters: List<Chapter>) = mutate {
+        core.deleteDownloads(chapters.filter { it.downloaded }.map { it.id })
     }
 
     fun setRead(chapters: List<Chapter>, read: Boolean) = mutate { core.setChaptersRead(chapters.map { it.id }, read) }

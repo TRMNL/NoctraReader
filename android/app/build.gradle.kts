@@ -117,6 +117,7 @@ android {
 
         buildConfigField("String", "GITHUB_REPO", config("noctra.githubRepo").quoted())
         buildConfigField("String", "PLUGIN_REPO", config("noctra.pluginRepo").quoted())
+        buildConfigField("String", "THEME_REPO", config("noctra.themeRepo").quoted())
         buildConfigField("String", "MAL_CLIENT_ID", config("noctra.malClientId", env = "MAL_CLIENT_ID").quoted())
         buildConfigField("String", "MAL_REDIRECT_URI", "noctra://mal-auth".quoted())
 

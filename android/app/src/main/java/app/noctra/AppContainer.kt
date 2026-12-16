@@ -6,6 +6,7 @@ import android.webkit.WebView
 import app.noctra.core.CoreConfig
 import app.noctra.core.NoctraCore
 import app.noctra.data.Settings
+import app.noctra.data.ThemeStore
 import app.noctra.data.UserMessages
 import app.noctra.data.WebViewFetcher
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +39,7 @@ class AppContainer(context: Context) {
                 appVersion = BuildConfig.VERSION_NAME.removeSuffix("-debug"),
                 updateRepo = BuildConfig.GITHUB_REPO,
                 defaultPluginRepo = BuildConfig.PLUGIN_REPO,
+                defaultThemeRepo = BuildConfig.THEME_REPO,
                 malClientId = BuildConfig.MAL_CLIENT_ID,
                 malRedirectUri = BuildConfig.MAL_REDIRECT_URI,
                 // Same UA as the WebView, so anti-bot cookies solved there stay valid.
@@ -47,6 +49,9 @@ class AppContainer(context: Context) {
     }
 
     val settings: Settings by lazy { Settings(core, scope) }
+
+    /** Built-in and installed themes. */
+    val themes: ThemeStore by lazy { ThemeStore(context, core) }
 
     /** App-wide snackbar messages. */
     val messages = UserMessages()
