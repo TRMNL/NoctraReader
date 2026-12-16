@@ -7,15 +7,18 @@ use noctra_plugin_api::{RepoIndex, RepoPluginEntry};
 
 /// Accepts a full index URL or a GitHub shorthand:
 /// * `owner/repo` → `https://raw.githubusercontent.com/owner/repo/repo/index.json`
-/// * `https://github.com/owner/repo` → same as above
+/// * any GitHub page of the repository (`https://github.com/owner/repo`, with or
+///   without `https://` or `www.`, a `.git` clone URL, a `/tree/main` link) → same as above
 pub fn normalize_repo_url(input: &str) -> Result<String> {
     let s = input.trim().trim_end_matches('/');
     let github_short = |path: &str| -> Option<String> {
-        let mut parts = path.split('/').filter(|p| !p.is_empty());
+        let mut parts = path.split(['/', '?', '#']).filter(|p| !p.is_empty());
         let (owner, repo) = (parts.next()?, parts.next()?);
+        let repo = repo.strip_suffix(".git").unwrap_or(repo);
         Some(format!("https://raw.githubusercontent.com/{owner}/{repo}/repo/index.json"))
     };
-    if let Some(rest) = s.strip_prefix("https://github.com/") {
+    let bare = s.strip_prefix("https://").or_else(|| s.strip_prefix("http://")).unwrap_or(s);
+    if let Some(rest) = bare.strip_prefix("github.com/").or_else(|| bare.strip_prefix("www.github.com/")) {
         return github_short(rest).ok_or_else(|| invalid(input));
     }
     if s.starts_with("https://") || s.starts_with("http://") {
@@ -75,6 +78,14 @@ mod tests {
         let raw = "https://raw.githubusercontent.com/me/noctra/repo/index.json";
         assert_eq!(normalize_repo_url("me/noctra").unwrap(), raw);
         assert_eq!(normalize_repo_url("https://github.com/me/noctra/").unwrap(), raw);
+        assert_eq!(normalize_repo_url("github.com/me/noctra").unwrap(), raw);
+        assert_eq!(normalize_repo_url("https://www.github.com/me/noctra.git").unwrap(), raw);
+        assert_eq!(normalize_repo_url("https://github.com/me/noctra/tree/main").unwrap(), raw);
+        assert_eq!(normalize_repo_url("https://github.com/me/noctra#readme").unwrap(), raw);
+        assert_eq!(
+            normalize_repo_url("https://github.com/TRMNL/Noctra-Themes").unwrap(),
+            "https://raw.githubusercontent.com/TRMNL/Noctra-Themes/repo/index.json"
+        );
         assert_eq!(normalize_repo_url("https://x.dev/repo").unwrap(), "https://x.dev/repo/index.json");
         assert_eq!(normalize_repo_url("https://x.dev/i.json").unwrap(), "https://x.dev/i.json");
         assert!(normalize_repo_url("not a repo").is_err());
