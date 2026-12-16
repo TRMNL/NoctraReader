@@ -1,6 +1,7 @@
 //! Theme repositories, install/update and import.
 
 use super::App;
+use crate::db::Database;
 use crate::error::{CoreError, Result};
 use crate::model::{InstalledTheme, RepoError, ThemeCatalog, ThemeListing, ThemeRepo};
 use crate::net::Http;
@@ -10,16 +11,15 @@ use std::collections::HashMap;
 
 /// `repo_url` of themes imported from a file.
 pub const LOCAL_REPO: &str = "local";
+/// Holds the URL of the default repository that was added, so a later build
+/// with a different default can swap it (0.3.0 stored "1" here).
 const KEY_THEME_REPO_SEEDED: &str = "themes.default_repo_seeded";
+/// The default 0.3.0 shipped with; that repository was published under another name.
+const LEGACY_SEEDED_URL: &str = "https://raw.githubusercontent.com/TRMNL/NoctraThemes/repo/index.json";
 
 impl App {
     pub(super) fn seed_default_theme_repo(&self) -> Result<()> {
-        let input = self.config.default_theme_repo.trim();
-        if input.is_empty() || self.db.get_setting(KEY_THEME_REPO_SEEDED)?.is_some() {
-            return Ok(());
-        }
-        self.db.upsert_theme_repo(&normalize_repo_url(input)?, "Noctra themes")?;
-        self.db.set_setting(KEY_THEME_REPO_SEEDED, "1")
+        seed_theme_repo(&self.db, &self.config.default_theme_repo)
     }
 
     pub fn theme_repos(&self) -> Result<Vec<ThemeRepo>> {
@@ -155,9 +155,63 @@ async fn download_theme(http: &Http, index_url: &str, entry: &ThemeIndexEntry) -
     String::from_utf8(bytes).map_err(|_| CoreError::Theme { reason: format!("{url} is not UTF-8 text") })
 }
 
+/// Adds the build's default theme repository once. If the default changed since
+/// it was added, the old one is replaced, unless the user already removed it.
+fn seed_theme_repo(db: &Database, input: &str) -> Result<()> {
+    let input = input.trim();
+    if input.is_empty() {
+        return Ok(());
+    }
+    let url = normalize_repo_url(input)?;
+    match db.get_setting(KEY_THEME_REPO_SEEDED)?.as_deref() {
+        Some(seeded) if seeded == url => return Ok(()),
+        Some(seeded) => {
+            let old = if seeded == "1" { LEGACY_SEEDED_URL } else { seeded };
+            if db.theme_repos()?.iter().any(|r| r.url == old) {
+                db.remove_theme_repo(old)?;
+                db.upsert_theme_repo(&url, "Noctra themes")?;
+            }
+        }
+        None => db.upsert_theme_repo(&url, "Noctra themes")?,
+    }
+    db.set_setting(KEY_THEME_REPO_SEEDED, &url)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::newer;
+    use super::{LEGACY_SEEDED_URL, newer, seed_theme_repo};
+    use crate::db::Database;
+
+    fn urls(db: &Database) -> Vec<String> {
+        db.theme_repos().unwrap().into_iter().map(|r| r.url).collect()
+    }
+
+    #[test]
+    fn default_repo_is_added_once_and_moved_when_renamed() {
+        let new = "https://raw.githubusercontent.com/TRMNL/Noctra-Themes/repo/index.json";
+
+        // A 0.3.0 install: old default added, marker "1".
+        let db = Database::in_memory().unwrap();
+        db.upsert_theme_repo(LEGACY_SEEDED_URL, "Noctra themes").unwrap();
+        db.set_setting("themes.default_repo_seeded", "1").unwrap();
+        seed_theme_repo(&db, "TRMNL/Noctra-Themes").unwrap();
+        assert_eq!(urls(&db), [new]);
+        // Removing it afterwards sticks.
+        db.remove_theme_repo(new).unwrap();
+        seed_theme_repo(&db, "TRMNL/Noctra-Themes").unwrap();
+        assert!(urls(&db).is_empty());
+
+        // A 0.3.0 install where the user removed the old default: nothing comes back.
+        let db = Database::in_memory().unwrap();
+        db.set_setting("themes.default_repo_seeded", "1").unwrap();
+        seed_theme_repo(&db, "TRMNL/Noctra-Themes").unwrap();
+        assert!(urls(&db).is_empty());
+
+        // A fresh install.
+        let db = Database::in_memory().unwrap();
+        seed_theme_repo(&db, "TRMNL/Noctra-Themes").unwrap();
+        assert_eq!(urls(&db), [new]);
+    }
 
     #[test]
     fn versions_compare_semantically() {
