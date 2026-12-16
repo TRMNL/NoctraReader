@@ -55,10 +55,10 @@ one build runs on every device and every ABI.
 
 ## First-time setup
 
-1. **Replace `OWNER`** in `android/gradle.properties` with your GitHub user name.
-   `noctra.githubRepo` is this repository (`OWNER/noctra`) and `noctra.pluginRepo` is
-   the plugins repository (`OWNER/noctra-plugins`). Release builds in CI fill both in
-   from the account that owns the repository.
+1. **GitHub account.** `android/gradle.properties` points at `TRMNL/noctra` (app updates)
+   and `TRMNL/noctra-plugins` (plugins). If you fork the project, change these to your
+   own account. Release builds in CI fill both in from the account that owns the
+   repository anyway, so only local builds read them.
 2. **MyAnimeList (optional).** Create a client at <https://myanimelist.net/apiconfig>.
    Choose the *Android* app type and set the redirect URL to `noctra://mal-auth`.
    Save the Client ID as the `MAL_CLIENT_ID` repository secret, or put it in
