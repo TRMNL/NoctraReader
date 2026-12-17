@@ -12,6 +12,21 @@ How to write an entry:
 - Group items under `### New`, `### Improved` and `### Fixed`.
 - Write each item for readers of the app, not for developers: say what changed for them.
 
+## Unreleased
+
+### New
+
+- Search filters. Sources that offer them get a Filters button: pick genres, status,
+  type and sort order, on their own or together with a title search. Madara and
+  MangaThemesia sites have them, with each site's own genre list.
+- More Keiyoushi sites read in Noctra: sites built on ZeistManga, Keyoapp, MangaHub and
+  WPComics now install as sources too.
+
+### Improved
+
+- The language picker in Browse > Plugins lists English first and remembers the language
+  you picked last.
+
 ## 0.3.5 — 2026-12-17
 
 ### New

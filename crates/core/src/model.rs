@@ -93,6 +93,45 @@ pub struct MangaCardPage {
     pub has_next: bool,
 }
 
+/// A search filter a source offers (genres, status, sort order...).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct SourceFilter {
+    pub id: String,
+    pub name: String,
+    pub kind: FilterKind,
+    /// The choices of a select or multi filter; empty for text.
+    pub options: Vec<FilterChoice>,
+    /// The option a select filter starts on, when the source names one.
+    pub default_value: Option<String>,
+    /// Whether a multi filter lets options be excluded as well as included.
+    pub can_exclude: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FilterKind {
+    /// Pick one.
+    Select,
+    /// Pick any number.
+    Multi,
+    /// Type text.
+    Text,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FilterChoice {
+    pub id: String,
+    pub name: String,
+}
+
+/// The user's choice for one filter: the chosen option (select), the typed text
+/// (text) or every included option (multi), and the excluded options.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FilterSelection {
+    pub id: String,
+    pub values: Vec<String>,
+    pub excluded: Vec<String>,
+}
+
 /// Full manga record as stored in the database.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Manga {
