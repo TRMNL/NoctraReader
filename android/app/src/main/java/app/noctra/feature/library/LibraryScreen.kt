@@ -122,6 +122,7 @@ fun LibraryScreen(onOpenManga: (Long) -> Unit, onRead: (Long) -> Unit, onBrowse:
     val currentTab = tab.takeIf { t ->
         when (t) {
             ALL_TAB -> true
+            NEW_TAB -> true
             UNCATEGORIZED_TAB -> categories.isNotEmpty() && all.any { it.categoryIds.isEmpty() }
             else -> categories.any { it.id == t }
         }
@@ -316,6 +317,7 @@ private fun MenuHeading(text: String) {
 
 private fun inTab(item: LibraryItem, tab: Long): Boolean = when (tab) {
     ALL_TAB -> true
+    NEW_TAB -> item.newCount > 0u
     UNCATEGORIZED_TAB -> item.categoryIds.isEmpty()
     else -> tab in item.categoryIds
 }
@@ -346,11 +348,15 @@ private fun LibraryContent(
     val display by settings.libraryDisplay.flow.collectAsStateWithLifecycle()
     val columns by settings.libraryColumns.flow.collectAsStateWithLifecycle()
     val badges by settings.unreadBadges.flow.collectAsStateWithLifecycle()
+    val newBadges by settings.newBadges.flow.collectAsStateWithLifecycle()
     val unreadOnly by settings.unreadOnly.flow.collectAsStateWithLifecycle()
     val spotlight = app.noctra.ui.theme.LocalThemeLayout.current.spotlightLibrary
-    val tabs = remember(all, categories) {
+    val tabs = remember(all, categories, tab) {
         buildList {
             add(LibraryTab(ALL_TAB, "All", all.size))
+            // New shows while something is new, and stays while open so it doesn't vanish under you.
+            val fresh = all.count { it.newCount > 0u }
+            if (fresh > 0 || tab == NEW_TAB) add(LibraryTab(NEW_TAB, "New", fresh))
             categories.forEach { c -> add(LibraryTab(c.id, c.name, all.count { c.id in it.categoryIds })) }
             val loose = all.count { it.categoryIds.isEmpty() }
             if (categories.isNotEmpty() && loose > 0) add(LibraryTab(UNCATEGORIZED_TAB, "Uncategorized", loose))
@@ -358,6 +364,7 @@ private fun LibraryContent(
     }
     val badge = { item: LibraryItem -> item.unreadCount.takeIf { badges && it > 0u }?.toString() }
     val selectedBorder = Modifier.border(3.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium)
+    val newBadge = { item: LibraryItem -> item.newCount.takeIf { newBadges && it > 0u }?.let { "$it new" } }
 
     val header: @Composable () -> Unit = {
         Column {
@@ -369,6 +376,7 @@ private fun LibraryContent(
         val category = categories.firstOrNull { it.id == tab }
         val (title, text) = when {
             unreadOnly -> "All caught up" to "No series here with unread chapters. Turn off \"Unread only\" to see everything."
+            tab == NEW_TAB -> "No new chapters" to "Chapters found when your library is checked for updates show up here until you read them."
             filter == LibraryFilter.Reading -> "Nothing in progress" to "Series you have started and not finished show up here."
             filter == LibraryFilter.Planned -> "Nothing unstarted" to "Series you have added but not started show up here."
             filter == LibraryFilter.CaughtUp -> "Nothing caught up yet" to "Series where you have read every chapter show up here."
@@ -392,6 +400,7 @@ private fun LibraryContent(
                     onClick = { onClick(item) },
                     onLongClick = { onLongClick(item) },
                     selected = item.mangaId in selected,
+                    newBadge = newBadge(item),
                 )
             }
         }
@@ -407,6 +416,7 @@ private fun LibraryContent(
                     coverUrl = item.coverUrl,
                     sourceId = item.sourceId,
                     badge = badge(item),
+                    newBadge = newBadge(item),
                     titleBelow = display == LibraryDisplay.ComfortableGrid,
                     onClick = { onClick(item) },
                     onLongClick = { onLongClick(item) },

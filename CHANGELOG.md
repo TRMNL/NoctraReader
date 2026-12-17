@@ -23,11 +23,17 @@ How to write an entry:
 - When you add a series to your library, Noctra asks which categories to put it in. You
   can change them later from the series' menu under "Categories".
 - Backups include your categories.
+- Series with chapters found by a library update get a "new" badge on their cover, and a
+  New tab in the library lists them. A chapter stops counting as new once you read it.
+  Turn the badge off under Settings > Library > New chapter badges.
+- "Skip completed series" under Settings > Library leaves series their source marks as
+  completed out of update checks, so checks finish faster.
 
 ### Improved
 
 - The reading-progress filters (In progress, Not started, Caught up) moved from the
   library tabs into the library menu, next to "Unread only".
+- After you check for new chapters and some arrive, the library switches to the New tab.
 
 ## 0.3.5 — 2026-12-17
 

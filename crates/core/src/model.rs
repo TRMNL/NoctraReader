@@ -160,6 +160,8 @@ pub struct LibraryItem {
     pub last_read_at: Option<i64>,
     pub latest_upload_at: Option<i64>,
     pub added_at: i64,
+    /// Unread chapters that a library update found since the series was added.
+    pub new_count: u32,
     /// The categories the series is in; empty when it is in none.
     pub category_ids: Vec<i64>,
 }
@@ -185,6 +187,8 @@ pub enum LibrarySort {
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct LibraryUpdateResult {
     pub checked: u32,
+    /// Completed series left out of the check.
+    pub skipped: u32,
     pub new_chapters: u32,
     pub failed: Vec<String>,
 }

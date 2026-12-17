@@ -129,11 +129,17 @@ impl Database {
         })
     }
 
-    pub fn library_ids(&self) -> Result<Vec<(i64, String, String)>> {
+    /// Library entries to check for new chapters: (id, source, key). With `skip_completed`,
+    /// series their source marks as completed are left out.
+    pub fn library_ids(&self, skip_completed: bool) -> Result<Vec<(i64, String, String)>> {
         self.with(|c| {
-            let mut stmt = c.prepare("SELECT id, source_id, key FROM manga WHERE in_library = 1")?;
-            let rows =
-                stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
+            let mut stmt = c.prepare(
+                "SELECT id, source_id, key FROM manga
+                 WHERE in_library = 1 AND NOT (?1 AND status = 'completed')",
+            )?;
+            let rows = stmt
+                .query_map([skip_completed], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<rusqlite::Result<_>>()?;
             Ok(rows)
         })
     }
@@ -154,6 +160,7 @@ impl Database {
                         COALESCE(SUM(ch.read = 0), 0) AS unread,
                         MAX(ch.last_read_at) AS last_read_at,
                         MAX(ch.uploaded_at) AS latest_upload_at,
+                        COALESCE(SUM(ch.is_new = 1 AND ch.read = 0), 0) AS new_count,
                         (SELECT GROUP_CONCAT(mc.category_id) FROM manga_categories mc
                           WHERE mc.manga_id = m.id) AS category_ids
                  FROM manga m LEFT JOIN chapters ch ON ch.manga_id = m.id
@@ -174,8 +181,9 @@ impl Database {
                         unread_count: r.get(6)?,
                         last_read_at: r.get(7)?,
                         latest_upload_at: r.get(8)?,
+                        new_count: r.get(9)?,
                         category_ids: r
-                            .get::<_, Option<String>>(9)?
+                            .get::<_, Option<String>>(10)?
                             .map(|ids| ids.split(',').filter_map(|id| id.parse().ok()).collect())
                             .unwrap_or_default(),
                     })
@@ -221,5 +229,43 @@ mod tests {
         db.set_in_library(id, false).unwrap();
         assert!(db.library(LibrarySort::Unread, None).unwrap().is_empty());
         assert!(matches!(db.set_in_library(999, true), Err(CoreError::NotFound { .. })));
+    }
+
+    #[test]
+    fn update_can_skip_completed_series_and_counts_new_chapters() {
+        use noctra_plugin_api::{ChapterEntry, PublishStatus};
+        let db = Database::in_memory().unwrap();
+        let ongoing = db.ensure_manga("src", &entry("/a")).unwrap();
+        let done = db.ensure_manga("src", &entry("/b")).unwrap();
+        for id in [ongoing, done] {
+            db.set_in_library(id, true).unwrap();
+        }
+        let details = MangaDetails {
+            key: "/b".into(),
+            title: "Done".into(),
+            status: PublishStatus::Completed,
+            ..Default::default()
+        };
+        db.save_details("src", &details).unwrap();
+
+        assert_eq!(db.library_ids(false).unwrap().len(), 2);
+        let checked = db.library_ids(true).unwrap();
+        assert_eq!(checked.len(), 1);
+        assert_eq!(checked[0].0, ongoing, "completed series are skipped");
+
+        let ch = |k: &str| ChapterEntry { key: k.into(), ..Default::default() };
+        db.sync_chapters(ongoing, &[ch("/1")]).unwrap();
+        let new_count = |db: &Database| {
+            db.library(LibrarySort::Title, None).unwrap().into_iter().find(|i| i.manga_id == ongoing).unwrap().new_count
+        };
+        assert_eq!(new_count(&db), 0, "the first fetch is not news");
+        db.sync_chapters(ongoing, &[ch("/3"), ch("/2"), ch("/1")]).unwrap();
+        assert_eq!(new_count(&db), 2);
+        let newest = db.chapters(ongoing).unwrap()[0].id;
+        db.set_chapters_read(&[newest], true).unwrap();
+        db.set_chapters_read(&[newest], false).unwrap();
+        assert_eq!(new_count(&db), 1, "reading a chapter clears its new flag for good");
+        db.mark_previous_read(newest).unwrap();
+        assert_eq!(new_count(&db), 0);
     }
 }

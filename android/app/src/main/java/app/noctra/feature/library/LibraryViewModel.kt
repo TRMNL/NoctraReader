@@ -25,6 +25,9 @@ import kotlin.time.Duration.Companion.milliseconds
 /** Library tab showing every series. Category tabs use the category's id. */
 const val ALL_TAB = -1L
 
+/** Library tab for series with new chapters from the last updates. */
+const val NEW_TAB = -2L
+
 /** Library tab for series in no category. Category ids start at 1. */
 const val UNCATEGORIZED_TAB = 0L
 
@@ -76,7 +79,7 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
     val filter = _filter.asStateFlow()
 
     private val _tab = MutableStateFlow(ALL_TAB)
-    /** [ALL_TAB], [UNCATEGORIZED_TAB] or a category id. */
+    /** [ALL_TAB], [NEW_TAB], [UNCATEGORIZED_TAB] or a category id. */
     val tab = _tab.asStateFlow()
 
     private val _categories = MutableStateFlow<List<Category>>(emptyList())
@@ -175,16 +178,19 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         if (_updating.value) return
         viewModelScope.launch {
             _updating.value = true
-            runCatching { core.updateLibrary() }
+            runCatching { core.updateLibrary(container.settings.updateSkipCompleted.value) }
                 .onSuccess { r ->
                     val failed = if (r.failed.isEmpty()) "" else " · ${r.failed.size} failed"
+                    val skipped = if (r.skipped == 0u) "" else " · ${r.skipped} completed skipped"
                     container.messages.show(
                         when (r.newChapters) {
-                            0u -> "No new chapters$failed"
-                            1u -> "1 new chapter$failed"
-                            else -> "${r.newChapters} new chapters$failed"
-                        },
+                            0u -> "No new chapters"
+                            1u -> "1 new chapter"
+                            else -> "${r.newChapters} new chapters"
+                        } + failed + skipped,
                     )
+                    // Show what arrived: jump to the New tab when there is something in it.
+                    if (r.newChapters > 0u) _tab.value = NEW_TAB
                 }
                 .onFailure { container.messages.show(it.userMessage()) }
             _updating.value = false

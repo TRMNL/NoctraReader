@@ -143,8 +143,10 @@ impl NoctraCore {
         self.app.db.set_manga_categories(&manga_ids, &category_ids)
     }
 
-    pub async fn update_library(&self) -> Result<LibraryUpdateResult> {
-        self.run(|app| async move { app.update_library().await }).await
+    /// Checks the library for new chapters. With `skip_completed`, series their source
+    /// marks as completed are not checked.
+    pub async fn update_library(&self, skip_completed: bool) -> Result<LibraryUpdateResult> {
+        self.run(move |app| async move { app.update_library(skip_completed).await }).await
     }
 
     /// The chapter "Continue reading" should open.
