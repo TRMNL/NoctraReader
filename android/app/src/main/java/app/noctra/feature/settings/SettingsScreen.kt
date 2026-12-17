@@ -1,5 +1,7 @@
 package app.noctra.feature.settings
 
+import app.noctra.feature.crash.CrashLogDialog
+import app.noctra.feature.crash.CrashReporter
 import app.noctra.ui.components.TopBarInsets
 import android.Manifest
 import android.content.Context
@@ -100,7 +102,7 @@ private enum class SettingsPage(val title: String, val summary: String, val icon
     Library("Library", "Layout, badges, new chapter checks", Icons.Outlined.CollectionsBookmark),
     Reader("Reader", "Reading mode, navigation, display", Icons.AutoMirrored.Outlined.ChromeReaderMode),
     Tracking("Tracking", "MyAnimeList, AniList", Icons.Outlined.Sync),
-    Security("Security and privacy", "Incognito, app lock, hide content", Icons.Outlined.Security),
+    Security("Security and privacy", "Incognito, app lock, crash reports", Icons.Outlined.Security),
     Storage("Data and storage", "Downloads, backup, cache", Icons.Outlined.Storage),
     About("About", "Version, what's new, updates, source code", Icons.Outlined.Info),
 }
@@ -365,6 +367,15 @@ private fun SecuritySettings() {
         },
     )
     SwitchPref("Hide app content", "Blank in recent apps and block screenshots", settings.secureScreen)
+    SwitchPref(
+        "Send crash reports",
+        if (CrashReporter.canSendAutomatically) {
+            "After a crash, send the error, app version and phone model to GitHub so it can be fixed"
+        } else {
+            "After a crash, offer to report it on GitHub"
+        },
+        settings.crashReports,
+    )
 }
 
 @Composable
@@ -592,6 +603,13 @@ private fun AboutSettings(onOpenChangelog: () -> Unit) {
         settings.nightlyBuilds,
         onChanged = { on -> if (on) updates.checkNow() },
     )
+    var crashLogs by remember { mutableStateOf(false) }
+    ListItem(
+        headlineContent = { Text("Crash logs") },
+        supportingContent = { Text("Crashes saved on this device, and where they were reported") },
+        modifier = Modifier.clickable { crashLogs = true },
+    )
+    if (crashLogs) CrashLogDialog(onDismiss = { crashLogs = false })
     ListItem(
         headlineContent = { Text("Source code") },
         supportingContent = { Text("github.com/${BuildConfig.GITHUB_REPO}") },

@@ -11,6 +11,8 @@
 # Optional:
 #   MAL_CLIENT_ID             MyAnimeList client ID baked into the build
 #   ANILIST_CLIENT_ID         AniList client ID baked into the build
+# Repository variables (Settings > Secrets and variables > Actions > Variables):
+#   CRASH_REPORT_URL          crash relay URL (tools/crash-relay); optional
 name: Release
 
 on:
@@ -58,6 +60,7 @@ jobs:
           NOCTRA_KEY_PASSWORD: ${{ secrets.NOCTRA_KEY_PASSWORD }}
           MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
           ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}
+          CRASH_REPORT_URL: ${{ vars.CRASH_REPORT_URL }}
         run: |
           VERSION="${TAG#v}"
           gradle :app:assembleRelease --stacktrace \
