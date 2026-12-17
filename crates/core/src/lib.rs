@@ -6,7 +6,7 @@
 //! |-------------|-------------------------------------------------------------|
 //! | [`db`]      | SQLite schema, migrations and queries                       |
 //! | [`net`]     | shared HTTP client, cookies, anti-bot detection, disk cache |
-//! | [`plugins`] | plugin repositories, install/update, wasm sandbox           |
+//! | [`plugins`] | plugin repositories, install/update, wasm sandbox, local files |
 //! | `imaging`   | page decoding plus the C++ trim/scale/tile pipeline         |
 //! | `tracker`   | MyAnimeList and AniList                                     |
 //! | `updater`   | GitHub Releases self-update                                 |
