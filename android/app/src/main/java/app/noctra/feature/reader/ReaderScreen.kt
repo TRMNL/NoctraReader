@@ -108,6 +108,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.noctra.data.Loadable
 import app.noctra.data.ReaderBackground
@@ -155,6 +157,8 @@ fun ReaderScreen(
     val onPage = if (background == ReaderBackground.White) Color.Black else Color.White
 
     ImmersiveMode(hideBars = fullscreen && !overlay, keepScreenOn = keepOn)
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.onReaderVisible(true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { vm.onReaderVisible(false) }
     DisposableEffect(Unit) {
         ReaderKeys.onReaderShown()
         onDispose { ReaderKeys.onReaderHidden() }
