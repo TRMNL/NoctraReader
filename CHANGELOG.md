@@ -20,6 +20,11 @@ How to write an entry:
   ("Next chapter expected around 20 Dec 2026"), from how often chapters have come out
   lately. It tells you when a chapter is running late, or when a series looks like it's
   on a break.
+- Read manga stored on your phone. In Browse, tap Local files and choose a folder. Each
+  folder inside it is a series, and its .cbz or .zip files or folders of images are the
+  chapters. A .cbz or .zip file on its own is a one-chapter series. A cover.jpg in a
+  series folder becomes its cover, and a details.json (as Mihon writes it) fills in the
+  description, authors and genres. Local series work in your library like any other.
 - Automatic backups. In Settings > Data and storage, turn on "Automatic backups" and
   pick a folder (one synced to the cloud is a good choice). Noctra saves a backup there
   every day, or every 2 days or weekly if you prefer, and keeps the newest 5, or as many

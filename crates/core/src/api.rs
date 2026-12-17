@@ -9,6 +9,7 @@ use crate::db::MigrationResult;
 use crate::error::Result;
 use crate::imaging;
 use crate::model::*;
+use crate::plugins::local::LocalStorage;
 use crate::services::{App, MangaWithChapters};
 use std::future::Future;
 use std::path::PathBuf;
@@ -411,6 +412,11 @@ impl NoctraCore {
     }
 
     /// Hands cookies from the WebView to the core (after an anti-bot check).
+    /// Gives the core the folder the user chose for the Local files source.
+    pub fn set_local_storage(&self, storage: Arc<dyn LocalStorage>) {
+        self.app.plugins.local.set_storage(storage);
+    }
+
     pub fn set_cookies(&self, url: String, cookie_header: String) -> Result<()> {
         self.app.set_cookies(&url, &cookie_header)
     }

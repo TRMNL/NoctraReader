@@ -5,6 +5,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import app.noctra.core.CoreConfig
 import app.noctra.core.NoctraCore
+import app.noctra.data.LocalFolder
 import app.noctra.data.Settings
 import app.noctra.data.ThemeStore
 import app.noctra.data.UserMessages
@@ -30,6 +31,9 @@ class AppContainer(context: Context) {
      */
     private val userAgent: String = webViewUserAgent(context)
 
+    /** The folder chosen for the Local files source. */
+    val localFolder = LocalFolder(context)
+
     /** The Rust core. First access opens the database, so do it off the main thread. */
     val core: NoctraCore by lazy {
         NoctraCore(
@@ -46,7 +50,10 @@ class AppContainer(context: Context) {
                 // Same UA as the WebView, so anti-bot cookies solved there stay valid.
                 userAgent = userAgent,
             ),
-        ).also { it.setBrowserFetcher(WebViewFetcher(context, userAgent)) }
+        ).also {
+            it.setBrowserFetcher(WebViewFetcher(context, userAgent))
+            it.setLocalStorage(localFolder)
+        }
     }
 
     val settings: Settings by lazy { Settings(core, scope) }

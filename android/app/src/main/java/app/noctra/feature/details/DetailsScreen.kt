@@ -82,6 +82,7 @@ import app.noctra.core.ForecastConfidence
 import app.noctra.core.MangaStatus
 import app.noctra.core.ReleaseForecast
 import app.noctra.data.CoreImage
+import app.noctra.data.LOCAL_SOURCE_ID
 import app.noctra.feature.downloads.DownloadState
 import app.noctra.feature.library.CategoryPickerDialog
 import app.noctra.feature.tracking.TrackingSheet
@@ -132,6 +133,7 @@ fun DetailsScreen(
                                 onRead = onRead,
                                 onDownloadNext = vm::downloadNextUnread,
                                 onDownloadAll = { vm.download(data.chapters) },
+                                canDownload = data.manga.sourceId != LOCAL_SOURCE_ID,
                                 onTracking = { showTracking = true },
                             )
                         }
@@ -159,6 +161,7 @@ fun DetailsScreen(
                             ChapterRow(
                                 chapter = chapter,
                                 download = downloads[chapter.id],
+                                canDownload = data.manga.sourceId != LOCAL_SOURCE_ID,
                                 onClick = { onRead(chapter.id) },
                                 onDownload = { vm.download(listOf(chapter)) },
                                 onDeleteDownload = { vm.deleteDownloads(listOf(chapter)) },
@@ -409,6 +412,7 @@ private fun Actions(
     onRead: (Long) -> Unit,
     onDownloadNext: (Int) -> Unit,
     onDownloadAll: () -> Unit,
+    canDownload: Boolean,
     onTracking: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -433,16 +437,19 @@ private fun Actions(
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
-        Spacer(Modifier.width(10.dp))
-        Box {
-            FilledTonalIconButton(onClick = { menu = true }, modifier = Modifier.size(52.dp), shape = MaterialTheme.shapes.medium) {
-                Icon(Icons.Outlined.Download, "Download")
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Next chapter") }, onClick = { menu = false; onDownloadNext(1) })
-                DropdownMenuItem(text = { Text("Next 5 chapters") }, onClick = { menu = false; onDownloadNext(5) })
-                DropdownMenuItem(text = { Text("All unread") }, onClick = { menu = false; onDownloadNext(Int.MAX_VALUE) })
-                DropdownMenuItem(text = { Text("Everything") }, onClick = { menu = false; onDownloadAll() })
+        // Local files are already on the phone: nothing to download.
+        if (canDownload) {
+            Spacer(Modifier.width(10.dp))
+            Box {
+                FilledTonalIconButton(onClick = { menu = true }, modifier = Modifier.size(52.dp), shape = MaterialTheme.shapes.medium) {
+                    Icon(Icons.Outlined.Download, "Download")
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Next chapter") }, onClick = { menu = false; onDownloadNext(1) })
+                    DropdownMenuItem(text = { Text("Next 5 chapters") }, onClick = { menu = false; onDownloadNext(5) })
+                    DropdownMenuItem(text = { Text("All unread") }, onClick = { menu = false; onDownloadNext(Int.MAX_VALUE) })
+                    DropdownMenuItem(text = { Text("Everything") }, onClick = { menu = false; onDownloadAll() })
+                }
             }
         }
         Spacer(Modifier.width(10.dp))
@@ -457,6 +464,7 @@ private fun Actions(
 private fun ChapterRow(
     chapter: Chapter,
     download: DownloadState?,
+    canDownload: Boolean,
     onClick: () -> Unit,
     onDownload: () -> Unit,
     onDeleteDownload: () -> Unit,
@@ -527,7 +535,7 @@ private fun ChapterRow(
                         download is DownloadState.Failed -> IconButton(onClick = onDownload) { Icon(Icons.Default.ErrorOutline, "Download failed, retry", tint = scheme.error) }
                         chapter.downloaded -> IconButton(onClick = { menu = true }) { Icon(Icons.Default.CheckCircle, "Downloaded", tint = scheme.primary) }
                         chapter.read -> Icon(Icons.Default.Check, "Read", tint = scheme.onSurfaceVariant)
-                        else -> IconButton(onClick = onDownload) { Icon(Icons.Outlined.Download, "Download", tint = scheme.onSurfaceVariant) }
+                        canDownload -> IconButton(onClick = onDownload) { Icon(Icons.Outlined.Download, "Download", tint = scheme.onSurfaceVariant) }
                     }
                 }
             }
@@ -539,7 +547,7 @@ private fun ChapterRow(
             DropdownMenuItem(text = { Text(if (chapter.bookmarked) "Remove bookmark" else "Bookmark") }, onClick = { onBookmark(); menu = false })
             if (chapter.downloaded) {
                 DropdownMenuItem(text = { Text("Delete download") }, onClick = { onDeleteDownload(); menu = false })
-            } else if (download == null) {
+            } else if (download == null && canDownload) {
                 DropdownMenuItem(text = { Text("Download") }, onClick = { onDownload(); menu = false })
             }
         }
