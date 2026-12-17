@@ -372,11 +372,88 @@ pub(crate) fn is_newer(candidate: &str, current: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    fn entry(id: &str, version: &str) -> RepoPluginEntry {
+        RepoPluginEntry {
+            id: id.into(),
+            name: "Madara".into(),
+            version: version.into(),
+            abi: ABI_VERSION,
+            lang: "all".into(),
+            nsfw: false,
+            base_url: String::new(),
+            description: None,
+            file: format!("plugins/{id}.wasm"),
+            icon: None,
+            sha256: String::new(),
+        }
+    }
+
+    fn source(id: &str, package: &str) -> MihonSource {
+        MihonSource {
+            id: id.into(),
+            name: format!("Site {id}"),
+            lang: "en".into(),
+            home_url: format!("https://www.site{id}.com/"),
+            package: package.into(),
+            nsfw: false,
+            icon_url: None,
+        }
+    }
+
+    #[test]
+    fn extension_list_sites_are_readable_or_browser_only() {
+        let mut templates = Templates::default();
+        templates
+            .sites
+            .insert("p.readable".into(), TemplateSite { template: "madara".into(), options: Default::default() });
+        templates
+            .sites
+            .insert("p.missing".into(), TemplateSite { template: "unknown".into(), options: Default::default() });
+        templates.entries.insert("madara".into(), ("https://noctra/index.json".into(), entry("madara", "1.1.0")));
+        let repo = PluginRepo { url: "https://kei/index.json".into(), name: "Keiyoushi".into() };
+        let index = MihonIndex {
+            name: "Keiyoushi".into(),
+            sources: vec![source("1", "p.readable"), source("2", "p.custom"), source("3", "p.missing")],
+        };
+        let mut installed = HashMap::new();
+        let record = InstalledPlugin {
+            id: "mihon-1".into(),
+            name: "Site 1".into(),
+            version: "1.0.0".into(),
+            lang: "en".into(),
+            nsfw: false,
+            base_url: "https://www.site1.com".into(),
+            supports_latest: true,
+            icon_url: None,
+            repo_url: repo.url.clone(),
+            sha256: String::new(),
+            site: Some("{}".into()),
+        };
+        installed.insert(record.id.clone(), record);
+
+        let listed: Vec<PluginListing> = site_listings(&repo, &index, &templates, &installed).collect();
+        assert_eq!(listed.len(), 3);
+        let readable = &listed[0];
+        assert_eq!(readable.id, "mihon-1");
+        assert_eq!(readable.reader.as_deref(), Some("Madara"));
+        assert_eq!(readable.description.as_deref(), Some("site1.com"));
+        assert_eq!(readable.home_url.as_deref(), Some("https://www.site1.com/"));
+        assert!(readable.has_update, "template 1.1.0 is newer than the installed 1.0.0");
+        // No template for its package, or its template isn't published: browser only.
+        for browser_only in &listed[1..] {
+            assert_eq!(browser_only.reader, None);
+            assert!(browser_only.compatible);
+            assert!(browser_only.version.is_empty());
+        }
+    }
+
     #[test]
     fn version_comparison() {
-        assert!(super::is_newer("1.10.0", "1.9.3"));
-        assert!(super::is_newer("v2.0.0", "1.0.0"));
-        assert!(!super::is_newer("1.0.0", "1.0.0"));
-        assert!(!super::is_newer("1.0.0-beta", "1.0.0"));
+        assert!(is_newer("1.10.0", "1.9.3"));
+        assert!(is_newer("v2.0.0", "1.0.0"));
+        assert!(!is_newer("1.0.0", "1.0.0"));
+        assert!(!is_newer("1.0.0-beta", "1.0.0"));
     }
 }
