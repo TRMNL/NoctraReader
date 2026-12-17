@@ -18,6 +18,9 @@
 //! * `take(dst: u32)`: copies that waiting result into plugin memory.
 //! * `log(level: u32, ptr: u32, len: u32)`: writes a UTF-8 log line.
 //! * `now() -> i64`: current Unix time in seconds (wasm has no clock of its own).
+//! * `site() -> u32`: puts a JSON `Option<SiteConfig>` waiting on the host, like
+//!   `http`, and returns its byte length; `take` copies it. Template plugins use it to
+//!   learn which site they are reading. Hosts older than this import can't load them.
 //!
 //! Compatible changes (new optional fields, new [`Request`] variants) keep the
 //! ABI version. Anything else bumps it.
@@ -46,6 +49,21 @@ pub struct SourceInfo {
 
 fn yes() -> bool {
     true
+}
+
+/// The site a template plugin reads, chosen by the host when it installs one copy of
+/// the template per site (for example every site built on the Madara WordPress theme).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct SiteConfig {
+    pub id: String,
+    pub name: String,
+    pub base_url: String,
+    pub lang: String,
+    #[serde(default)]
+    pub nsfw: bool,
+    /// Template-specific settings, such as a site's own selectors or URL paths.
+    #[serde(default)]
+    pub options: std::collections::BTreeMap<String, String>,
 }
 
 /// A manga as it appears in listings.
@@ -251,6 +269,29 @@ pub struct RepoIndex {
     pub schema: u32,
     pub name: String,
     pub plugins: Vec<RepoPluginEntry>,
+    /// Template plugins: one reader for every site built on a common site theme. They
+    /// are not listed as sources themselves; the host installs a copy per site.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub templates: Vec<RepoPluginEntry>,
+    /// Path (relative to the index) of a [`TemplateSites`] file: which sites of other
+    /// extension lists can be read with these templates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sites: Option<String>,
+}
+
+/// Sites of Mihon-style extension lists that a template plugin can read, keyed by
+/// the extension's package name (for example `eu.kanade.tachiyomi.extension.en.toonily`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct TemplateSites {
+    pub sites: std::collections::BTreeMap<String, TemplateSite>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct TemplateSite {
+    /// Id of the template plugin in [`RepoIndex::templates`].
+    pub template: String,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub options: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

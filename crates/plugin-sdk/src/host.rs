@@ -9,6 +9,7 @@ mod imp {
         fn take(dst: u32);
         fn log(level: u32, ptr: u32, len: u32);
         fn now() -> i64;
+        fn site() -> u32;
     }
 
     pub fn http_call(request: &[u8]) -> Vec<u8> {
@@ -27,6 +28,15 @@ mod imp {
     pub fn now_secs() -> i64 {
         unsafe { now() }
     }
+
+    pub fn site_json() -> Vec<u8> {
+        unsafe {
+            let len = site() as usize;
+            let mut out = vec![0u8; len];
+            take(out.as_mut_ptr() as u32);
+            out
+        }
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -41,6 +51,10 @@ mod imp {
 
     pub fn log_line(_level: u32, message: &str) {
         eprintln!("[plugin] {message}");
+    }
+
+    pub fn site_json() -> Vec<u8> {
+        b"null".to_vec()
     }
 
     pub fn now_secs() -> i64 {
@@ -58,4 +72,8 @@ pub(crate) fn log(level: u32, message: &str) {
 
 pub(crate) fn now() -> i64 {
     imp::now_secs()
+}
+
+pub(crate) fn site() -> Vec<u8> {
+    imp::site_json()
 }

@@ -244,6 +244,11 @@ pub struct PluginListing {
     pub has_update: bool,
     /// False when the plugin targets a newer plugin ABI than this app supports.
     pub compatible: bool,
+    /// For a site from an extension list (such as Keiyoushi's): the site's address.
+    pub home_url: Option<String>,
+    /// For a site from an extension list: the name of the Noctra reader that reads it
+    /// (for example "Madara"). `None` when Noctra can't read it, so it opens in the browser.
+    pub reader: Option<String>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]

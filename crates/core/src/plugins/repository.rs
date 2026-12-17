@@ -1,9 +1,26 @@
 //! Plugin repositories: a static `index.json` plus the files it references,
 //! typically served from a GitHub branch via raw.githubusercontent.com or GitHub Pages.
 
+use super::mihon::{self, MihonIndex};
 use crate::error::{CoreError, Result};
 use crate::net::Http;
-use noctra_plugin_api::{RepoIndex, RepoPluginEntry};
+use noctra_plugin_api::{RepoIndex, RepoPluginEntry, TemplateSites};
+
+/// A repository's list: Noctra's own format, or a Mihon/Tachiyomi extension list.
+#[derive(Debug, Clone)]
+pub enum AnyIndex {
+    Noctra(RepoIndex),
+    Mihon(MihonIndex),
+}
+
+impl AnyIndex {
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Noctra(i) => &i.name,
+            Self::Mihon(i) => &i.name,
+        }
+    }
+}
 
 /// Accepts a full index URL or a GitHub shorthand:
 /// * `owner/repo` → `https://raw.githubusercontent.com/owner/repo/repo/index.json`
@@ -44,12 +61,58 @@ pub fn resolve(index_url: &str, path: &str) -> String {
 }
 
 pub async fn fetch_index(http: &Http, url: &str) -> Result<RepoIndex> {
+    match fetch_any(http, url).await? {
+        AnyIndex::Noctra(index) => Ok(index),
+        AnyIndex::Mihon(_) => {
+            Err(CoreError::plugin(format!("{url} is an extension list, not a Noctra plugin repository")))
+        }
+    }
+}
+
+/// Fetches and reads a repository list of either kind.
+pub async fn fetch_any(http: &Http, url: &str) -> Result<AnyIndex> {
+    let body = fetch_text(http, url).await?;
+    match serde_json::from_str::<RepoIndex>(&body) {
+        Ok(index) => Ok(AnyIndex::Noctra(index)),
+        Err(e) => match mihon::parse(&body, url) {
+            Some(index) => Ok(AnyIndex::Mihon(index)),
+            None => Err(CoreError::plugin(format!("invalid index at {url}: {e}"))),
+        },
+    }
+}
+
+/// Resolves what the user typed to a list that loads: `normalize_repo_url`'s guess,
+/// or `index.min.json` next to it, where classic Mihon and Tachiyomi repositories keep theirs.
+pub async fn locate(http: &Http, input: &str) -> Result<(String, AnyIndex)> {
+    let url = normalize_repo_url(input)?;
+    match fetch_any(http, &url).await {
+        Ok(index) => Ok((url, index)),
+        Err(first) => {
+            let Some(min) = url.strip_suffix("/index.json").map(|b| format!("{b}/index.min.json")) else {
+                return Err(first);
+            };
+            match fetch_any(http, &min).await {
+                Ok(index) => Ok((min, index)),
+                Err(_) => Err(first),
+            }
+        }
+    }
+}
+
+/// The [`TemplateSites`] file a Noctra repository points to, if any.
+pub async fn fetch_sites(http: &Http, index_url: &str, index: &RepoIndex) -> Result<TemplateSites> {
+    let Some(path) = &index.sites else { return Ok(TemplateSites::default()) };
+    let url = resolve(index_url, path);
+    let body = fetch_text(http, &url).await?;
+    serde_json::from_str(&body).map_err(|e| CoreError::plugin(format!("invalid site list at {url}: {e}")))
+}
+
+async fn fetch_text(http: &Http, url: &str) -> Result<String> {
     let res = http.client().get(url).header("Cache-Control", "no-cache").send().await?;
     if !res.status().is_success() {
         return Err(CoreError::Network { reason: format!("{url} returned {}", res.status()) });
     }
-    let index: RepoIndex = res.json().await.map_err(|e| CoreError::plugin(format!("invalid index at {url}: {e}")))?;
-    Ok(index)
+    Ok(res.text().await?)
 }
 
 pub async fn download_plugin(http: &Http, index_url: &str, entry: &RepoPluginEntry) -> Result<Vec<u8>> {

@@ -116,8 +116,17 @@ Settings. They download the `universal` APK and hand it to the system installer.
 **Plugin repository.** Out of the box the app adds
 `https://raw.githubusercontent.com/TRMNL/NoctraReaderPlugins/repo/index.json`, which
 NoctraReaderPlugins publishes. Users can add any other repository from
-*Plugins → Repositories*, either with a full URL or with `owner/repo` shorthand.
+*Browse → Plugins → Repositories*, either with a full URL or with `owner/repo` shorthand.
 To write a plugin, see `PLUGINS.md` in NoctraReaderPlugins.
+
+**Mihon extension lists.** The same dialog accepts a Mihon or Tachiyomi extension list,
+such as `github.com/keiyoushi/extensions` (Keiyoushi's `index.json`, or a classic
+`index.min.json`). Noctra never runs those extensions: they are Android code outside the
+sandbox. It lists every site on them, and a site built on a theme that a *template plugin*
+reads (Madara, MangaThemesia) installs as a copy of that template, which gets the site's
+address and settings from the host (`noctra_plugin_sdk::site()`). NoctraReaderPlugins
+publishes the templates under `templates` in its index, and `sites/keiyoushi.json` says
+which Keiyoushi extensions they read. Every other site opens in the browser.
 
 **SDK changes.** After you push a change to `crates/plugin-sdk` or `crates/plugin-api`,
 run `cargo update` in NoctraReaderPlugins and push there. Plugins are then rebuilt and

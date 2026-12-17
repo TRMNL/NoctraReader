@@ -1,6 +1,10 @@
 package app.noctra.feature.plugins
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +17,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -21,8 +28,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -36,6 +46,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -43,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,22 +69,33 @@ import app.noctra.ui.components.SectionHeader
 import app.noctra.ui.navigation.noctraViewModel
 import coil3.compose.AsyncImage
 
+/** The plugin list, shown as the Plugins tab of Browse, which passes its [tabs]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PluginsScreen() {
+fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
     val vm = noctraViewModel { PluginsViewModel(it) }
     val catalog by vm.catalog.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val repos by vm.repos.collectAsStateWithLifecycle()
     var showRepos by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var language by rememberSaveable { mutableStateOf<String?>(null) }
+    var readableOnly by rememberSaveable { mutableStateOf(true) }
+    val context = LocalContext.current
+    val openSite: (PluginListing) -> Unit = { plugin ->
+        plugin.homeUrl?.let { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } }
+    }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Plugins") },
-                actions = { IconButton(onClick = { showRepos = true }) { Icon(Icons.Outlined.Hub, "Repositories") } },
-            )
+            Column {
+                TopAppBar(
+                    title = { Text("Browse") },
+                    actions = { IconButton(onClick = { showRepos = true }) { Icon(Icons.Outlined.Hub, "Repositories") } },
+                )
+                tabs()
+            }
         },
     ) { padding ->
         PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -80,11 +103,23 @@ fun PluginsScreen() {
                 Loadable.Loading -> LoadingState()
                 is Loadable.Failed -> ErrorState(state.error, onRetry = vm::refresh, onOpenWebView = {})
                 is Loadable.Ready -> {
-                    val plugins = state.value.plugins
+                    val all = state.value.plugins
+                    // Extension lists such as Keiyoushi's add thousands of sites: search, language
+                    // and "readable only" keep the list usable.
+                    val languages = remember(all) { all.map { it.lang }.distinct().sorted() }
+                    val hasUnreadable = remember(all) { all.any { it.isBrowserOnly() } }
+                    val plugins = remember(all, query, language, readableOnly) {
+                        all.filter { p ->
+                            (query.isBlank() || p.name.contains(query.trim(), ignoreCase = true) ||
+                                p.description?.contains(query.trim(), ignoreCase = true) == true) &&
+                                (language == null || p.lang == language) &&
+                                (!readableOnly || !p.isBrowserOnly() || p.installedVersion != null)
+                        }
+                    }
                     val updates = plugins.filter { it.hasUpdate }
                     val installed = plugins.filter { it.installedVersion != null && !it.hasUpdate }
                     val available = plugins.filter { it.installedVersion == null }
-                    if (plugins.isEmpty() && state.value.errors.isEmpty()) {
+                    if (all.isEmpty() && state.value.errors.isEmpty()) {
                         EmptyState(
                             Icons.Outlined.Extension,
                             "No plugins available",
@@ -93,6 +128,20 @@ fun PluginsScreen() {
                         )
                     } else {
                         LazyColumn(Modifier.fillMaxSize()) {
+                            if (all.size > SEARCH_THRESHOLD) {
+                                item(key = "filters") {
+                                    CatalogFilters(
+                                        query = query,
+                                        onQuery = { query = it },
+                                        languages = languages,
+                                        language = language,
+                                        onLanguage = { language = it },
+                                        showReadableToggle = hasUnreadable,
+                                        readableOnly = readableOnly,
+                                        onReadableOnly = { readableOnly = it },
+                                    )
+                                }
+                            }
                             items(state.value.errors, key = { "err:" + it.repoUrl }) { err ->
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
@@ -108,9 +157,18 @@ fun PluginsScreen() {
                                     }
                                 }
                             }
-                            section("Updates", updates, busy, vm::install, vm::uninstall)
-                            section("Installed", installed, busy, vm::install, vm::uninstall)
-                            section("Available", available, busy, vm::install, vm::uninstall)
+                            section("Updates", updates, busy, vm::install, vm::uninstall, openSite)
+                            section("Installed", installed, busy, vm::install, vm::uninstall, openSite)
+                            section("Available", available, busy, vm::install, vm::uninstall, openSite)
+                            if (plugins.isEmpty() && all.isNotEmpty()) {
+                                item(key = "no-matches") {
+                                    Text(
+                                        "Nothing matches. Try another search or language.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.padding(24.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -129,11 +187,65 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     busy: Set<String>,
     onInstall: (PluginListing) -> Unit,
     onUninstall: (PluginListing) -> Unit,
+    onOpenSite: (PluginListing) -> Unit,
 ) {
     if (plugins.isEmpty()) return
     item(key = "header:$title") { SectionHeader(title) }
     items(plugins, key = { "$title:${it.repoUrl}:${it.id}" }) { plugin ->
-        PluginRow(plugin, plugin.id in busy, onInstall, onUninstall)
+        PluginRow(plugin, plugin.id in busy, onInstall, onUninstall, onOpenSite)
+    }
+}
+
+/** A site from an extension list that Noctra has no reader for: it can only be opened in the browser. */
+private fun PluginListing.isBrowserOnly() = homeUrl != null && reader == null
+
+/** Past this many entries the list gets a search field and filters. */
+private const val SEARCH_THRESHOLD = 12
+
+@Composable
+private fun CatalogFilters(
+    query: String,
+    onQuery: (String) -> Unit,
+    languages: List<String>,
+    language: String?,
+    onLanguage: (String?) -> Unit,
+    showReadableToggle: Boolean,
+    readableOnly: Boolean,
+    onReadableOnly: (Boolean) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQuery,
+            leadingIcon = { Icon(Icons.Outlined.Search, null) },
+            placeholder = { Text("Search sources") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                FilterChip(
+                    selected = language != null,
+                    onClick = { menu = true },
+                    leadingIcon = { Icon(Icons.Outlined.Language, null, Modifier.size(18.dp)) },
+                    label = { Text(language?.uppercase() ?: "All languages") },
+                )
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("All languages") }, onClick = { onLanguage(null); menu = false })
+                    languages.forEach { lang ->
+                        DropdownMenuItem(text = { Text(lang.uppercase()) }, onClick = { onLanguage(lang); menu = false })
+                    }
+                }
+            }
+            if (showReadableToggle) {
+                FilterChip(
+                    selected = readableOnly,
+                    onClick = { onReadableOnly(!readableOnly) },
+                    label = { Text("Readable in Noctra") },
+                )
+            }
+        }
     }
 }
 
@@ -143,10 +255,12 @@ private fun PluginRow(
     busy: Boolean,
     onInstall: (PluginListing) -> Unit,
     onUninstall: (PluginListing) -> Unit,
+    onOpenSite: (PluginListing) -> Unit,
 ) {
     val version = when {
         plugin.hasUpdate -> "v${plugin.installedVersion} → v${plugin.version}"
         plugin.installedVersion != null -> "v${plugin.installedVersion}"
+        plugin.version.isEmpty() -> null
         else -> "v${plugin.version}"
     }
     ListItem(
@@ -156,11 +270,24 @@ private fun PluginRow(
             Column {
                 Text(
                     buildString {
-                        append(plugin.lang.uppercase()).append(" · ").append(version)
+                        append(plugin.lang.uppercase())
+                        version?.let { append(" · ").append(it) }
                         if (plugin.nsfw) append(" · 18+")
                     },
                 )
                 plugin.description?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) }
+                when {
+                    plugin.reader != null -> Text(
+                        "From ${plugin.repoName}, read with Noctra's ${plugin.reader} reader",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    plugin.isBrowserOnly() -> Text(
+                        "From ${plugin.repoName}. Noctra can't read this site yet, so it opens in your browser",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (!plugin.compatible) {
                     Text("Needs a newer app version", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
@@ -171,6 +298,11 @@ private fun PluginRow(
                 when {
                     busy -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                     !plugin.compatible -> {}
+                    plugin.isBrowserOnly() && plugin.installedVersion == null ->
+                        OutlinedButton(onClick = { onOpenSite(plugin) }) {
+                            Icon(Icons.Outlined.OpenInBrowser, null, Modifier.size(18.dp))
+                            Text("Open", Modifier.padding(start = 6.dp))
+                        }
                     plugin.hasUpdate -> Button(onClick = { onInstall(plugin) }) { Text("Update") }
                     plugin.installedVersion != null -> OutlinedButton(onClick = { onUninstall(plugin) }) { Text("Remove") }
                     else -> FilledTonalButton(onClick = { onInstall(plugin) }) { Text("Install") }
@@ -218,6 +350,7 @@ private fun ReposDialog(
                     value = input,
                     onValueChange = { input = it },
                     label = { Text("GitHub owner/repo or index URL") },
+                    supportingText = { Text("Mihon extension lists work too, such as github.com/keiyoushi/extensions") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

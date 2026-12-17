@@ -109,6 +109,10 @@ const MIGRATIONS: &[&str] = &[
         installed_at INTEGER NOT NULL
     );
     "#,
+    // 3: template plugins installed for one site (JSON SiteConfig)
+    r#"
+    ALTER TABLE plugins ADD COLUMN site TEXT;
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> Result<()> {

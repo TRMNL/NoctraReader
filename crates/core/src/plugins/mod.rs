@@ -1,6 +1,7 @@
 //! Source plugins: WebAssembly modules fetched from repositories.
 
 mod manager;
+pub mod mihon;
 pub mod repository;
 mod runtime;
 
