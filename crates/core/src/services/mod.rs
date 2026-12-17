@@ -54,6 +54,7 @@ impl App {
 
         let runtime = PluginRuntime::new(http.clone(), rt.clone());
         let plugins = PluginManager::new(db.clone(), http.clone(), runtime, data.join("plugins"))?;
+        plugins.local.set_scratch_dir(cache.join("local"));
         let trackers = Trackers::new(
             db.clone(),
             http.clone(),
