@@ -23,6 +23,13 @@
 
 ---
 
+<p align="center">
+  <img src="docs/images/screenshots/library.jpg" alt="Library with a Continue reading card, in the Ember theme" width="32%">
+  &nbsp;
+  <img src="docs/images/screenshots/browse.jpg" alt="Browsing popular series from a source" width="32%">
+</p>
+<p align="center"><sub>Your library with Continue reading (Ember theme) · Browsing a source</sub></p>
+
 ## Why Noctra
 
 📚 **A library that keeps up with you.** Follow your series, get new chapters checked in the
