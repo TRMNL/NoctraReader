@@ -21,6 +21,10 @@ How to write an entry:
   chapters. A .cbz or .zip file on its own is a one-chapter series. A cover.jpg in a
   series folder becomes its cover, and a details.json (as Mihon writes it) fills in the
   description, authors and genres. Local series work in your library like any other.
+- Incognito mode. Turn it on at the top of the More tab (or in Security and privacy) to
+  read without leaving a trace: chapters you read aren't added to your history, your
+  reading position isn't saved, and nothing is sent to MyAnimeList or AniList. A strip
+  above the tabs reminds you while it's on.
 - Download new chapters automatically. Turn on Settings > Downloads > "Download new
   chapters", and when a library update finds new chapters of a series you've started
   reading, they download for offline reading. By default they wait for Wi-Fi; you can
