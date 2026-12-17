@@ -5,6 +5,7 @@
 //! Synchronous methods only touch the local database: they are fast, but
 //! the app still calls them off the main thread.
 
+use crate::db::MigrationResult;
 use crate::error::Result;
 use crate::imaging;
 use crate::model::*;
@@ -108,6 +109,17 @@ impl NoctraCore {
 
     pub fn set_in_library(&self, manga_id: i64, in_library: bool) -> Result<Manga> {
         self.app.set_in_library(manga_id, in_library)
+    }
+
+    /// Moves a series to `target` on another source, keeping reading progress,
+    /// history and tracking. `keep_old` leaves the old entry in the library.
+    pub async fn migrate_manga(
+        &self,
+        from_manga_id: i64,
+        target: MangaCard,
+        keep_old: bool,
+    ) -> Result<MigrationResult> {
+        self.run(move |app| async move { app.migrate_manga(from_manga_id, &target, keep_old).await }).await
     }
 
     pub async fn update_library(&self) -> Result<LibraryUpdateResult> {

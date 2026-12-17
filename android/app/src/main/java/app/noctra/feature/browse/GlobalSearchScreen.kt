@@ -1,7 +1,10 @@
 package app.noctra.feature.browse
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -24,6 +29,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -92,6 +98,17 @@ class GlobalSearchViewModel(private val container: AppContainer) : ViewModel() {
 
     suspend fun open(card: MangaCard): Long = io { core.openManga(card) }.id
 
+    /** Moves [fromMangaId] to [card]; returns the new series' id, or null after showing the error. */
+    suspend fun migrate(fromMangaId: Long, card: MangaCard, keepOld: Boolean): Long? =
+        runCatching { core.migrateManga(fromMangaId, card, keepOld) }
+            .onSuccess { r ->
+                val progress = r.chaptersMatched + r.chaptersMarkedRead
+                val tracks = if (r.tracksMoved > 0u) ", tracking kept" else ""
+                container.messages.show("Migrated: progress kept for $progress chapters$tracks")
+            }
+            .onFailure { container.messages.show(it.userMessage()) }
+            .getOrNull()?.mangaId
+
     private companion object {
         const val PARALLEL_SOURCES = 3
     }
@@ -99,13 +116,24 @@ class GlobalSearchViewModel(private val container: AppContainer) : ViewModel() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GlobalSearchScreen(onBack: () -> Unit, onOpenManga: (Long) -> Unit) {
-    val vm = noctraViewModel { GlobalSearchViewModel(it) }
+fun GlobalSearchScreen(
+    onBack: () -> Unit,
+    onOpenManga: (Long) -> Unit,
+    /** Set to pick a new source for this series instead of opening results. */
+    migrateFrom: Long? = null,
+    initialQuery: String = "",
+) {
+    val vm = noctraViewModel(key = "search:$migrateFrom") { GlobalSearchViewModel(it) }
     val rows by vm.rows.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (rows.isEmpty()) focus.requestFocus() }
+    var target by remember { mutableStateOf<Pair<MangaCard, String>?>(null) }
+    LaunchedEffect(Unit) {
+        if (rows.isEmpty()) {
+            if (query.isNotBlank()) vm.search(query) else focus.requestFocus()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -115,7 +143,7 @@ fun GlobalSearchScreen(onBack: () -> Unit, onOpenManga: (Long) -> Unit) {
                     TextField(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = { Text("Search all sources") },
+                        placeholder = { Text(if (migrateFrom != null) "Find it on another source" else "Search all sources") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { vm.search(query) }),
@@ -158,7 +186,13 @@ fun GlobalSearchScreen(onBack: () -> Unit, onOpenManga: (Long) -> Unit) {
                                     sourceId = card.sourceId,
                                     dimmed = card.inLibrary,
                                     titleBelow = true,
-                                    onClick = { scope.launch { runCatching { vm.open(card) }.onSuccess(onOpenManga) } },
+                                    onClick = {
+                                        if (migrateFrom != null) {
+                                            target = card to row.source.name
+                                        } else {
+                                            scope.launch { runCatching { vm.open(card) }.onSuccess(onOpenManga) }
+                                        }
+                                    },
                                     modifier = Modifier.width(112.dp),
                                 )
                             }
@@ -168,6 +202,58 @@ fun GlobalSearchScreen(onBack: () -> Unit, onOpenManga: (Long) -> Unit) {
             }
         }
     }
+
+    val picked = target
+    if (migrateFrom != null && picked != null) {
+        MigrateDialog(
+            card = picked.first,
+            sourceName = picked.second,
+            onDismiss = { target = null },
+            onMigrate = { keepOld -> vm.migrate(migrateFrom, picked.first, keepOld)?.let(onOpenManga) },
+        )
+    }
+}
+
+/** Confirms a migration; stays open, with a spinner, until it finishes. */
+@Composable
+private fun MigrateDialog(card: MangaCard, sourceName: String, onDismiss: () -> Unit, onMigrate: suspend (keepOld: Boolean) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var keepOld by rememberSaveable { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!working) onDismiss() },
+        title = { Text("Migrate to $sourceName?") },
+        text = {
+            Column {
+                Text(
+                    "\"${card.title}\" takes this series' place in your library, with your read chapters, " +
+                        "reading position, history and tracking.",
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 12.dp).clickable(enabled = !working) { keepOld = !keepOld },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = keepOld, onCheckedChange = null, enabled = !working)
+                    Text("Keep the old one in the library too", modifier = Modifier.padding(start = 12.dp))
+                }
+            }
+        },
+        confirmButton = {
+            if (working) {
+                CircularProgressIndicator(Modifier.padding(8.dp).width(24.dp).height(24.dp), strokeWidth = 2.dp)
+            } else {
+                TextButton(onClick = {
+                    working = true
+                    scope.launch {
+                        onMigrate(keepOld)
+                        working = false
+                        onDismiss()
+                    }
+                }) { Text("Migrate") }
+            }
+        },
+        dismissButton = { if (!working) TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

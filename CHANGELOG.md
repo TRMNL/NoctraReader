@@ -12,6 +12,14 @@ How to write an entry:
 - Group items under `### New`, `### Improved` and `### Fixed`.
 - Write each item for readers of the app, not for developers: say what changed for them.
 
+## Unreleased
+
+### New
+
+- Move a series to another source: open it, tap ⋮ > Migrate to another source and pick
+  it from the search results. Your read chapters, reading position, history and tracking
+  come along, and you can keep the old one in your library too.
+
 ## 0.3.5 — 2026-12-17
 
 ### New

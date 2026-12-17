@@ -5,12 +5,14 @@ mod backup;
 mod chapters;
 mod kv;
 mod manga;
+mod migrate;
 mod migrations;
 mod plugins;
 mod themes;
 mod tracks;
 
 pub use backup::{BackupChapter, BackupManga, BackupTrack, is_portable_setting};
+pub use migrate::MigrationResult;
 pub use plugins::InstalledPlugin;
 
 use crate::error::Result;
