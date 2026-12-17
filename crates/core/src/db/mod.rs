@@ -15,7 +15,10 @@ mod stats;
 mod themes;
 mod tracks;
 
-pub use backup::{BackupChapter, BackupManga, BackupPageBookmark, BackupTrack, is_portable_setting};
+pub use backup::{
+    BackupChapter, BackupChapterRead, BackupManga, BackupPageBookmark, BackupReadingSession, BackupSeriesStats,
+    BackupTrack, is_portable_setting,
+};
 pub use migrate::MigrationResult;
 pub use plugins::InstalledPlugin;
 
