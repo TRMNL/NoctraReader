@@ -318,6 +318,22 @@ impl NoctraCore {
         self.app.db.clear_history(manga_id)
     }
 
+    /// Records time spent in the reader on a chapter (capped per call), and
+    /// whether it was finished. Feeds the reading stats.
+    /// Nothing is recorded in incognito mode.
+    pub fn record_reading(&self, chapter_id: i64, seconds: u32, pages: u32, finished: bool) -> Result<()> {
+        if self.app.incognito() {
+            return Ok(());
+        }
+        self.app.db.record_reading(chapter_id, seconds, pages, finished)
+    }
+
+    /// Reading stats for `[from, to)` in Unix seconds; days are counted
+    /// `utc_offset_seconds` from UTC (the device's time zone).
+    pub fn reading_stats(&self, from: i64, to: i64, utc_offset_seconds: i32) -> Result<ReadingStats> {
+        self.app.db.reading_stats(from, to, utc_offset_seconds)
+    }
+
     pub fn set_progress(&self, chapter_id: i64, page: u32) -> Result<()> {
         self.app.set_progress(chapter_id, page)
     }
