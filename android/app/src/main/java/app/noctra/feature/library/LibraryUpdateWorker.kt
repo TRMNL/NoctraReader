@@ -24,6 +24,7 @@ import app.noctra.R
 import app.noctra.data.Settings
 import app.noctra.data.UpdateInterval
 import app.noctra.feature.downloads.Downloads
+import app.noctra.feature.widget.ReadingWidget
 import java.util.concurrent.TimeUnit
 
 /** Periodically checks the library for new chapters and notifies the user. */
@@ -33,7 +34,10 @@ class LibraryUpdateWorker(context: Context, params: WorkerParameters) : Coroutin
         val container = (applicationContext as NoctraApplication).container
         val result = runCatching { container.core.updateLibrary(container.settings.updateSkipCompleted.value) }.getOrElse { return Result.retry() }
         Downloads.autoDownload(applicationContext, result)
-        if (result.newChapters > 0u) notify(result.newChapters.toInt())
+        if (result.newChapters > 0u) {
+            notify(result.newChapters.toInt())
+            ReadingWidget.refresh(applicationContext)
+        }
         return Result.success()
     }
 

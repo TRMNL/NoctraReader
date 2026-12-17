@@ -16,6 +16,11 @@ How to write an entry:
 
 ### New
 
+- Home screen widget. Add the Noctra widget to your home screen to see the series you're
+  reading, with your chapter and page, and the series in your library that have new
+  chapters. Tap the series you're reading to jump straight back into the chapter, or tap a
+  series with new chapters to open its page. If you use the app lock, the widget keeps
+  what you're reading hidden.
 - Page bookmarks with notes. In the reader, tap the new bookmark-plus button to
   bookmark the page you're on and add a note if you like. Your bookmarked pages are listed
   on the series page under "Page bookmarks"; tap one to jump straight back to that page.

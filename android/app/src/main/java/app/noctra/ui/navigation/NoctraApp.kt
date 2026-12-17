@@ -116,12 +116,28 @@ fun NoctraApp(navController: NavHostController = rememberNavController()) {
     ) { padding ->
         Box(Modifier.padding(padding).consumeWindowInsets(padding)) {
             NoctraNavHost(navController)
+            // After the NavHost, so its graph is set before the first navigate.
+            OpenPendingRoute(navController)
         }
     }
 
     // "What's new" after an update first; the update check waits until it is closed.
     val showingWhatsNew = WhatsNewPrompt(onOpenLog = { navController.navigate(Route.Changelog) })
     if (!showingWhatsNew) UpdatePrompt()
+}
+
+/** Opens the series or chapter a widget tap asked for, on top of the current screen. */
+@Composable
+private fun OpenPendingRoute(nav: NavHostController) {
+    val container = appContainer()
+    LaunchedEffect(Unit) {
+        container.pendingRoute.collect { route ->
+            if (route != null) {
+                container.pendingRoute.value = null
+                nav.navigate(route)
+            }
+        }
+    }
 }
 
 /** A slim reminder above the tabs while incognito mode is on. */
