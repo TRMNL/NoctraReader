@@ -127,6 +127,23 @@ impl NoctraCore {
         self.app.set_in_library(manga_id, in_library)
     }
 
+    /// Library entries that look like the same series as `manga_id` (same
+    /// title, usually from another source). Checked before adding it.
+    pub fn library_duplicates(&self, manga_id: i64) -> Result<Vec<LibraryDuplicate>> {
+        self.app.library_duplicates(manga_id)
+    }
+
+    /// Moves `from_manga_id` to `to_manga_id`, a series already opened (e.g.
+    /// the one whose page is showing), like `migrate_manga`.
+    pub async fn migrate_manga_into(
+        &self,
+        from_manga_id: i64,
+        to_manga_id: i64,
+        keep_old: bool,
+    ) -> Result<MigrationResult> {
+        self.run(move |app| async move { app.migrate_manga_into(from_manga_id, to_manga_id, keep_old).await }).await
+    }
+
     /// Library categories in the user's order.
     pub fn categories(&self) -> Result<Vec<Category>> {
         self.app.db.categories()

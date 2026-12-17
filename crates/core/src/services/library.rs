@@ -3,7 +3,7 @@
 use super::App;
 use crate::db::MigrationResult;
 use crate::error::Result;
-use crate::model::{LibraryUpdateResult, Manga, MangaCard};
+use crate::model::{LibraryDuplicate, LibraryUpdateResult, Manga, MangaCard};
 use noctra_plugin_api::{ChapterEntry, Request};
 use std::sync::Arc;
 use tokio::sync::Semaphore;
@@ -25,8 +25,34 @@ impl App {
     pub async fn migrate_manga(&self, from_id: i64, target: &MangaCard, keep_old: bool) -> Result<MigrationResult> {
         self.db.manga(from_id)?;
         let to_id = self.open_manga(target)?.id;
+        self.migrate_manga_into(from_id, to_id, keep_old).await
+    }
+
+    /// Like [`Self::migrate_manga`], to a series that already has a local record.
+    pub async fn migrate_manga_into(&self, from_id: i64, to_id: i64, keep_old: bool) -> Result<MigrationResult> {
+        self.db.manga(from_id)?;
         self.refresh_manga(to_id).await?;
         self.db.migrate_manga(from_id, to_id, keep_old)
+    }
+
+    /// Library entries that look like the same series as `manga_id`, with
+    /// the name of their source, for a warning before adding it again.
+    pub fn library_duplicates(&self, manga_id: i64) -> Result<Vec<LibraryDuplicate>> {
+        let dups = self.db.library_duplicates(manga_id)?;
+        if dups.is_empty() {
+            return Ok(Vec::new());
+        }
+        let sources = self.plugins.sources().unwrap_or_default();
+        Ok(dups
+            .into_iter()
+            .map(|manga| {
+                let source_name = sources
+                    .iter()
+                    .find(|s| s.id == manga.source_id)
+                    .map_or_else(|| manga.source_id.clone(), |s| s.name.clone());
+                LibraryDuplicate { manga, source_name }
+            })
+            .collect())
     }
 
     /// Refreshes the chapter list of every library entry, leaving out completed series
