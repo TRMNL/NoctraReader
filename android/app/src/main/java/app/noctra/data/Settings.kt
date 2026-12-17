@@ -33,6 +33,13 @@ enum class UpdateInterval(val hours: Long, val label: String) {
     Weekly(168, "Weekly"),
 }
 
+enum class BackupInterval(val hours: Long, val label: String) {
+    Off(0, "Off"),
+    Daily(24, "Daily"),
+    Every2Days(48, "Every 2 days"),
+    Weekly(168, "Weekly"),
+}
+
 /** How a page fits the screen in paged mode. */
 enum class PageScale(val label: String) { FitScreen("Fit screen"), FitWidth("Fit width") }
 
@@ -182,9 +189,20 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     /** Custom user agent, empty for the WebView's. */
     val userAgent = Pref("network.user_agent", "") { it }
 
+    // Automatic backups. These stay on this device: a restored backup doesn't bring them along.
+    val autoBackup = enumPref("backup.auto_interval", BackupInterval.Off)
+    /** The folder picked for automatic backups (a document tree URI); empty until one is picked. */
+    val backupFolder = Pref("backup.folder", "") { it }
+    /** How many automatic backups to keep in the folder. */
+    val backupKeep = intPref("backup.keep", 5)
+    /** When the last automatic backup was written, in epoch milliseconds; 0 if never. */
+    val lastAutoBackup = Pref("backup.last_auto", 0L) { it.toLongOrNull() }
+
     // Security and privacy
     val appLock = boolPref("security.app_lock", false)
     val secureScreen = boolPref("security.secure_screen", false)
+    /** Incognito: reading is kept out of history and not sent to trackers. The core reads this key too. */
+    val incognito = boolPref("privacy.incognito", false)
 
     // App
     val checkAppUpdates = boolPref("app.check_updates", true)

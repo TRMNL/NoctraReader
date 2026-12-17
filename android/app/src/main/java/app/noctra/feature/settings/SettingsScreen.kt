@@ -38,8 +38,10 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -71,6 +73,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.noctra.BuildConfig
 import app.noctra.core.TrackerAccount
+import app.noctra.data.BackupInterval
 import app.noctra.data.CoreImage
 import app.noctra.data.LibraryDisplay
 import app.noctra.data.ReaderBackground
@@ -81,6 +84,7 @@ import app.noctra.data.ThemeMode
 import app.noctra.data.UpdateInterval
 import app.noctra.data.io
 import app.noctra.data.userMessage
+import app.noctra.feature.backup.AutoBackup
 import app.noctra.feature.library.LibraryUpdateWorker
 import app.noctra.feature.security.AppLock
 import app.noctra.feature.tracking.TrackerLogin
@@ -96,7 +100,7 @@ private enum class SettingsPage(val title: String, val summary: String, val icon
     Library("Library", "Layout, badges, new chapter checks", Icons.Outlined.CollectionsBookmark),
     Reader("Reader", "Reading mode, navigation, display", Icons.AutoMirrored.Outlined.ChromeReaderMode),
     Tracking("Tracking", "MyAnimeList, AniList", Icons.Outlined.Sync),
-    Security("Security and privacy", "App lock, hide content", Icons.Outlined.Security),
+    Security("Security and privacy", "Incognito, app lock, hide content", Icons.Outlined.Security),
     Storage("Data and storage", "Downloads, backup, cache", Icons.Outlined.Storage),
     DataSaver("Data saver", "Smaller images and fewer preloaded pages on mobile data", Icons.Outlined.DataSaverOn),
     Advanced("Advanced", "DNS over HTTPS, user agent, clean-up, logs", Icons.Outlined.Build),
@@ -134,6 +138,8 @@ fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit) {
 private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
     Scaffold(topBar = { TopAppBar(windowInsets = TopBarInsets, title = { Text("More") }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            IncognitoPref(icon = true)
+            HorizontalDivider()
             SettingsPage.entries.forEach { page ->
                 ListItem(
                     leadingContent = { Icon(page.icon, null, tint = MaterialTheme.colorScheme.primary) },
@@ -320,10 +326,26 @@ private fun TrackerAccountRow(service: String, configured: Boolean, account: Tra
 }
 
 @Composable
+private fun IncognitoPref(icon: Boolean = false) {
+    val pref = appContainer().settings.incognito
+    val value by pref.flow.collectAsStateWithLifecycle()
+    ListItem(
+        leadingContent = if (icon) {
+            { Icon(Icons.Outlined.VisibilityOff, null, tint = MaterialTheme.colorScheme.primary) }
+        } else null,
+        headlineContent = { Text("Incognito mode") },
+        supportingContent = { Text("Reading isn't saved to history or sent to MyAnimeList or AniList") },
+        trailingContent = { Switch(checked = value, onCheckedChange = { pref.set(it) }) },
+        modifier = Modifier.clickable { pref.set(!value) },
+    )
+}
+
+@Composable
 private fun SecuritySettings() {
     val container = appContainer()
     val settings = container.settings
     val context = LocalContext.current
+    IncognitoPref()
     val available = remember { AppLock.isAvailable(context) }
     SwitchPref(
         "App lock",
@@ -399,6 +421,79 @@ private fun StorageSettings() {
         headlineContent = { Text("Restore backup") },
         supportingContent = { Text(if (restoring) "Restoring…" else "Merges with what is here; nothing is deleted") },
         modifier = Modifier.clickable(enabled = !restoring) { restoreBackup.launch(arrayOf("application/json", "*/*")) },
+    )
+
+    // Automatic backups: the same file, written on a schedule into a folder the user picks.
+    val backupFolder by settings.backupFolder.flow.collectAsStateWithLifecycle()
+    val lastAutoBackup by settings.lastAutoBackup.flow.collectAsStateWithLifecycle()
+    var folderName by remember { mutableStateOf<String?>(null) }
+    var backingUp by remember { mutableStateOf(false) }
+    LaunchedEffect(backupFolder) {
+        folderName = if (backupFolder.isEmpty()) null else io { AutoBackup.folderName(context, backupFolder) }
+    }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) {
+            // Turning backups on needs a folder; cancelling the picker leaves them off.
+            if (settings.backupFolder.value.isEmpty()) settings.autoBackup.set(BackupInterval.Off)
+            return@rememberLauncherForActivityResult
+        }
+        runCatching { AutoBackup.setFolder(context, settings, uri) }
+            .onSuccess {
+                if (settings.autoBackup.value == BackupInterval.Off) settings.autoBackup.set(BackupInterval.Daily)
+                AutoBackup.schedule(context, settings)
+            }
+            .onFailure { container.messages.show("Noctra can't use that folder. Try another one.") }
+    }
+    ChoicePref(
+        "Automatic backups",
+        settings.autoBackup,
+        BackupInterval.entries,
+        onChanged = { value ->
+            if (value != BackupInterval.Off && settings.backupFolder.value.isEmpty()) {
+                pickFolder.launch(null)
+            } else {
+                AutoBackup.schedule(context, settings)
+            }
+        },
+    ) { it.label }
+    ListItem(
+        headlineContent = { Text("Backup folder") },
+        supportingContent = {
+            Text(
+                when {
+                    backupFolder.isEmpty() -> "Not set. Pick a folder, for example one synced to the cloud."
+                    folderName == null -> "Noctra can't open this folder anymore. Tap to pick it again."
+                    else -> folderName.orEmpty()
+                },
+            )
+        },
+        modifier = Modifier.clickable { pickFolder.launch(null) },
+    )
+    ChoicePref("Backups to keep", settings.backupKeep, listOf(1, 3, 5, 7, 10, 14)) {
+        if (it == 1) "Only the newest" else "The newest $it"
+    }
+    ListItem(
+        headlineContent = { Text("Back up now") },
+        supportingContent = {
+            Text(
+                when {
+                    backingUp -> "Backing up…"
+                    lastAutoBackup > 0 -> "Last backup to the folder: " +
+                        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                            .format(java.util.Date(lastAutoBackup))
+                    else -> "Writes a backup to the folder right away"
+                },
+            )
+        },
+        modifier = Modifier.clickable(enabled = backupFolder.isNotEmpty() && !backingUp) {
+            scope.launch {
+                backingUp = true
+                runCatching { AutoBackup.backUpNow(context, container) }
+                    .onSuccess { container.messages.show("Backup saved to ${folderName ?: "the folder"}") }
+                    .onFailure { container.messages.show(it.userMessage()) }
+                backingUp = false
+            }
+        },
     )
 
     SectionHeader("Downloads")

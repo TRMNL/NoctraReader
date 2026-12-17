@@ -3,6 +3,7 @@ package app.noctra
 import android.app.Application
 import app.noctra.data.CoreImageFetcher
 import app.noctra.data.CoreImageKeyer
+import app.noctra.feature.backup.AutoBackup
 import app.noctra.feature.library.LibraryUpdateWorker
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -24,6 +25,7 @@ class NoctraApplication : Application(), SingletonImageLoader.Factory {
             container.core
             container.dataSaver
             LibraryUpdateWorker.schedule(this@NoctraApplication, container.settings)
+            AutoBackup.schedule(this@NoctraApplication, container.settings)
         }
     }
 
