@@ -392,12 +392,44 @@ impl NoctraCore {
         self.app.set_cookies(&url, &cookie_header)
     }
 
+    /// Forgets every cookie the core has, stored and in use.
     pub fn clear_cookies(&self) -> Result<()> {
-        self.app.db.clear_cookies()
+        self.app.clear_cookies()
     }
 
+    /// The user agent in use: the custom one if set, else the WebView's.
+    /// The WebView should use it too, so solved anti-bot checks stay valid.
     pub fn user_agent(&self) -> String {
-        self.app.http.user_agent().to_owned()
+        self.app.http.user_agent()
+    }
+
+    /// The WebView's own user agent, which is used when no custom one is set.
+    pub fn default_user_agent(&self) -> String {
+        self.app.http.default_user_agent().to_owned()
+    }
+
+    /// Stores and applies network settings. `doh` is `cloudflare`, `google`,
+    /// `adguard`, `quad9`, or empty for the system's DNS; `user_agent` is
+    /// empty for the WebView's.
+    pub fn set_network_options(&self, user_agent: String, doh: String) -> Result<()> {
+        self.app.set_network_options(&user_agent, &doh)
+    }
+
+    /// Data saver: `quality` 1-100 fetches pages and covers recompressed through
+    /// wsrv.nl; 0 turns it off. Downloads always keep the original images.
+    pub fn set_data_saver(&self, quality: u8) {
+        self.app.http.set_data_saver(quality)
+    }
+
+    /// Removes series that were only browsed (not in the library, never read,
+    /// downloaded or tracked). Returns how many were removed.
+    pub fn clean_database(&self) -> Result<u32> {
+        self.app.clean_database()
+    }
+
+    /// Makes every series use the default reading mode again. Returns how many had their own.
+    pub fn reset_series_reader_modes(&self) -> Result<u32> {
+        self.app.db.reset_series_reader_modes()
     }
 
     pub fn image_cache_size(&self) -> u64 {

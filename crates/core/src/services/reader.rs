@@ -7,6 +7,11 @@ use crate::model::{HttpHeader, PageRef, PageRenderOptions, RenderedPage};
 use noctra_plugin_api::{PageEntry, Request};
 use std::sync::Arc;
 
+/// Widest page the data saver asks for: sharp on phones, too small for nothing.
+const PAGE_MAX_WIDTH: u32 = 1080;
+/// Widest cover the data saver asks for.
+const COVER_MAX_WIDTH: u32 = 400;
+
 impl App {
     /// A chapter's pages: from the device when downloaded, otherwise from the source.
     pub async fn chapter_pages(&self, chapter_id: i64) -> Result<Vec<PageRef>> {
@@ -42,12 +47,22 @@ impl App {
     }
 
     /// The page's encoded image (cached on disk), checked to really be an image.
+    /// While the data saver is on, pages are fetched compressed; see [`Http::image_saving_data`].
     pub async fn page_bytes(&self, page: &PageRef) -> Result<Vec<u8>> {
+        self.fetch_page(page, true).await
+    }
+
+    /// `save_data` false always fetches the original image (for downloads, which are kept).
+    pub(crate) async fn fetch_page(&self, page: &PageRef, save_data: bool) -> Result<Vec<u8>> {
         if let Some(local) = self.local_page_bytes(&page.url).await {
             return local;
         }
         let headers: Vec<(String, String)> = page.headers.iter().map(|h| (h.name.clone(), h.value.clone())).collect();
-        let bytes = self.http.image(&page.url, &headers).await?;
+        let bytes = if save_data {
+            self.http.image_saving_data(&page.url, &headers, PAGE_MAX_WIDTH).await?
+        } else {
+            self.http.image(&page.url, &headers).await?
+        };
         imaging::sniff_image(&bytes)?;
         Ok(bytes)
     }
@@ -59,7 +74,7 @@ impl App {
             None => None,
         };
         let headers: Vec<(String, String)> = referer.into_iter().map(|r| ("Referer".to_owned(), r)).collect();
-        self.http.image(url, &headers).await
+        self.http.image_saving_data(url, &headers, COVER_MAX_WIDTH).await
     }
 
     pub fn set_progress(&self, chapter_id: i64, page: u32) -> Result<()> {

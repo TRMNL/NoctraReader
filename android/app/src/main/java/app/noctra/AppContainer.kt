@@ -5,6 +5,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import app.noctra.core.CoreConfig
 import app.noctra.core.NoctraCore
+import app.noctra.data.DataSaver
 import app.noctra.data.Settings
 import app.noctra.data.ThemeStore
 import app.noctra.data.UserMessages
@@ -44,12 +45,16 @@ class AppContainer(context: Context) {
                 malRedirectUri = BuildConfig.MAL_REDIRECT_URI,
                 anilistClientId = BuildConfig.ANILIST_CLIENT_ID,
                 // Same UA as the WebView, so anti-bot cookies solved there stay valid.
+                // A custom one from Settings > Advanced replaces it in both.
                 userAgent = userAgent,
             ),
-        ).also { it.setBrowserFetcher(WebViewFetcher(context, userAgent)) }
+        ).also { core -> core.setBrowserFetcher(WebViewFetcher(context) { core.userAgent() }) }
     }
 
     val settings: Settings by lazy { Settings(core, scope) }
+
+    /** Turns the core's image compression on and off with the setting and the network. */
+    val dataSaver: DataSaver by lazy { DataSaver(context, core, settings, scope) }
 
     /** Built-in and installed themes. */
     val themes: ThemeStore by lazy { ThemeStore(context, core) }

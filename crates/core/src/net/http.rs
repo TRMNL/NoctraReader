@@ -10,6 +10,7 @@
 //!   which the UI turns into a "verify in browser" action.
 
 use super::DiskCache;
+use super::doh::{DohProvider, DohResolver};
 use crate::error::{CoreError, Result};
 use crate::model::BrowserFetcher;
 use noctra_plugin_api::{HttpRequest, HttpResponse, PluginError};
@@ -28,10 +29,23 @@ const BROWSER_PAGE_TTL: Duration = Duration::from_secs(120);
 /// the browser, skipping a direct request that would be challenged again.
 const CHALLENGED_SECTION_TTL: Duration = Duration::from_secs(15 * 60);
 
+/// Settings that change how requests are made. Changing them rebuilds the client.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NetworkOptions {
+    /// User agent to send instead of the WebView's; empty for the WebView's.
+    pub user_agent: String,
+    /// DNS over HTTPS resolver, or None for the system's DNS.
+    pub doh: Option<DohProvider>,
+}
+
 pub struct Http {
-    client: reqwest::Client,
-    jar: Arc<Jar>,
-    user_agent: String,
+    client: RwLock<reqwest::Client>,
+    jar: RwLock<Arc<Jar>>,
+    /// The WebView's user agent, used when no custom one is set.
+    default_user_agent: String,
+    options: RwLock<NetworkOptions>,
+    /// Data saver image quality (1-100), or 0 when pages load as the site sends them.
+    data_saver_quality: std::sync::atomic::AtomicU8,
     images: DiskCache,
     browser: RwLock<Option<Arc<dyn BrowserFetcher>>>,
     browser_pages: Mutex<HashMap<String, (Instant, String)>>,
@@ -44,18 +58,14 @@ pub struct Http {
 impl Http {
     pub fn new(user_agent: &str, image_cache: DiskCache) -> Result<Self> {
         let jar = Arc::new(Jar::default());
-        let client = reqwest::Client::builder()
-            .tls_backend_preconfigured(tls_config())
-            .user_agent(user_agent)
-            .cookie_provider(jar.clone())
-            .connect_timeout(Duration::from_secs(15))
-            .timeout(Duration::from_secs(60))
-            .pool_idle_timeout(Duration::from_secs(90))
-            .build()?;
+        let options = NetworkOptions::default();
+        let client = build_client(user_agent, &options, jar.clone())?;
         Ok(Self {
-            client,
-            jar,
-            user_agent: user_agent.to_owned(),
+            client: RwLock::new(client),
+            jar: RwLock::new(jar),
+            default_user_agent: user_agent.to_owned(),
+            options: RwLock::new(options),
+            data_saver_quality: std::sync::atomic::AtomicU8::new(0),
             images: image_cache,
             browser: RwLock::new(None),
             browser_pages: Mutex::new(HashMap::new()),
@@ -69,12 +79,43 @@ impl Http {
         *self.browser.write().unwrap_or_else(|e| e.into_inner()) = Some(fetcher);
     }
 
-    pub fn client(&self) -> &reqwest::Client {
-        &self.client
+    /// The current client. Cheap to clone; a request keeps using the client it
+    /// started with even if the settings change meanwhile.
+    pub fn client(&self) -> reqwest::Client {
+        self.client.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    pub fn user_agent(&self) -> &str {
-        &self.user_agent
+    /// The user agent requests are sent with (and the WebView should use).
+    pub fn user_agent(&self) -> String {
+        effective_user_agent(&self.default_user_agent, &self.options.read().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    /// The WebView's own user agent.
+    pub fn default_user_agent(&self) -> &str {
+        &self.default_user_agent
+    }
+
+    /// Applies new network settings. Cookies are kept.
+    pub fn set_options(&self, options: NetworkOptions) -> Result<()> {
+        let mut current = self.options.write().unwrap_or_else(|e| e.into_inner());
+        if *current == options {
+            return Ok(());
+        }
+        let jar = self.jar.read().unwrap_or_else(|e| e.into_inner()).clone();
+        let client = build_client(&self.default_user_agent, &options, jar)?;
+        *self.client.write().unwrap_or_else(|e| e.into_inner()) = client;
+        *current = options;
+        Ok(())
+    }
+
+    /// Forgets every cookie, including ones loaded at startup.
+    pub fn clear_cookies(&self) -> Result<()> {
+        let jar = Arc::new(Jar::default());
+        let options = self.options.read().unwrap_or_else(|e| e.into_inner()).clone();
+        let client = build_client(&self.default_user_agent, &options, jar.clone())?;
+        *self.jar.write().unwrap_or_else(|e| e.into_inner()) = jar;
+        *self.client.write().unwrap_or_else(|e| e.into_inner()) = client;
+        Ok(())
     }
 
     pub fn image_cache(&self) -> &DiskCache {
@@ -87,7 +128,10 @@ impl Http {
         let url = Url::parse(url).map_err(|e| CoreError::Network { reason: format!("bad url: {e}") })?;
         let domain = url.host_str().unwrap_or_default().trim_start_matches("www.").to_owned();
         for pair in header.split(';').map(str::trim).filter(|p| p.contains('=')) {
-            self.jar.add_cookie_str(&format!("{pair}; Domain={domain}; Path=/"), &url);
+            self.jar
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .add_cookie_str(&format!("{pair}; Domain={domain}; Path=/"), &url);
         }
         Ok(())
     }
@@ -104,7 +148,7 @@ impl Http {
         {
             return Ok(HttpResponse { status: 200, url: req.url.clone(), headers: Vec::new(), body });
         }
-        let mut builder = self.client.request(method, &req.url).headers(to_header_map(&req.headers));
+        let mut builder = self.client().request(method, &req.url).headers(to_header_map(&req.headers));
         if let Some(body) = &req.body {
             builder = builder.body(body.clone());
         }
@@ -170,12 +214,41 @@ impl Http {
         Some(html)
     }
 
+    /// Turns image compression on (`quality` 1-100) or off (0). See [`Http::image_saving_data`].
+    pub fn set_data_saver(&self, quality: u8) {
+        self.data_saver_quality.store(quality.min(100), std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Like [`Http::image`], but while the data saver is on, the image is first
+    /// fetched recompressed (WebP, at most `max_width` pixels wide) through the
+    /// public wsrv.nl image service. Images it can't get, such as ones a site
+    /// only serves with its own Referer, are loaded directly instead.
+    pub async fn image_saving_data(&self, url: &str, headers: &[(String, String)], max_width: u32) -> Result<Vec<u8>> {
+        let quality = self.data_saver_quality.load(std::sync::atomic::Ordering::Relaxed);
+        // A full-quality copy already on the device costs nothing.
+        if quality > 0
+            && let Some(bytes) = self.images.get(url)
+        {
+            return Ok(bytes);
+        }
+        if quality > 0
+            && (url.starts_with("https://") || url.starts_with("http://"))
+            && let Some(proxied) = data_saver_url(url, quality, max_width)
+        {
+            match self.image(&proxied, &[]).await {
+                Ok(bytes) => return Ok(bytes),
+                Err(e) => log::info!("data saver couldn't get {url}, loading it directly: {e}"),
+            }
+        }
+        self.image(url, headers).await
+    }
+
     /// Downloads an image (cover or page), using the disk cache.
     pub async fn image(&self, url: &str, headers: &[(String, String)]) -> Result<Vec<u8>> {
         if let Some(bytes) = self.images.get(url) {
             return Ok(bytes);
         }
-        let res = self.client.get(url).headers(to_header_map(headers)).send().await?;
+        let res = self.client().get(url).headers(to_header_map(headers)).send().await?;
         let status = res.status().as_u16();
         let final_url = res.url().to_string();
         let is_html = res
@@ -194,6 +267,40 @@ impl Http {
         self.images.put(url, &bytes);
         Ok(bytes)
     }
+}
+
+/// The wsrv.nl address of `url` recompressed to WebP at `quality`, no wider than `max_width`.
+fn data_saver_url(url: &str, quality: u8, max_width: u32) -> Option<String> {
+    let mut proxied = Url::parse("https://wsrv.nl/").ok()?;
+    proxied
+        .query_pairs_mut()
+        .append_pair("url", url)
+        .append_pair("output", "webp")
+        .append_pair("q", &quality.to_string())
+        .append_pair("w", &max_width.to_string())
+        // Never enlarge, and keep animated images' first frame only.
+        .append_pair("we", "")
+        .append_pair("n", "1");
+    Some(proxied.into())
+}
+
+fn effective_user_agent(default: &str, options: &NetworkOptions) -> String {
+    let custom = options.user_agent.trim();
+    if custom.is_empty() { default.to_owned() } else { custom.to_owned() }
+}
+
+fn build_client(default_user_agent: &str, options: &NetworkOptions, jar: Arc<Jar>) -> Result<reqwest::Client> {
+    let mut builder = reqwest::Client::builder()
+        .tls_backend_preconfigured(tls_config())
+        .user_agent(effective_user_agent(default_user_agent, options))
+        .cookie_provider(jar)
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(60))
+        .pool_idle_timeout(Duration::from_secs(90));
+    if let Some(provider) = options.doh {
+        builder = builder.dns_resolver(DohResolver::new(provider, tls_config())?);
+    }
+    Ok(builder.build()?)
 }
 
 // ring instead of aws-lc-rs: it cross-compiles for every Android ABI with just
@@ -249,6 +356,27 @@ pub(crate) fn is_challenge(status: u16, headers: &[(String, String)], body: &str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn data_saver_url_encodes_the_page_address() {
+        let u = data_saver_url("https://cdn.example.com/a b/1.jpg?x=1&y=2", 60, 1080).unwrap();
+        assert_eq!(
+            u,
+            "https://wsrv.nl/?url=https%3A%2F%2Fcdn.example.com%2Fa+b%2F1.jpg%3Fx%3D1%26y%3D2&output=webp&q=60&w=1080&we=&n=1"
+        );
+    }
+
+    #[test]
+    fn custom_user_agent_replaces_the_webview_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let http = Http::new("WebView UA", DiskCache::new(dir.path().to_path_buf()).unwrap()).unwrap();
+        assert_eq!(http.user_agent(), "WebView UA");
+        http.set_options(NetworkOptions { user_agent: "Custom/1.0".into(), doh: Some(DohProvider::Quad9) }).unwrap();
+        assert_eq!(http.user_agent(), "Custom/1.0");
+        http.set_options(NetworkOptions { user_agent: "  ".into(), doh: None }).unwrap();
+        assert_eq!(http.user_agent(), "WebView UA");
+        http.clear_cookies().unwrap();
+    }
 
     #[test]
     fn detects_cloudflare_interstitial() {

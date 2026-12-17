@@ -159,7 +159,7 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
         }
         if (index >= pages.lastIndex - NEXT_CHAPTER_LEAD) preloadNextChapter()
         // Stay ahead of the reader: download several pages, decode the next couple.
-        for (ahead in 1..DOWNLOAD_AHEAD) {
+        for (ahead in 1..downloadAhead()) {
             val i = index + ahead
             if (i > pages.lastIndex) break
             viewModelScope.launch {
@@ -177,9 +177,12 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
         if (preloadedNext) return
         preloadedNext = true
         viewModelScope.launch {
-            runCatching { core.chapterPages(next).take(DOWNLOAD_AHEAD).forEach { core.pageBytes(it) } }
+            runCatching { core.chapterPages(next).take(downloadAhead()).forEach { core.pageBytes(it) } }
         }
     }
+
+    /** Pages loaded ahead of the reader: fewer with the data saver on, in case they're not read. */
+    private fun downloadAhead() = if (container.dataSaver.active.value) DATA_SAVER_AHEAD else DOWNLOAD_AHEAD
 
     /** Sets the reading mode for this series only; null goes back to the default. */
     fun setSeriesMode(mode: ReaderMode?) {
@@ -211,6 +214,7 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
     private companion object {
         const val ENCODED_CACHE_BYTES = 48 * 1024 * 1024
         const val DOWNLOAD_AHEAD = 6
+        const val DATA_SAVER_AHEAD = 2
         const val DECODE_AHEAD = 2
         const val NEXT_CHAPTER_LEAD = 3
 

@@ -45,6 +45,34 @@ enum class TapZones(val label: String) {
     Off("Off (tap shows the menu)"),
 }
 
+/** DNS over HTTPS resolvers; [id] is what the core expects. */
+enum class DnsProvider(val id: String, val label: String) {
+    System("", "Off (use the network's DNS)"),
+    Cloudflare("cloudflare", "Cloudflare"),
+    Google("google", "Google"),
+    AdGuard("adguard", "AdGuard (unfiltered)"),
+    Quad9("quad9", "Quad9"),
+    ;
+
+    companion object {
+        fun fromId(id: String) = entries.firstOrNull { it.id == id } ?: System
+    }
+}
+
+/** When the data saver is on. */
+enum class DataSaverMode(val label: String) {
+    Off("Off"),
+    MobileData("On mobile data"),
+    Always("Always"),
+}
+
+/** Image quality the data saver asks for; lower saves more. */
+enum class DataSaverQuality(val percent: Int, val label: String) {
+    Low(40, "Low (saves the most)"),
+    Medium(60, "Medium"),
+    High(80, "High (saves the least)"),
+}
+
 /**
  * User preferences, stored in the core's settings table so they live next to
  * the library data and survive reinstalls via backup.
@@ -140,6 +168,19 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     val autoDownloadNew = boolPref("downloads.auto_new", false)
     /** Auto-downloads wait for Wi-Fi even when [downloadOnlyOnWifi] is off. */
     val autoDownloadOnlyOnWifi = boolPref("downloads.auto_new_wifi_only", true)
+
+    // Data saver
+    val dataSaver = enumPref("data_saver.mode", DataSaverMode.Off)
+    /** Fetch pages and covers recompressed through wsrv.nl while the data saver is on. */
+    val dataSaverCompress = boolPref("data_saver.compress", false)
+    val dataSaverQuality = enumPref("data_saver.quality", DataSaverQuality.Medium)
+
+    // Advanced. The core reads these two itself at startup; change them with
+    // NoctraCore.setNetworkOptions so they take effect at once.
+    /** DNS over HTTPS provider id, empty for the network's DNS. */
+    val dnsOverHttps = Pref("network.doh", "") { it }
+    /** Custom user agent, empty for the WebView's. */
+    val userAgent = Pref("network.user_agent", "") { it }
 
     // Security and privacy
     val appLock = boolPref("security.app_lock", false)
