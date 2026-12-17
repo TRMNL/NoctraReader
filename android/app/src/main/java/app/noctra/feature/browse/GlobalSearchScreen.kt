@@ -1,5 +1,6 @@
 package app.noctra.feature.browse
 
+import app.noctra.ui.components.TopBarInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -110,6 +111,7 @@ fun GlobalSearchScreen(onBack: () -> Unit, onOpenManga: (Long) -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
+                windowInsets = TopBarInsets,
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 title = {
                     TextField(

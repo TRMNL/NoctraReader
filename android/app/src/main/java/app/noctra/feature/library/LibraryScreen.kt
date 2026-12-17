@@ -84,6 +84,7 @@ import app.noctra.ui.components.ErrorState
 import app.noctra.ui.components.LoadingState
 import app.noctra.ui.components.MangaRow
 import app.noctra.ui.components.MangaTile
+import app.noctra.ui.components.TopBarInsets
 import app.noctra.ui.navigation.appContainer
 import app.noctra.ui.navigation.noctraViewModel
 import coil3.compose.AsyncImage
@@ -142,6 +143,7 @@ fun LibraryScreen(onOpenManga: (Long) -> Unit, onRead: (Long) -> Unit, onBrowse:
                 onSetCategories = { pickingCategories = true },
             ) else {
             TopAppBar(
+                windowInsets = TopBarInsets,
                 scrollBehavior = scroll,
                 navigationIcon = {
                     if (searching) {
@@ -295,6 +297,7 @@ fun LibraryScreen(onOpenManga: (Long) -> Unit, onRead: (Long) -> Unit, onBrowse:
 @Composable
 private fun SelectionBar(count: Int, onCancel: () -> Unit, onSelectAll: () -> Unit, onSetCategories: () -> Unit) {
     TopAppBar(
+        windowInsets = TopBarInsets,
         navigationIcon = { IconButton(onClick = onCancel) { Icon(Icons.Default.Close, "Cancel selection") } },
         title = { Text("$count selected") },
         actions = {

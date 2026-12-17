@@ -1,5 +1,6 @@
 package app.noctra.feature.plugins
 
+import app.noctra.ui.components.TopBarInsets
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -91,6 +92,7 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
         topBar = {
             Column {
                 TopAppBar(
+                    windowInsets = TopBarInsets,
                     title = { Text("Browse") },
                     actions = { IconButton(onClick = { showRepos = true }) { Icon(Icons.Outlined.Hub, "Repositories") } },
                 )

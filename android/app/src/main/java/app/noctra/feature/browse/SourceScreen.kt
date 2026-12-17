@@ -1,5 +1,6 @@
 package app.noctra.feature.browse
 
+import app.noctra.ui.components.TopBarInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -82,6 +83,7 @@ fun SourceScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                windowInsets = TopBarInsets,
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 title = {
                     if (searchOpen) {
