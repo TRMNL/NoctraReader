@@ -1,5 +1,6 @@
 package app.noctra.feature.plugins
 
+import app.noctra.ui.components.TopBarInsets
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -66,6 +67,7 @@ import app.noctra.ui.components.EmptyState
 import app.noctra.ui.components.ErrorState
 import app.noctra.ui.components.LoadingState
 import app.noctra.ui.components.SectionHeader
+import app.noctra.ui.navigation.appContainer
 import app.noctra.ui.navigation.noctraViewModel
 import coil3.compose.AsyncImage
 
@@ -80,7 +82,9 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
     val repos by vm.repos.collectAsStateWithLifecycle()
     var showRepos by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var language by rememberSaveable { mutableStateOf<String?>(null) }
+    // The last language picked is kept between visits.
+    val settings = appContainer().settings
+    val savedLanguage by settings.pluginLanguage.flow.collectAsStateWithLifecycle()
     var readableOnly by rememberSaveable { mutableStateOf(true) }
     val context = LocalContext.current
     val openSite: (PluginListing) -> Unit = { plugin ->
@@ -91,6 +95,7 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
         topBar = {
             Column {
                 TopAppBar(
+                    windowInsets = TopBarInsets,
                     title = { Text("Browse") },
                     actions = { IconButton(onClick = { showRepos = true }) { Icon(Icons.Outlined.Hub, "Repositories") } },
                 )
@@ -106,7 +111,12 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
                     val all = state.value.plugins
                     // Extension lists such as Keiyoushi's add thousands of sites: search, language
                     // and "readable only" keep the list usable.
-                    val languages = remember(all) { all.map { it.lang }.distinct().sorted() }
+                    // English first, then the rest alphabetically.
+                    val languages = remember(all) {
+                        all.map { it.lang }.distinct().sortedWith(compareBy<String> { it != "en" }.thenBy { it })
+                    }
+                    // A saved language that no longer has sources shows everything.
+                    val language = savedLanguage.takeIf { it.isNotEmpty() && it in languages }
                     val hasUnreadable = remember(all) { all.any { it.isBrowserOnly() } }
                     val plugins = remember(all, query, language, readableOnly) {
                         all.filter { p ->
@@ -135,7 +145,7 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
                                         onQuery = { query = it },
                                         languages = languages,
                                         language = language,
-                                        onLanguage = { language = it },
+                                        onLanguage = { settings.pluginLanguage.set(it.orEmpty()) },
                                         showReadableToggle = hasUnreadable,
                                         readableOnly = readableOnly,
                                         onReadableOnly = { readableOnly = it },

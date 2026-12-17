@@ -58,6 +58,8 @@ impl Database {
 
     /// Replaces the chapter list with what the source returned, keeping read
     /// state for chapters that still exist. Returns how many are new.
+    /// Saves a series' chapter list and returns how many chapters are new. Chapters that
+    /// appear after the first fetch are flagged new until they are read.
     pub fn sync_chapters(&self, manga_id: i64, entries: &[ChapterEntry]) -> Result<u32> {
         let fetched_at = now();
         self.with(|c| {
@@ -69,8 +71,8 @@ impl Database {
                     .query_map([manga_id], |r| r.get(0))?
                     .collect::<rusqlite::Result<_>>()?;
                 let mut upsert = tx.prepare_cached(
-                    "INSERT INTO chapters (manga_id, key, title, number, uploaded_at, url, source_order, fetched_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                    "INSERT INTO chapters (manga_id, key, title, number, uploaded_at, url, source_order, fetched_at, is_new)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
                      ON CONFLICT (manga_id, key) DO UPDATE SET
                         title = excluded.title,
                         number = excluded.number,
@@ -80,7 +82,8 @@ impl Database {
                         fetched_at = excluded.fetched_at",
                 )?;
                 for (order, e) in entries.iter().enumerate() {
-                    if !existing.contains(&e.key) {
+                    let is_new = !existing.contains(&e.key);
+                    if is_new {
                         added += 1;
                     }
                     upsert.execute(params![
@@ -91,7 +94,9 @@ impl Database {
                         e.uploaded_at,
                         e.url,
                         order as i64,
-                        fetched_at
+                        fetched_at,
+                        // The first fetch of a series is its back catalogue, not news.
+                        is_new && !existing.is_empty()
                     ])?;
                 }
                 // Chapters the source no longer lists were removed upstream.
@@ -106,17 +111,64 @@ impl Database {
         })
     }
 
+    /// The highest chapter id of a series (0 when it has none). Chapters added
+    /// later get higher ids, so this marks where a sync starts.
+    pub fn max_chapter_id(&self, manga_id: i64) -> Result<i64> {
+        self.with(|c| {
+            Ok(c.query_row("SELECT COALESCE(MAX(id), 0) FROM chapters WHERE manga_id = ?1", [manga_id], |r| r.get(0))?)
+        })
+    }
+
+    /// Chapters added to a series after `after_id` that are new and unread, oldest
+    /// first, for update notifications.
+    pub fn new_unread_chapters(&self, manga_id: i64, after_id: i64) -> Result<Vec<Chapter>> {
+        self.with(|c| {
+            let mut stmt = c.prepare_cached(&format!(
+                "SELECT {CHAPTER_COLUMNS} FROM chapters
+                 WHERE manga_id = ?1 AND id > ?2 AND is_new = 1 AND read = 0
+                 ORDER BY source_order DESC"
+            ))?;
+            let rows =
+                stmt.query_map(params![manga_id, after_id], chapter_from_row)?.collect::<rusqlite::Result<_>>()?;
+            Ok(rows)
+        })
+    }
+
+    /// Chapters added to a series after `after_id` that are new, unread and not yet
+    /// downloaded, newest last. Empty unless the user has read at least one chapter of
+    /// the series, so only series being read are auto-downloaded.
+    pub fn new_chapters_to_download(&self, manga_id: i64, after_id: i64) -> Result<Vec<Chapter>> {
+        self.with(|c| {
+            let mut stmt = c.prepare_cached(&format!(
+                "SELECT {CHAPTER_COLUMNS} FROM chapters
+                 WHERE manga_id = ?1 AND id > ?2 AND is_new = 1 AND read = 0 AND downloaded = 0
+                   AND EXISTS (SELECT 1 FROM chapters r WHERE r.manga_id = ?1 AND r.read = 1)
+                 ORDER BY source_order DESC"
+            ))?;
+            let rows =
+                stmt.query_map(params![manga_id, after_id], chapter_from_row)?.collect::<rusqlite::Result<_>>()?;
+            Ok(rows)
+        })
+    }
+
     pub fn set_chapters_read(&self, ids: &[i64], read: bool) -> Result<()> {
+        self.set_chapters_read_with(ids, read, true)
+    }
+
+    /// Like [`Self::set_chapters_read`]; with `history` false, marking read
+    /// leaves the reading history untouched (incognito mode).
+    pub fn set_chapters_read_with(&self, ids: &[i64], read: bool, history: bool) -> Result<()> {
         self.with(|c| {
             let tx = c.transaction()?;
             {
                 let mut stmt = tx.prepare_cached(
                     "UPDATE chapters SET read = ?2, last_page = CASE WHEN ?2 THEN last_page ELSE 0 END,
-                        last_read_at = CASE WHEN ?2 THEN ?3 ELSE last_read_at END
+                        last_read_at = CASE WHEN ?2 AND ?4 THEN ?3 ELSE last_read_at END,
+                        is_new = CASE WHEN ?2 THEN 0 ELSE is_new END
                      WHERE id = ?1",
                 )?;
                 for id in ids {
-                    stmt.execute(params![id, read, now()])?;
+                    stmt.execute(params![id, read, now(), history])?;
                 }
             }
             tx.commit()?;
@@ -126,12 +178,18 @@ impl Database {
 
     /// Marks every chapter numbered at or below `chapter_id`'s as read ("mark previous as read").
     pub fn mark_previous_read(&self, chapter_id: i64) -> Result<()> {
+        self.mark_previous_read_with(chapter_id, true)
+    }
+
+    /// Like [`Self::mark_previous_read`]; with `history` false the reading history is left alone.
+    pub fn mark_previous_read_with(&self, chapter_id: i64, history: bool) -> Result<()> {
         self.with(|c| {
             c.execute(
-                "UPDATE chapters SET read = 1, last_read_at = COALESCE(last_read_at, ?2)
+                "UPDATE chapters SET read = 1, is_new = 0,
+                    last_read_at = CASE WHEN ?3 THEN COALESCE(last_read_at, ?2) ELSE last_read_at END
                  WHERE manga_id = (SELECT manga_id FROM chapters WHERE id = ?1)
                    AND source_order >= (SELECT source_order FROM chapters WHERE id = ?1)",
-                params![chapter_id, now()],
+                params![chapter_id, now(), history],
             )?;
             Ok(())
         })
@@ -299,6 +357,22 @@ mod tests {
 
         assert_eq!(db.sync_chapters(m, &[ch("/3", 3.0)]).unwrap(), 0);
         assert_eq!(db.chapters(m).unwrap().len(), 1, "chapters removed upstream are dropped");
+    }
+
+    #[test]
+    fn marking_read_without_history_leaves_history_alone() {
+        let db = Database::in_memory().unwrap();
+        let m = db.ensure_manga("s", &MangaEntry { key: "/m".into(), title: "M".into(), cover_url: None }).unwrap();
+        db.sync_chapters(m, &[ch("/2", 2.0), ch("/1", 1.0)]).unwrap();
+        let list = db.chapters(m).unwrap();
+
+        db.set_chapters_read_with(&[list[1].id], true, false).unwrap();
+        db.mark_previous_read_with(list[0].id, false).unwrap();
+        assert!(db.chapters(m).unwrap().iter().all(|c| c.read), "read marks are still saved");
+        assert!(db.history(10).unwrap().is_empty(), "but nothing shows in history");
+
+        db.set_chapters_read(&[list[0].id], true).unwrap();
+        assert_eq!(db.history(10).unwrap().len(), 1);
     }
 
     #[test]

@@ -90,11 +90,22 @@ cd android && gradle :app:assembleDebug        # or open android/ in Android Stu
 Gradle runs `cargo ndk` and the UniFFI generator on its own, so a change to the Rust code
 is picked up by the next Gradle build.
 
+Kotlin unit tests (view models, settings, the update log) run on the JVM, with the Rust
+core replaced by `FakeCore` in `app/src/test/.../testing`:
+
+```
+cd android && gradle :app:testDebugUnitTest
+```
+
+To test a view model, build it with `TestApp(scope = backgroundScope)` inside `runTest`,
+and add the core calls it makes to `FakeCore`. `MainDispatcherRule` runs the main thread
+and background core calls on the test's dispatcher, so `advanceUntilIdle()` waits for both.
+
 ## CI and releases
 
 | Workflow | Trigger | Does |
 |---|---|---|
-| `ci.yml` | Push or PR | Update log entry; fmt, clippy, and tests; debug APK |
+| `ci.yml` | Push or PR | Update log entry; fmt, clippy, and Rust tests; debug APK; Kotlin unit tests |
 | `release.yml` | A `vX.Y.Z` tag | Signed release APKs (per ABI plus universal) on a GitHub Release, with notes from `CHANGELOG.md` |
 | `nightly.yml` | Nightly, and every push to `nightly` | Merges `main` into the `nightly` branch and publishes it as a prerelease `vX.Y.Z-nightly.N` |
 

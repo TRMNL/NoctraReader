@@ -1,0 +1,38 @@
+# Keeps the "Crash breakdown" issue up to date: every crash the app reported, how often,
+# on which versions and devices. Crash issues come from the crash relay (tools/crash-relay)
+# or from users tapping "Report on GitHub" in the app.
+name: Crash breakdown
+
+on:
+  issues:
+    types: [opened, closed, reopened, labeled]
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: "17 3 * * *" # daily, so "last 7 days" stays right on quiet days
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+concurrency:
+  group: crash-breakdown
+  cancel-in-progress: false
+
+jobs:
+  breakdown:
+    # Only crash issues (or comments on them) are worth a run.
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      contains(github.event.issue.title, '[crash:')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const run = require('./.github/scripts/crash_breakdown.js')
+            await run({ github, context })

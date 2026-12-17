@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- In-app updates hand the downloaded APK to the system installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Settings > Advanced asks to exempt the app, so library updates and downloads aren't stopped. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Lets the MAL login open in a Custom Tab on Android 11+. -->
     <queries>
@@ -43,6 +45,24 @@
                 <data android:scheme="noctra" android:host="anilist-auth" />
             </intent-filter>
         </activity>
+
+        <!-- "Mark read" on new-chapter notifications. -->
+        <receiver
+            android:name=".feature.library.NotificationActionReceiver"
+            android:exported="false" />
+
+        <!-- Home screen widget: continue reading and new chapters. -->
+        <receiver
+            android:name=".feature.widget.ReadingWidgetReceiver"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/reading_widget_info" />
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -3,10 +3,14 @@ package app.noctra.feature.browse
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.noctra.AppContainer
+import app.noctra.core.FilterSelection
+import app.noctra.core.LibraryDuplicate
 import app.noctra.core.Listing
 import app.noctra.core.MangaCard
+import app.noctra.core.SourceFilter
 import app.noctra.data.io
 import app.noctra.data.userMessage
+import app.noctra.ui.components.migratedMessage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,7 +20,8 @@ import kotlinx.coroutines.launch
 /** What the source screen is showing. */
 sealed interface BrowseMode {
     data class List(val listing: Listing) : BrowseMode
-    data class Search(val query: String) : BrowseMode
+    /** A text search, a filtered listing (blank query), or both. */
+    data class Search(val query: String, val filters: kotlin.collections.List<FilterSelection> = emptyList()) : BrowseMode
 }
 
 data class BrowseState(
@@ -26,7 +31,14 @@ data class BrowseState(
     val hasNext: Boolean = true,
     val loading: Boolean = false,
     val error: Throwable? = null,
+    /** The source's search filters; empty when it has none or they haven't loaded. */
+    val filters: List<SourceFilter> = emptyList(),
+    /** A long-pressed series that is already in the library from another source. */
+    val duplicate: PendingDuplicate? = null,
 )
+
+/** The series being added ([card], local id [mangaId]) and the library entry it matches. */
+data class PendingDuplicate(val card: MangaCard, val mangaId: Long, val existing: LibraryDuplicate)
 
 class SourceViewModel(private val container: AppContainer, private val sourceId: String) : ViewModel() {
     private val core get() = container.core
@@ -34,12 +46,23 @@ class SourceViewModel(private val container: AppContainer, private val sourceId:
     val state = _state.asStateFlow()
     private var job: Job? = null
 
-    init { loadMore() }
+    init {
+        loadMore()
+        loadFilters()
+    }
+
+    private fun loadFilters() {
+        viewModelScope.launch {
+            runCatching { core.sourceFilters(sourceId) }
+                .onSuccess { filters -> _state.update { it.copy(filters = filters) } }
+            // No filters on failure: the source still browses and searches.
+        }
+    }
 
     fun setMode(mode: BrowseMode) {
         if (mode == _state.value.mode && _state.value.items.isNotEmpty()) return
         job?.cancel()
-        _state.value = BrowseState(mode = mode)
+        _state.value = BrowseState(mode = mode, filters = _state.value.filters)
         loadMore()
     }
 
@@ -58,7 +81,9 @@ class SourceViewModel(private val container: AppContainer, private val sourceId:
             runCatching {
                 when (val mode = s.mode) {
                     is BrowseMode.List -> core.browse(sourceId, mode.listing, next)
-                    is BrowseMode.Search -> core.search(sourceId, mode.query, next)
+                    is BrowseMode.Search ->
+                        if (mode.filters.isEmpty()) core.search(sourceId, mode.query, next)
+                        else core.filteredSearch(sourceId, mode.query, mode.filters, next)
                 }
             }.onSuccess { page ->
                 _state.update { cur ->
@@ -84,13 +109,50 @@ class SourceViewModel(private val container: AppContainer, private val sourceId:
         viewModelScope.launch {
             runCatching {
                 val manga = io { core.openManga(card) }
-                io { core.setInLibrary(manga.id, !card.inLibrary) }
-            }.onSuccess { manga ->
-                _state.update { s ->
-                    s.copy(items = s.items.map { if (it.key == card.key) it.copy(inLibrary = manga.inLibrary) else it })
+                if (!card.inLibrary) {
+                    // Already in the library from another source? Offer to migrate instead.
+                    val duplicate = io { core.libraryDuplicates(manga.id) }.firstOrNull()
+                    if (duplicate != null) {
+                        _state.update { it.copy(duplicate = PendingDuplicate(card, manga.id, duplicate)) }
+                        return@launch
+                    }
                 }
-                container.messages.show(if (manga.inLibrary) "Added \"${card.title}\" to library" else "Removed from library")
+                setInLibrary(card, manga.id, !card.inLibrary)
             }.onFailure { container.messages.show(it.userMessage()) }
         }
+    }
+
+    /** Adds the long-pressed series even though it is in the library from another source. */
+    fun addDuplicateAnyway() {
+        val pending = _state.value.duplicate ?: return
+        _state.update { it.copy(duplicate = null) }
+        viewModelScope.launch {
+            runCatching { setInLibrary(pending.card, pending.mangaId, true) }
+                .onFailure { container.messages.show(it.userMessage()) }
+        }
+    }
+
+    /** Moves the matching library entry to the long-pressed series. */
+    suspend fun migrateDuplicate() {
+        val pending = _state.value.duplicate ?: return
+        runCatching { core.migrateMangaInto(pending.existing.manga.id, pending.mangaId, false) }
+            .onSuccess { r ->
+                markInLibrary(pending.card, true)
+                container.messages.show(migratedMessage(r))
+            }
+            .onFailure { container.messages.show(it.userMessage()) }
+        _state.update { it.copy(duplicate = null) }
+    }
+
+    fun dismissDuplicate() = _state.update { it.copy(duplicate = null) }
+
+    private suspend fun setInLibrary(card: MangaCard, mangaId: Long, inLibrary: Boolean) {
+        val manga = io { core.setInLibrary(mangaId, inLibrary) }
+        markInLibrary(card, manga.inLibrary)
+        container.messages.show(if (manga.inLibrary) "Added \"${card.title}\" to library" else "Removed from library")
+    }
+
+    private fun markInLibrary(card: MangaCard, inLibrary: Boolean) = _state.update { s ->
+        s.copy(items = s.items.map { if (it.key == card.key) it.copy(inLibrary = inLibrary) else it })
     }
 }

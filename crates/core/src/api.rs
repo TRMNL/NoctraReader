@@ -5,9 +5,11 @@
 //! Synchronous methods only touch the local database: they are fast, but
 //! the app still calls them off the main thread.
 
+use crate::db::MigrationResult;
 use crate::error::Result;
 use crate::imaging;
 use crate::model::*;
+use crate::plugins::local::LocalStorage;
 use crate::services::{App, MangaWithChapters};
 use std::future::Future;
 use std::path::PathBuf;
@@ -88,6 +90,22 @@ impl NoctraCore {
         self.run(move |app| async move { app.search(&source_id, &query, page).await }).await
     }
 
+    /// A search with filter choices; an empty query lists what the filters match.
+    pub async fn filtered_search(
+        &self,
+        source_id: String,
+        query: String,
+        filters: Vec<FilterSelection>,
+        page: u32,
+    ) -> Result<MangaCardPage> {
+        self.run(move |app| async move { app.filtered_search(&source_id, &query, &filters, page).await }).await
+    }
+
+    /// The search filters a source offers; empty when it has none.
+    pub async fn source_filters(&self, source_id: String) -> Result<Vec<SourceFilter>> {
+        self.run(move |app| async move { app.source_filters(&source_id).await }).await
+    }
+
     pub fn open_manga(&self, card: MangaCard) -> Result<Manga> {
         self.app.open_manga(&card)
     }
@@ -110,13 +128,102 @@ impl NoctraCore {
         self.app.set_in_library(manga_id, in_library)
     }
 
-    pub async fn update_library(&self) -> Result<LibraryUpdateResult> {
-        self.run(|app| async move { app.update_library().await }).await
+    /// Library entries that look like the same series as `manga_id` (same
+    /// title, usually from another source). Checked before adding it.
+    pub fn library_duplicates(&self, manga_id: i64) -> Result<Vec<LibraryDuplicate>> {
+        self.app.library_duplicates(manga_id)
+    }
+
+    /// Moves `from_manga_id` to `to_manga_id`, a series already opened (e.g.
+    /// the one whose page is showing), like `migrate_manga`.
+    pub async fn migrate_manga_into(
+        &self,
+        from_manga_id: i64,
+        to_manga_id: i64,
+        keep_old: bool,
+    ) -> Result<MigrationResult> {
+        self.run(move |app| async move { app.migrate_manga_into(from_manga_id, to_manga_id, keep_old).await }).await
+    }
+
+    /// Library categories in the user's order.
+    pub fn categories(&self) -> Result<Vec<Category>> {
+        self.app.db.categories()
+    }
+
+    pub fn create_category(&self, name: String) -> Result<Category> {
+        self.app.db.create_category(&name)
+    }
+
+    pub fn rename_category(&self, category_id: i64, name: String) -> Result<()> {
+        self.app.db.rename_category(category_id, &name)
+    }
+
+    /// Deletes a category; its series stay in the library.
+    pub fn delete_category(&self, category_id: i64) -> Result<()> {
+        self.app.db.delete_category(category_id)
+    }
+
+    /// Saves the order of the categories (all their ids, in the new order).
+    pub fn reorder_categories(&self, category_ids: Vec<i64>) -> Result<()> {
+        self.app.db.reorder_categories(&category_ids)
+    }
+
+    /// The categories a series is in.
+    pub fn manga_categories(&self, manga_id: i64) -> Result<Vec<i64>> {
+        self.app.db.manga_categories(manga_id)
+    }
+
+    /// Puts each series in exactly these categories (none when empty).
+    pub fn set_manga_categories(&self, manga_ids: Vec<i64>, category_ids: Vec<i64>) -> Result<()> {
+        self.app.db.set_manga_categories(&manga_ids, &category_ids)
+    }
+
+    /// Moves a series to `target` on another source, keeping reading progress,
+    /// history and tracking. `keep_old` leaves the old entry in the library.
+    pub async fn migrate_manga(
+        &self,
+        from_manga_id: i64,
+        target: MangaCard,
+        keep_old: bool,
+    ) -> Result<MigrationResult> {
+        self.run(move |app| async move { app.migrate_manga(from_manga_id, &target, keep_old).await }).await
+    }
+
+    /// Checks the library for new chapters. With `skip_completed`, series their source
+    /// marks as completed are not checked.
+    pub async fn update_library(&self, skip_completed: bool) -> Result<LibraryUpdateResult> {
+        self.run(move |app| async move { app.update_library(skip_completed).await }).await
     }
 
     /// The chapter "Continue reading" should open.
     pub fn next_chapter(&self, manga_id: i64) -> Result<Option<Chapter>> {
         self.app.db.next_chapter(manga_id)
+    }
+
+    /// When the next chapter will probably come out, or `None` when there is
+    /// no reasonable guess (finished series, too few dated chapters, no rhythm).
+    pub fn release_forecast(&self, manga_id: i64) -> Result<Option<ReleaseForecast>> {
+        self.app.release_forecast(manga_id)
+    }
+
+    // -------------------------------------------------------- page bookmarks
+
+    /// Bookmarks a page (0-based), or changes the note of the bookmark already on it.
+    pub fn save_page_bookmark(&self, chapter_id: i64, page: u32, note: String) -> Result<PageBookmark> {
+        self.app.db.save_page_bookmark(chapter_id, page, &note)
+    }
+
+    pub fn delete_page_bookmark(&self, bookmark_id: i64) -> Result<()> {
+        self.app.db.delete_page_bookmark(bookmark_id)
+    }
+
+    /// A series' page bookmarks in reading order.
+    pub fn page_bookmarks(&self, manga_id: i64) -> Result<Vec<PageBookmark>> {
+        self.app.db.page_bookmarks(manga_id)
+    }
+
+    pub fn chapter_page_bookmarks(&self, chapter_id: i64) -> Result<Vec<PageBookmark>> {
+        self.app.db.chapter_page_bookmarks(chapter_id)
     }
 
     // ---------------------------------------------------------------- reader
@@ -141,6 +248,16 @@ impl NoctraCore {
     /// Margins to trim from an RGBA preview of a page (see [`crate::imaging::content_bounds`]).
     pub fn content_bounds(&self, rgba: Vec<u8>, width: u32, height: u32) -> Result<Option<PixelRect>> {
         imaging::content_bounds(&rgba, width, height)
+    }
+
+    /// The accent colour of a cover image (`0xAARRGGBB`), or `None` when the
+    /// cover has too little colour. Uses the cached image when there is one.
+    pub async fn cover_accent(&self, url: String, source_id: Option<String>) -> Result<Option<u32>> {
+        self.run(move |app| async move {
+            let bytes = app.image_bytes(&url, source_id.as_deref()).await?;
+            tokio::task::spawn_blocking(move || imaging::accent_color(&bytes)).await?
+        })
+        .await
     }
 
     pub async fn image_bytes(&self, url: String, source_id: Option<String>) -> Result<Vec<u8>> {
@@ -225,6 +342,22 @@ impl NoctraCore {
     /// Removes one series (or all, with None) from the history.
     pub fn clear_history(&self, manga_id: Option<i64>) -> Result<()> {
         self.app.db.clear_history(manga_id)
+    }
+
+    /// Records time spent in the reader on a chapter (capped per call), and
+    /// whether it was finished. Feeds the reading stats.
+    /// Nothing is recorded in incognito mode.
+    pub fn record_reading(&self, chapter_id: i64, seconds: u32, pages: u32, finished: bool) -> Result<()> {
+        if self.app.incognito() {
+            return Ok(());
+        }
+        self.app.db.record_reading(chapter_id, seconds, pages, finished)
+    }
+
+    /// Reading stats for `[from, to)` in Unix seconds; days are counted
+    /// `utc_offset_seconds` from UTC (the device's time zone).
+    pub fn reading_stats(&self, from: i64, to: i64, utc_offset_seconds: i32) -> Result<ReadingStats> {
+        self.app.db.reading_stats(from, to, utc_offset_seconds)
     }
 
     pub fn set_progress(&self, chapter_id: i64, page: u32) -> Result<()> {
@@ -325,16 +458,53 @@ impl NoctraCore {
     }
 
     /// Hands cookies from the WebView to the core (after an anti-bot check).
+    /// Gives the core the folder the user chose for the Local files source.
+    pub fn set_local_storage(&self, storage: Arc<dyn LocalStorage>) {
+        self.app.plugins.local.set_storage(storage);
+    }
+
     pub fn set_cookies(&self, url: String, cookie_header: String) -> Result<()> {
         self.app.set_cookies(&url, &cookie_header)
     }
 
+    /// Forgets every cookie the core has, stored and in use.
     pub fn clear_cookies(&self) -> Result<()> {
-        self.app.db.clear_cookies()
+        self.app.clear_cookies()
     }
 
+    /// The user agent in use: the custom one if set, else the WebView's.
+    /// The WebView should use it too, so solved anti-bot checks stay valid.
     pub fn user_agent(&self) -> String {
-        self.app.http.user_agent().to_owned()
+        self.app.http.user_agent()
+    }
+
+    /// The WebView's own user agent, which is used when no custom one is set.
+    pub fn default_user_agent(&self) -> String {
+        self.app.http.default_user_agent().to_owned()
+    }
+
+    /// Stores and applies network settings. `doh` is `cloudflare`, `google`,
+    /// `adguard`, `quad9`, or empty for the system's DNS; `user_agent` is
+    /// empty for the WebView's.
+    pub fn set_network_options(&self, user_agent: String, doh: String) -> Result<()> {
+        self.app.set_network_options(&user_agent, &doh)
+    }
+
+    /// Data saver: `quality` 1-100 fetches pages and covers recompressed through
+    /// wsrv.nl; 0 turns it off. Downloads always keep the original images.
+    pub fn set_data_saver(&self, quality: u8) {
+        self.app.http.set_data_saver(quality)
+    }
+
+    /// Removes series that were only browsed (not in the library, never read,
+    /// downloaded or tracked). Returns how many were removed.
+    pub fn clean_database(&self) -> Result<u32> {
+        self.app.clean_database()
+    }
+
+    /// Makes every series use the default reading mode again. Returns how many had their own.
+    pub fn reset_series_reader_modes(&self) -> Result<u32> {
+        self.app.db.reset_series_reader_modes()
     }
 
     pub fn image_cache_size(&self) -> u64 {

@@ -1,5 +1,6 @@
 package app.noctra.feature.themes
 
+import app.noctra.ui.components.TopBarInsets
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -107,6 +108,7 @@ fun ThemesScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
+                windowInsets = TopBarInsets,
                 title = { Text("Themes") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {

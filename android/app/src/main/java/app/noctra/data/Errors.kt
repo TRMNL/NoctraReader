@@ -1,6 +1,7 @@
 package app.noctra.data
 
 import app.noctra.core.CoreException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -18,6 +19,7 @@ fun Throwable.userMessage(): String = when (this) {
     is CoreException.Io -> "Storage error: $reason"
     is CoreException.Theme -> reason
     is CoreException.Backup -> reason
+    is CoreException.Invalid -> reason
     else -> message ?: toString()
 }
 
@@ -26,10 +28,17 @@ val Throwable.challengeUrl: String?
     get() = (this as? CoreException.Challenge)?.url
 
 /**
+ * Where [io] and other background core calls run: [Dispatchers.IO] in the app.
+ * Unit tests point it at their test dispatcher, so they can wait for that work.
+ */
+@Volatile
+var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+/**
  * Runs a synchronous core call off the main thread. The core's synchronous
  * functions only touch the local database, but even that must not block frames.
  */
-suspend inline fun <T> io(crossinline block: () -> T): T = withContext(Dispatchers.IO) { block() }
+suspend inline fun <T> io(crossinline block: () -> T): T = withContext(ioDispatcher) { block() }
 
 /** The three states of anything loaded asynchronously. */
 sealed interface Loadable<out T> {

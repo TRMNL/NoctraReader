@@ -2,9 +2,11 @@
 //! lower layers (database, network, plugins, trackers). Each file covers one
 //! feature area as an `impl App` block.
 
+mod advanced;
 mod backup;
 mod browse;
 mod downloads;
+mod forecast;
 mod library;
 mod reader;
 mod themes;
@@ -52,6 +54,7 @@ impl App {
 
         let runtime = PluginRuntime::new(http.clone(), rt.clone());
         let plugins = PluginManager::new(db.clone(), http.clone(), runtime, data.join("plugins"))?;
+        plugins.local.set_scratch_dir(cache.join("local"));
         let trackers = Trackers::new(
             db.clone(),
             http.clone(),
@@ -61,6 +64,7 @@ impl App {
         );
 
         let app = Arc::new(Self { config, db, http, plugins, trackers, rt });
+        app.load_network_options()?;
         app.seed_default_repo()?;
         app.seed_default_theme_repo()?;
         Ok(app)
