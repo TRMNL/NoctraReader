@@ -9,6 +9,7 @@ import app.noctra.core.LibrarySort
 import app.noctra.data.Loadable
 import app.noctra.data.io
 import app.noctra.data.userMessage
+import app.noctra.feature.downloads.Downloads
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -180,6 +181,8 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
             _updating.value = true
             runCatching { core.updateLibrary(container.settings.updateSkipCompleted.value) }
                 .onSuccess { r ->
+                    val queued = Downloads.autoDownload(container.context, r)
+                    val downloading = if (queued == 0) "" else " · $queued downloading"
                     val failed = if (r.failed.isEmpty()) "" else " · ${r.failed.size} failed"
                     val skipped = if (r.skipped == 0u) "" else " · ${r.skipped} completed skipped"
                     container.messages.show(
@@ -187,7 +190,7 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
                             0u -> "No new chapters"
                             1u -> "1 new chapter"
                             else -> "${r.newChapters} new chapters"
-                        } + failed + skipped,
+                        } + downloading + failed + skipped,
                     )
                     // Show what arrived: jump to the New tab when there is something in it.
                     if (r.newChapters > 0u) _tab.value = NEW_TAB

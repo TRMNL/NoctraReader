@@ -21,6 +21,10 @@ How to write an entry:
   chapters. A .cbz or .zip file on its own is a one-chapter series. A cover.jpg in a
   series folder becomes its cover, and a details.json (as Mihon writes it) fills in the
   description, authors and genres. Local series work in your library like any other.
+- Download new chapters automatically. Turn on Settings > Downloads > "Download new
+  chapters", and when a library update finds new chapters of a series you've started
+  reading, they download for offline reading. By default they wait for Wi-Fi; you can
+  allow mobile data too.
 - Library categories. Your library now has a tab for each category, starting with
   Reading, Plan to read and Completed. Long-press series to select them, then tap the
   folder button to put them in categories. A series can be in several. Add, rename,
