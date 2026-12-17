@@ -31,6 +31,9 @@ How to write an entry:
   again to pause. Set the speed in the reader's settings or Settings > Reader.
 - Night filter for reading in the dark. Turn it on in the reader's settings, then set how
   dim and how warm the pages look. It goes darker than your screen's lowest brightness.
+- Nightly builds. Turn on Settings > About > Nightly builds to get new features to try
+  before they reach a release. They may have bugs; turn the switch off to go back to
+  normal releases from the next one.
 
 ### Improved
 

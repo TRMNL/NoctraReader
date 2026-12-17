@@ -35,7 +35,7 @@ class UpdateViewModel(private val container: AppContainer) : ViewModel() {
             val last = io { core.getSetting(KEY_LAST_CHECK)?.toLongOrNull() } ?: 0
             if (now - last < 12 * 3600) return@launch
             io { core.setSetting(KEY_LAST_CHECK, now.toString()) }
-            runCatching { core.checkForUpdate() }.getOrNull()?.let { _state.value = UpdateState.Available(it) }
+            runCatching { core.checkForUpdate(container.settings.nightlyBuilds.value) }.getOrNull()?.let { _state.value = UpdateState.Available(it) }
         }
     }
 
@@ -43,7 +43,7 @@ class UpdateViewModel(private val container: AppContainer) : ViewModel() {
     fun checkNow() {
         viewModelScope.launch {
             _state.value = UpdateState.Checking
-            runCatching { core.checkForUpdate() }
+            runCatching { core.checkForUpdate(container.settings.nightlyBuilds.value) }
                 .onSuccess { info ->
                     _state.value = if (info != null) UpdateState.Available(info) else UpdateState.Idle
                     if (info == null) container.messages.show("You're on the latest version")

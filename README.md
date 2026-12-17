@@ -96,6 +96,7 @@ is picked up by the next Gradle build.
 |---|---|---|
 | `ci.yml` | Push or PR | Update log entry; fmt, clippy, and tests; debug APK |
 | `release.yml` | A `vX.Y.Z` tag | Signed release APKs (per ABI plus universal) on a GitHub Release, with notes from `CHANGELOG.md` |
+| `nightly.yml` | Nightly, and every push to `nightly` | Merges `main` into the `nightly` branch and publishes it as a prerelease `vX.Y.Z-nightly.N` |
 
 **To ship a version**:
 
@@ -112,6 +113,16 @@ git tag v0.2.0 && git push origin v0.2.0
 
 Installed apps check the Releases page at launch (at most every 12 hours) or from
 Settings. They download the `universal` APK and hand it to the system installer.
+
+**Nightly builds.** New features go to the `nightly` branch first: open the feature's
+PR against `nightly`, with its `## Unreleased` lines in `CHANGELOG.md` as usual. Every
+merge there, and a run each night at 02:00 Perth time when something changed, publishes a
+signed prerelease named one patch above the newest release (`0.3.6-nightly.12`). The
+build's "What's new" is the branch's `## Unreleased` section. Apps with *Settings →
+About → Nightly builds* turned on update to these; nobody else sees them. When a feature
+works, open a second PR from the same feature branch to `main`. Nightly users move back
+to normal releases when they turn the switch off and the next release ships. Only the
+five newest nightlies are kept.
 
 **Plugin repository.** Out of the box the app adds
 `https://raw.githubusercontent.com/TRMNL/NoctraReaderPlugins/repo/index.json`, which

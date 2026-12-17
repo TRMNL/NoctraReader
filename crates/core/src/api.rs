@@ -310,9 +310,10 @@ impl NoctraCore {
 
     // ---------------------------------------------------------------- app updates
 
-    pub async fn check_for_update(&self) -> Result<Option<UpdateInfo>> {
-        self.run(|app| async move {
-            crate::updater::check(&app.http, &app.config.update_repo, &app.config.app_version).await
+    /// `nightly`: also offer nightly builds (prereleases), from Settings > About.
+    pub async fn check_for_update(&self, nightly: bool) -> Result<Option<UpdateInfo>> {
+        self.run(move |app| async move {
+            crate::updater::check(&app.http, &app.config.update_repo, &app.config.app_version, nightly).await
         })
         .await
     }

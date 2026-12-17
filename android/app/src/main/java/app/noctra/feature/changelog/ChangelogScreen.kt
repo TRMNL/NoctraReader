@@ -44,7 +44,7 @@ import app.noctra.ui.components.EmptyState
 fun ChangelogScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val releases = remember { Changelog.load(context) }
-    val current = BuildConfig.VERSION_NAME.substringBefore('-')
+    val current = BuildConfig.VERSION_NAME.removeSuffix("-debug")
     Scaffold(
         topBar = {
             TopAppBar(
