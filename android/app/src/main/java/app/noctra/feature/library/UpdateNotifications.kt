@@ -104,7 +104,7 @@ object UpdateNotifications {
         if (chapters.size > 5) style.setSummaryText("+${chapters.size - 5} more")
 
         return NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_noctra)
             .setContentTitle(update.title)
             .setContentText(text)
             .setStyle(style)
@@ -130,7 +130,7 @@ object UpdateNotifications {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_noctra)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(style)
