@@ -1,9 +1,10 @@
 //! The built-in "Local files" source: manga stored on the phone.
 //!
 //! The user picks one folder. Inside it, each sub-folder is a series and each
-//! `.cbz`/`.zip` file or folder of images inside a series is a chapter. A
-//! `.cbz`/`.zip` file straight in the chosen folder is a series of one chapter,
-//! and so is a series folder that holds images directly.
+//! book file or folder of images inside a series is a chapter. A book file
+//! straight in the chosen folder is a series of one chapter, and so is a series
+//! folder that holds images directly. Book files are comic archives (`.cbz`,
+//! `.zip`, `.cbr`, `.rar`) and EPUBs of pictures.
 //!
 //! ```text
 //! Manga/
@@ -11,8 +12,9 @@
 //!     cover.jpg            (optional; otherwise the first page is the cover)
 //!     details.json         (optional, Mihon format: title, author, description, genre, status)
 //!     Chapter 1.cbz
-//!     Chapter 2/001.jpg …
-//!   Single Volume.cbz
+//!     Chapter 2.cbr
+//!     Chapter 3/001.jpg …
+//!   Single Volume.epub
 //! ```
 //!
 //! The app owns the folder (Android hands out access to it as a document tree),
@@ -21,19 +23,25 @@
 //! again keeps the library. Page and cover URLs use the `local://` scheme and
 //! are read by [`LocalSource::read_image`].
 
+mod epub;
+mod rar;
+
 use crate::error::{CoreError, Result};
 use crate::imaging;
 use crate::model::SourceItem;
 use noctra_plugin_api::{ChapterEntry, MangaDetails, MangaEntry, MangaPage, PageEntry, PublishStatus, Request};
 use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use rar::RarBook;
 use std::cmp::Ordering;
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
 
 pub const LOCAL_SOURCE_ID: &str = "local";
 pub const LOCAL_SCHEME: &str = "local://";
-const ARCHIVES: &[&str] = &["cbz", "zip"];
+/// Archives of pictures. A file is read by what it holds, so a `.cbr` that is really a ZIP still opens.
+const ARCHIVES: &[&str] = &["cbz", "zip", "cbr", "rar", "epub"];
 const IMAGES: &[&str] = &["jpg", "jpeg", "png", "webp", "gif"];
 /// Largest page read out of an archive; anything bigger is not a manga page.
 const MAX_PAGE_BYTES: u64 = 64 * 1024 * 1024;
@@ -65,14 +73,44 @@ pub trait LocalStorage: Send + Sync {
 #[derive(Default)]
 pub struct LocalSource {
     storage: RwLock<Option<Arc<dyn LocalStorage>>>,
-    /// The archive pages were last read from: readers go through a chapter page by page.
-    open_archive: Mutex<Option<(String, zip::ZipArchive<File>)>>,
+    /// A cache folder for unpacking solid RAR archives; `None` decodes page by page.
+    scratch: RwLock<Option<PathBuf>>,
+    /// The book pages were last read from: readers go through a chapter page by page.
+    open_book: Mutex<Option<OpenBook>>,
+}
+
+struct OpenBook {
+    path: String,
+    /// Picture entries, in reading order.
+    pages: Vec<String>,
+    kind: BookKind,
+    /// Title, authors and so on, for an EPUB.
+    epub: Option<epub::Epub>,
+}
+
+enum BookKind {
+    Zip(zip::ZipArchive<File>),
+    Rar(Arc<RarBook>),
+}
+
+/// What reading an entry needs once the book's lock is let go.
+enum Entry {
+    Read(Vec<u8>),
+    /// RAR members decode outside the lock, so one slow page doesn't hold up the rest.
+    Rar(Arc<RarBook>, Vec<String>),
 }
 
 impl LocalSource {
     pub fn set_storage(&self, storage: Arc<dyn LocalStorage>) {
         *self.storage.write().unwrap_or_else(|p| p.into_inner()) = Some(storage);
-        self.forget_archive();
+        self.forget_book();
+    }
+
+    /// Where solid RAR archives are unpacked while they're read. Clears what an
+    /// earlier run left there.
+    pub fn set_scratch_dir(&self, dir: PathBuf) {
+        let _ = std::fs::remove_dir_all(&dir);
+        *self.scratch.write().unwrap_or_else(|p| p.into_inner()) = Some(dir);
     }
 
     fn storage(&self) -> Result<Arc<dyn LocalStorage>> {
@@ -83,8 +121,9 @@ impl LocalSource {
             .ok_or_else(|| CoreError::Source { reason: "Local files aren't available".into() })
     }
 
-    fn forget_archive(&self) {
-        *self.open_archive.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    fn forget_book(&self) {
+        let old = self.open_book.lock().unwrap_or_else(|p| p.into_inner()).take();
+        drop(old); // outside the lock: dropping a RAR book stops its unpacking
     }
 
     /// The source as the Browse list shows it, while a folder is chosen.
@@ -115,7 +154,7 @@ impl LocalSource {
             Request::Chapters { key } => serde_json::to_value(self.chapters(&key)?)?,
             Request::Pages { chapter_key } => {
                 // The chapter may have changed on disk since it was last opened.
-                self.forget_archive();
+                self.forget_book();
                 serde_json::to_value(self.pages(&chapter_key)?)?
             }
         };
@@ -137,7 +176,7 @@ impl LocalSource {
         let mut found: Vec<LocalFile> = self
             .list("")?
             .into_iter()
-            .filter(|f| !hidden(&f.name) && (f.is_dir || is_archive(&f.name)))
+            .filter(|f| !hidden(&f.name) && (f.is_dir || is_book(&f.name)))
             .filter(|f| query.is_empty() || title_of(f).to_lowercase().contains(&query))
             .collect();
         match order {
@@ -156,11 +195,25 @@ impl LocalSource {
         let name = file_name(key);
         let mut details = MangaDetails {
             key: key.to_owned(),
-            title: if is_archive(name) { stem(name).to_owned() } else { name.to_owned() },
+            title: title_of_name(name),
             cover_url: Some(cover_url(key)),
             ..Default::default()
         };
-        if !is_archive(key)
+        if is_epub_name(key) {
+            // A book on its own: its own title, authors and blurb.
+            match self.with_book(key, |book| Ok(book.epub.take())) {
+                Ok(Some(epub)) => {
+                    if let Some(title) = epub.title {
+                        details.title = title;
+                    }
+                    details.authors = epub.authors;
+                    details.description = epub.description;
+                    details.genres = epub.subjects;
+                }
+                Ok(None) => {}
+                Err(e) => log::warn!("couldn't read the details of {key}: {e}"),
+            }
+        } else if !is_book(key)
             && let Some(file) = self.list(key)?.into_iter().find(|f| f.name.eq_ignore_ascii_case("details.json"))
         {
             let bytes = self.read_file(&join(key, &file.name))?;
@@ -185,7 +238,7 @@ impl LocalSource {
                 key,
             }
         };
-        if is_archive(key) {
+        if is_book(key) {
             let file = self
                 .list(parent(key))?
                 .into_iter()
@@ -196,7 +249,7 @@ impl LocalSource {
         let files = self.list(key)?;
         let mut chapters: Vec<(&LocalFile, String)> = files
             .iter()
-            .filter(|f| !hidden(&f.name) && (f.is_dir || is_archive(&f.name)))
+            .filter(|f| !hidden(&f.name) && (f.is_dir || is_book(&f.name)))
             .map(|f| (f, join(key, &f.name)))
             .collect();
         chapters.sort_by(|a, b| natural_cmp(&b.0.name, &a.0.name)); // newest first, like online sources
@@ -212,16 +265,18 @@ impl LocalSource {
 
     fn pages(&self, key: &str) -> Result<Vec<PageEntry>> {
         check_path(key)?;
-        let urls: Vec<String> = if is_archive(key) {
-            self.archive_pages(key)?.into_iter().map(|entry| zip_url(key, &entry)).collect()
+        let urls: Vec<String> = if is_book(key) {
+            self.book_pages(key)?.into_iter().map(|entry| page_url(key, &entry)).collect()
         } else {
-            let mut images: Vec<String> =
-                self.list(key)?.into_iter().filter(|f| !f.is_dir && is_image(&f.name)).map(|f| f.name).collect();
-            images.sort_by(|a, b| natural_cmp(a, b));
-            images.iter().map(|name| file_url(&join(key, name))).collect()
+            self.folder_images(key)?.iter().map(|name| file_url(&join(key, name))).collect()
         };
         if urls.is_empty() {
-            return Err(CoreError::Source { reason: format!("No pages found in {}", file_name(key)) });
+            let reason = if is_epub_name(key) {
+                format!("{} has no pictures. Noctra reads comics and manga, not text-only books.", file_name(key))
+            } else {
+                format!("No pages found in {}", file_name(key))
+            };
+            return Err(CoreError::Source { reason });
         }
         Ok(urls
             .into_iter()
@@ -230,30 +285,60 @@ impl LocalSource {
             .collect())
     }
 
-    /// The image entries of an archive, in reading order.
-    fn archive_pages(&self, path: &str) -> Result<Vec<String>> {
-        self.with_archive(path, |zip| {
+    /// The images straight inside a folder, in reading order.
+    fn folder_images(&self, path: &str) -> Result<Vec<String>> {
+        let mut images: Vec<String> =
+            self.list(path)?.into_iter().filter(|f| !f.is_dir && is_image(&f.name)).map(|f| f.name).collect();
+        images.sort_by(|a, b| natural_cmp(a, b));
+        Ok(images)
+    }
+
+    /// The picture entries of a book file, in reading order.
+    fn book_pages(&self, path: &str) -> Result<Vec<String>> {
+        self.with_book(path, |book| Ok(book.pages.clone()))
+    }
+
+    fn with_book<T>(&self, path: &str, f: impl FnOnce(&mut OpenBook) -> Result<T>) -> Result<T> {
+        let mut slot = self.open_book.lock().unwrap_or_else(|p| p.into_inner());
+        if slot.as_ref().is_none_or(|open| open.path != path) {
+            let old = slot.take();
+            drop(old);
+            *slot = Some(self.open_book_file(path)?);
+        }
+        f(slot.as_mut().expect("just opened"))
+    }
+
+    /// Opens a comic archive or EPUB, going by what the file holds rather than its name.
+    fn open_book_file(&self, path: &str) -> Result<OpenBook> {
+        let name = file_name(path);
+        let mut file = self.open(path)?;
+        let mut magic = [0u8; 8];
+        let read = read_up_to(&mut file, &mut magic)?;
+        file.seek(SeekFrom::Start(0))?;
+        let magic = &magic[..read];
+        if magic.starts_with(b"Rar!\x1a\x07") {
+            let scratch = self.scratch.read().unwrap_or_else(|p| p.into_inner()).clone();
+            let rar = RarBook::open(file, name, scratch)?;
+            let mut pages: Vec<String> =
+                rar.names().filter(|n| is_image(n) && !n.split('/').any(hidden)).map(str::to_owned).collect();
+            pages.sort_by(|a, b| natural_cmp(a, b));
+            return Ok(OpenBook { path: path.to_owned(), pages, kind: BookKind::Rar(Arc::new(rar)), epub: None });
+        }
+        let mut zip = zip::ZipArchive::new(file)
+            .map_err(|e| CoreError::Source { reason: format!("{name} isn't a readable archive: {e}") })?;
+        let (pages, epub) = if is_epub_name(path) || epub::is_epub(&mut zip) {
+            let mut book = epub::read(&mut zip, name)?;
+            (std::mem::take(&mut book.pages), Some(book))
+        } else {
             let mut names: Vec<String> = zip
                 .file_names()
                 .filter_map(|n| n.ok().map(|n| n.into_owned()))
                 .filter(|n| !n.ends_with('/') && is_image(n) && !n.split('/').any(hidden))
                 .collect();
             names.sort_by(|a, b| natural_cmp(a, b));
-            Ok(names)
-        })
-    }
-
-    fn with_archive<T>(&self, path: &str, f: impl FnOnce(&mut zip::ZipArchive<File>) -> Result<T>) -> Result<T> {
-        let mut slot = self.open_archive.lock().unwrap_or_else(|p| p.into_inner());
-        if slot.as_ref().is_none_or(|(open, _)| open != path) {
-            *slot = None;
-            let zip = zip::ZipArchive::new(self.open(path)?).map_err(|e| CoreError::Source {
-                reason: format!("{} isn't a readable archive: {e}", file_name(path)),
-            })?;
-            *slot = Some((path.to_owned(), zip));
-        }
-        let (_, zip) = slot.as_mut().expect("just opened");
-        f(zip)
+            (names, None)
+        };
+        Ok(OpenBook { path: path.to_owned(), pages, kind: BookKind::Zip(zip), epub })
     }
 
     fn open(&self, path: &str) -> Result<File> {
@@ -271,13 +356,20 @@ impl LocalSource {
         Ok(bytes)
     }
 
-    fn read_entry(&self, archive: &str, entry: &str) -> Result<Vec<u8>> {
-        self.with_archive(archive, |zip| {
-            let file = zip.by_name(entry).map_err(|e| CoreError::not_found(format!("{entry} in {archive}: {e}")))?;
-            let mut bytes = Vec::with_capacity(file.size().min(MAX_PAGE_BYTES) as usize);
-            file.take(MAX_PAGE_BYTES).read_to_end(&mut bytes)?;
-            Ok(bytes)
-        })
+    fn read_entry(&self, book: &str, entry: &str) -> Result<Vec<u8>> {
+        let found = self.with_book(book, |open| match &mut open.kind {
+            BookKind::Zip(zip) => {
+                let file = zip.by_name(entry).map_err(|e| CoreError::not_found(format!("{entry} in {book}: {e}")))?;
+                let mut bytes = Vec::with_capacity(file.size().min(MAX_PAGE_BYTES) as usize);
+                file.take(MAX_PAGE_BYTES).read_to_end(&mut bytes)?;
+                Ok(Entry::Read(bytes))
+            }
+            BookKind::Rar(rar) => Ok(Entry::Rar(rar.clone(), open.pages.clone())),
+        })?;
+        match found {
+            Entry::Read(bytes) => Ok(bytes),
+            Entry::Rar(rar, pages) => rar.read(entry, &pages),
+        }
     }
 
     /// The image a `local://` URL points to, or `None` for any other URL.
@@ -287,7 +379,8 @@ impl LocalSource {
         let result = (|| {
             let bytes = match rest.split('/').collect::<Vec<_>>().as_slice() {
                 ["file", path] => self.read_file(&decode(path)?)?,
-                ["zip", archive, entry] => self.read_entry(&decode(archive)?, &decode(entry)?)?,
+                // `zip` is the address older versions gave archive pages.
+                ["page" | "zip", book, entry] => self.read_entry(&decode(book)?, &decode_entry(entry)?)?,
                 ["cover", series] => self.cover(&decode(series)?)?,
                 _ => return Err(CoreError::invalid(format!("bad local address {url}"))),
             };
@@ -300,7 +393,7 @@ impl LocalSource {
     /// A `cover.*` image in the series folder, else the first page of its first chapter.
     fn cover(&self, series: &str) -> Result<Vec<u8>> {
         check_path(series)?;
-        if !is_archive(series) {
+        if !is_book(series) {
             let files = self.list(series)?;
             if let Some(cover) =
                 files.iter().find(|f| !f.is_dir && is_image(&f.name) && stem(&f.name).eq_ignore_ascii_case("cover"))
@@ -310,16 +403,13 @@ impl LocalSource {
         }
         let first =
             self.chapters(series)?.pop().ok_or_else(|| CoreError::not_found(format!("chapters of {series}")))?;
-        if is_archive(&first.key) {
-            let page = self.archive_pages(&first.key)?.into_iter().next();
-            let page = page.ok_or_else(|| CoreError::not_found(format!("pages of {}", first.key)))?;
+        let no_pages = || CoreError::not_found(format!("pages of {}", first.key));
+        if is_book(&first.key) {
+            let page = self.book_pages(&first.key)?.into_iter().next().ok_or_else(no_pages)?;
             self.read_entry(&first.key, &page)
         } else {
-            let mut images: Vec<String> =
-                self.list(&first.key)?.into_iter().filter(|f| !f.is_dir && is_image(&f.name)).map(|f| f.name).collect();
-            images.sort_by(|a, b| natural_cmp(a, b));
-            let page = images.first().ok_or_else(|| CoreError::not_found(format!("pages of {}", first.key)))?;
-            self.read_file(&join(&first.key, page))
+            let page = self.folder_images(&first.key)?.into_iter().next().ok_or_else(no_pages)?;
+            self.read_file(&join(&first.key, &page))
         }
     }
 }
@@ -397,12 +487,29 @@ fn decode(s: &str) -> Result<String> {
     Ok(path)
 }
 
+/// An entry name inside an archive: any name, since nothing outside the archive is reached through it.
+fn decode_entry(s: &str) -> Result<String> {
+    Ok(percent_decode_str(s).decode_utf8().map_err(|_| CoreError::invalid("bad local address"))?.into_owned())
+}
+
+/// Reads until `buf` is full or the file ends; returns how much was read.
+fn read_up_to(file: &mut File, buf: &mut [u8]) -> Result<usize> {
+    let mut read = 0;
+    while read < buf.len() {
+        match file.read(&mut buf[read..])? {
+            0 => break,
+            n => read += n,
+        }
+    }
+    Ok(read)
+}
+
 fn file_url(path: &str) -> String {
     format!("{LOCAL_SCHEME}file/{}", encode(path))
 }
 
-fn zip_url(archive: &str, entry: &str) -> String {
-    format!("{LOCAL_SCHEME}zip/{}/{}", encode(archive), encode(entry))
+fn page_url(book: &str, entry: &str) -> String {
+    format!("{LOCAL_SCHEME}page/{}/{}", encode(book), encode(entry))
 }
 
 fn cover_url(series: &str) -> String {
@@ -446,6 +553,15 @@ fn is_archive(name: &str) -> bool {
     extension(name).is_some_and(|e| ARCHIVES.contains(&e.as_str()))
 }
 
+fn is_epub_name(name: &str) -> bool {
+    extension(name).is_some_and(|e| e == "epub")
+}
+
+/// A file that is a chapter on its own: an archive or an EPUB.
+fn is_book(name: &str) -> bool {
+    is_archive(name)
+}
+
 fn is_image(name: &str) -> bool {
     extension(name).is_some_and(|e| IMAGES.contains(&e.as_str()))
 }
@@ -455,7 +571,7 @@ fn hidden(name: &str) -> bool {
 }
 
 fn title_of_name(name: &str) -> String {
-    if is_archive(name) { stem(name).to_owned() } else { name.to_owned() }
+    if is_book(name) { stem(name).to_owned() } else { name.to_owned() }
 }
 
 fn title_of(file: &LocalFile) -> String {
@@ -580,6 +696,52 @@ mod tests {
         }
     }
 
+    fn write_cbr(path: &Path, pages: &[(&str, u8)], solid: bool) {
+        let mut rar = rars::Builder::new(rars::ArchiveVersion::Rar50).solid(solid);
+        rar.add_bytes(b"ComicInfo.xml".to_vec(), b"<ComicInfo/>".to_vec(), None, None).unwrap();
+        for (name, shade) in pages {
+            rar.add_bytes(name.as_bytes().to_vec(), png(*shade), None, None).unwrap();
+        }
+        std::fs::write(path, rar.to_bytes().unwrap()).unwrap();
+    }
+
+    /// An EPUB whose spine puts the pages in a different order than their names.
+    fn write_epub(path: &Path, pages: &[(&str, u8)], text_only: bool) {
+        let mut zip = zip::ZipWriter::new(File::create(path).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        let mut add = |name: &str, bytes: &[u8]| {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(bytes).unwrap();
+        };
+        add("mimetype", b"application/epub+zip");
+        add(
+            "META-INF/container.xml",
+            br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+            <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#,
+        );
+        let mut manifest = String::new();
+        let mut spine = String::new();
+        for (i, (name, shade)) in pages.iter().enumerate() {
+            let body = if text_only {
+                "<p>Once upon a time&nbsp;…</p>".to_owned()
+            } else {
+                format!(r#"<div><img src="../images/{name}" alt=""/></div>"#)
+            };
+            add(&format!("OEBPS/text/s{i}.xhtml"), format!("<html><body>{body}</body></html>").as_bytes());
+            add(&format!("OEBPS/images/{name}"), &png(*shade));
+            manifest += &format!(r#"<item id="s{i}" href="text/s{i}.xhtml" media-type="application/xhtml+xml"/>"#);
+            spine += &format!(r#"<itemref idref="s{i}"/>"#);
+        }
+        let opf = format!(
+            r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+            <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Moon Book</dc:title>
+            <dc:creator>C. Author</dc:creator><dc:description>&lt;p&gt;A &lt;b&gt;tale&lt;/b&gt;.&lt;/p&gt;</dc:description>
+            <dc:subject>Fantasy</dc:subject></metadata><manifest>{manifest}</manifest><spine>{spine}</spine></package>"#
+        );
+        add("OEBPS/content.opf", opf.as_bytes());
+        zip.finish().unwrap();
+    }
+
     fn png(shade: u8) -> Vec<u8> {
         let img = image::RgbImage::from_pixel(2, 3, image::Rgb([shade, shade, shade]));
         let mut out = std::io::Cursor::new(Vec::new());
@@ -694,6 +856,63 @@ mod tests {
         assert!(local.read_image(&file_url("../secret.png")).unwrap().is_err());
         assert!(local.read_image(&format!("{LOCAL_SCHEME}file/%2Fetc%2Fpasswd")).unwrap().is_err());
         assert!(local.handle(Request::Chapters { key: "Blue Sky/../..".into() }).is_err());
+    }
+
+    fn page_shades(local: &LocalSource, chapter: &str) -> Vec<u8> {
+        let pages: Vec<PageEntry> = call(local, Request::Pages { chapter_key: chapter.into() });
+        pages.iter().map(|p| shade(&local.read_image(&p.url).unwrap().unwrap())).collect()
+    }
+
+    #[test]
+    fn reads_cbr_and_epub() {
+        let (dir, local) = source();
+        let root = dir.path();
+        let series = root.join("Night Train");
+        std::fs::create_dir_all(&series).unwrap();
+        write_cbr(&series.join("Chapter 1.cbr"), &[("p10.png", 10), ("p2.png", 2), ("p1.png", 1)], false);
+        write_cbr(&series.join("Chapter 2.cbr"), &[("b.png", 22), ("a.png", 21)], true);
+        // A .cbr that is really a ZIP, which happens a lot.
+        write_cbz(&series.join("Chapter 3.cbr"), &[("1.png", 31)]);
+        write_epub(&series.join("Chapter 4.epub"), &[("z.png", 41), ("a.png", 42)], false);
+        write_epub(&root.join("Moon Book.epub"), &[("cover.png", 90), ("p1.png", 91)], false);
+        write_epub(&root.join("Novel.epub"), &[("x.png", 1)], true);
+
+        let page: MangaPage = call(&local, Request::Popular { page: 1 });
+        let titles: Vec<&str> = page.items.iter().map(|m| m.title.as_str()).collect();
+        assert_eq!(titles, ["Blue Sky", "Loose Pages", "Moon Book", "Night Train", "Novel", "One Shot"]);
+
+        let chapters: Vec<ChapterEntry> = call(&local, Request::Chapters { key: "Night Train".into() });
+        let numbers: Vec<Option<f64>> = chapters.iter().map(|c| c.number).collect();
+        assert_eq!(numbers, [Some(4.0), Some(3.0), Some(2.0), Some(1.0)]);
+
+        assert_eq!(page_shades(&local, "Night Train/Chapter 1.cbr"), [1, 2, 10]);
+        assert_eq!(page_shades(&local, "Night Train/Chapter 3.cbr"), [31]);
+        assert_eq!(page_shades(&local, "Night Train/Chapter 4.epub"), [41, 42], "spine order, not name order");
+        // Solid archives decode page by page without a scratch folder, and unpack in one pass with one.
+        assert_eq!(page_shades(&local, "Night Train/Chapter 2.cbr"), [21, 22]);
+        let scratch = tempfile::tempdir().unwrap();
+        local.set_scratch_dir(scratch.path().join("local"));
+        assert_eq!(page_shades(&local, "Night Train/Chapter 2.cbr"), [21, 22]);
+        assert_eq!(page_shades(&local, "Night Train/Chapter 1.cbr"), [1, 2, 10]);
+        assert!(
+            std::fs::read_dir(scratch.path().join("local")).unwrap().next().is_none(),
+            "moving on cleans up the unpacked pages"
+        );
+
+        let details: MangaDetails = call(&local, Request::Details { key: "Moon Book.epub".into() });
+        assert_eq!(details.title, "Moon Book");
+        assert_eq!(details.authors, ["C. Author"]);
+        assert_eq!(details.description.as_deref(), Some("A tale."));
+        assert_eq!(details.genres, ["Fantasy"]);
+
+        let covers: Vec<u8> = ["Night Train", "Moon Book.epub"]
+            .iter()
+            .map(|key| shade(&local.read_image(&cover_url(key)).unwrap().unwrap()))
+            .collect();
+        assert_eq!(covers, [1, 90]);
+
+        let novel = local.handle(Request::Pages { chapter_key: "Novel.epub".into() }).unwrap_err();
+        assert!(novel.to_string().contains("not text-only books"), "{novel}");
     }
 
     #[test]
