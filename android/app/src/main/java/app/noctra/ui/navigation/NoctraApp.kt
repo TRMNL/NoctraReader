@@ -55,6 +55,7 @@ import app.noctra.feature.details.DetailsScreen
 import app.noctra.feature.history.HistoryScreen
 import app.noctra.feature.library.LibraryScreen
 import app.noctra.feature.reader.ReaderScreen
+import app.noctra.ui.theme.CoverColors
 import app.noctra.feature.settings.SettingsScreen
 import app.noctra.feature.stats.StatsScreen
 import app.noctra.feature.themes.ThemesScreen
@@ -195,13 +196,17 @@ private fun NoctraNavHost(nav: NavHostController) {
             )
         }
         composable<Route.Details> { entry ->
-            DetailsScreen(
-                mangaId = entry.toRoute<Route.Details>().mangaId,
-                onBack = nav::popBackStack,
-                onRead = { nav.navigate(Route.Reader(it)) },
-                onOpenWebView = openWebView,
-                onMigrate = { id, title -> nav.navigate(Route.Migrate(id, title)) },
-            )
+            val mangaId = entry.toRoute<Route.Details>().mangaId
+            // Accent colours follow the cover (Settings > Appearance > Cover colors).
+            CoverColors(mangaId) {
+                DetailsScreen(
+                    mangaId = mangaId,
+                    onBack = nav::popBackStack,
+                    onRead = { nav.navigate(Route.Reader(it)) },
+                    onOpenWebView = openWebView,
+                    onMigrate = { id, title -> nav.navigate(Route.Migrate(id, title)) },
+                )
+            }
         }
         composable<Route.Migrate> { entry ->
             val route = entry.toRoute<Route.Migrate>()

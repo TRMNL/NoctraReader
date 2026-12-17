@@ -28,6 +28,9 @@ import kotlinx.coroutines.withContext
 data class ReaderState(
     val chapter: Chapter? = null,
     val mangaTitle: String = "",
+    /** The series' cover, for tinting the menu with its colour. */
+    val coverUrl: String? = null,
+    val sourceId: String? = null,
     val pages: Loadable<List<PageRef>> = Loadable.Loading,
     val current: Int = 0,
     /** Older chapter (previous in reading order). */
@@ -92,6 +95,8 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
                     it.copy(
                         chapter = chapter,
                         mangaTitle = manga.manga.title,
+                        coverUrl = manga.manga.coverUrl,
+                        sourceId = manga.manga.sourceId,
                         nextId = manga.chapters.getOrNull(i - 1)?.id,
                         previousId = manga.chapters.getOrNull(i + 1)?.id,
                         startPage = if (chapter.read) 0 else chapter.lastPage.toInt(),

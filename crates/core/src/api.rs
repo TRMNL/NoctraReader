@@ -230,6 +230,16 @@ impl NoctraCore {
         imaging::content_bounds(&rgba, width, height)
     }
 
+    /// The accent colour of a cover image (`0xAARRGGBB`), or `None` when the
+    /// cover has too little colour. Uses the cached image when there is one.
+    pub async fn cover_accent(&self, url: String, source_id: Option<String>) -> Result<Option<u32>> {
+        self.run(move |app| async move {
+            let bytes = app.image_bytes(&url, source_id.as_deref()).await?;
+            tokio::task::spawn_blocking(move || imaging::accent_color(&bytes)).await?
+        })
+        .await
+    }
+
     pub async fn image_bytes(&self, url: String, source_id: Option<String>) -> Result<Vec<u8>> {
         self.run(move |app| async move { app.image_bytes(&url, source_id.as_deref()).await }).await
     }
