@@ -151,6 +151,14 @@ pub struct Manga {
     pub details_fetched_at: Option<i64>,
 }
 
+/// A library entry that looks like the same series as one being added.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct LibraryDuplicate {
+    pub manga: Manga,
+    /// Its source's name, or the source id if that source is no longer installed.
+    pub source_name: String,
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Chapter {
     pub id: i64,

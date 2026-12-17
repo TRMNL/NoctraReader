@@ -1,5 +1,6 @@
 package app.noctra.feature.browse
 
+import app.noctra.ui.components.migratedMessage
 import app.noctra.ui.components.TopBarInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
@@ -102,11 +103,7 @@ class GlobalSearchViewModel(private val container: AppContainer) : ViewModel() {
     /** Moves [fromMangaId] to [card]; returns the new series' id, or null after showing the error. */
     suspend fun migrate(fromMangaId: Long, card: MangaCard, keepOld: Boolean): Long? =
         runCatching { core.migrateManga(fromMangaId, card, keepOld) }
-            .onSuccess { r ->
-                val progress = r.chaptersMatched + r.chaptersMarkedRead
-                val tracks = if (r.tracksMoved > 0u) ", tracking kept" else ""
-                container.messages.show("Migrated: progress kept for $progress chapters$tracks")
-            }
+            .onSuccess { container.messages.show(migratedMessage(it)) }
             .onFailure { container.messages.show(it.userMessage()) }
             .getOrNull()?.mangaId
 
