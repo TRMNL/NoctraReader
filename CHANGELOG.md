@@ -16,6 +16,11 @@ How to write an entry:
 
 ### New
 
+- Crash reports. If Noctra ever crashes, it saves what went wrong and sends a report to
+  GitHub the next time you open it, so the crash can be found and fixed. A report has the
+  error, the app version and your phone model, and nothing from your library. See your
+  crash logs under More > About > "Crash logs", and turn sending off in
+  More > Security and privacy > "Send crash reports".
 - Tablet and foldable layouts. On a wide screen held sideways, paged mode shows two
   pages side by side like an open book (the cover stays on its own so the rest pair up
   the way they were printed, and double-page art gets the whole screen). Pick when it

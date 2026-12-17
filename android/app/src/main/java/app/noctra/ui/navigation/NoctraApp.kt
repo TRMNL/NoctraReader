@@ -59,6 +59,8 @@ import app.noctra.NoctraApplication
 import app.noctra.feature.browse.GlobalSearchScreen
 import app.noctra.feature.changelog.ChangelogScreen
 import app.noctra.feature.changelog.WhatsNewPrompt
+import app.noctra.feature.crash.CrashPrompt
+import app.noctra.feature.crash.CrashReporter
 import app.noctra.feature.browse.SourceScreen
 import app.noctra.feature.browse.BrowseScreen
 import app.noctra.feature.details.DetailsScreen
@@ -159,9 +161,17 @@ fun NoctraApp(navController: NavHostController = rememberNavController()) {
         }
     }
 
-    // "What's new" after an update first; the update check waits until it is closed.
+    // Crash logs say which screen a crash happened on.
+    LaunchedEffect(navController) {
+        navController.currentBackStackEntryFlow.collect { entry ->
+            CrashReporter.breadcrumb = entry.destination.route.orEmpty().substringAfterLast('.').substringBefore('/')
+        }
+    }
+
+    // "What's new" after an update first, then a crash from last time, then the update check.
     val showingWhatsNew = WhatsNewPrompt(onOpenLog = { navController.navigate(Route.Changelog) })
-    if (!showingWhatsNew) UpdatePrompt()
+    val showingCrash = !showingWhatsNew && CrashPrompt()
+    if (!showingWhatsNew && !showingCrash) UpdatePrompt()
 }
 
 /** A slim reminder above the tabs while incognito mode is on. */
