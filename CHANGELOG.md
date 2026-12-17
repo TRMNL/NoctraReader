@@ -16,6 +16,11 @@ How to write an entry:
 
 ### New
 
+- Reading stats. See how many chapters you've read, how long you've spent reading, your
+  reading streaks and your most read series, for each year or for all time. Each year
+  gets a recap with your busiest month and top genres. Open it from the chart button in
+  History, or from More > Reading stats. Chapters you finished before this update count
+  too; reading time is counted from now on.
 - Library categories. Your library now has a tab for each category, starting with
   Reading, Plan to read and Completed. Long-press series to select them, then tap the
   folder button to put them in categories. A series can be in several. Add, rename,

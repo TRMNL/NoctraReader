@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.outlined.ChromeReaderMode
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Storage
@@ -101,12 +102,12 @@ private enum class SettingsPage(val title: String, val summary: String, val icon
 
 /** The "More" tab: settings grouped into pages. */
 @Composable
-fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit) {
+fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit, onOpenStats: () -> Unit) {
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     BackHandler(enabled = page != null) { page = null }
     AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "settings") { current ->
         if (current == null) {
-            SettingsHome(onOpen = { page = it })
+            SettingsHome(onOpen = { page = it }, onOpenStats = onOpenStats)
         } else {
             SettingsPageScaffold(current.title, onBack = { page = null }) {
                 when (current) {
@@ -125,9 +126,15 @@ fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
+private fun SettingsHome(onOpen: (SettingsPage) -> Unit, onOpenStats: () -> Unit) {
     Scaffold(topBar = { TopAppBar(windowInsets = TopBarInsets, title = { Text("More") }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.Insights, null, tint = MaterialTheme.colorScheme.primary) },
+                headlineContent = { Text("Reading stats") },
+                supportingContent = { Text("Chapters read, time spent, top series and your yearly recap") },
+                modifier = Modifier.clickable(onClick = onOpenStats),
+            )
             SettingsPage.entries.forEach { page ->
                 ListItem(
                     leadingContent = { Icon(page.icon, null, tint = MaterialTheme.colorScheme.primary) },
