@@ -1,0 +1,25 @@
+{
+  "id": "abyss",
+  "name": "Abyss",
+  "author": "Noctra",
+  "version": "1.0.0",
+  "description": "Deep-sea navy with a cyan glow. Dark only.",
+  "corner_radius": 14,
+  "dark": {
+    "primary": "#3DD8E0",
+    "on_primary": "#00363A",
+    "primary_container": "#004F54",
+    "on_primary_container": "#9CF0F5",
+    "secondary": "#8FB6FF",
+    "secondary_container": "#1B2A47",
+    "tertiary": "#C3A6FF",
+    "background": "#070C17",
+    "on_background": "#DCE5F5",
+    "surface": "#070C17",
+    "on_surface": "#DCE5F5",
+    "surface_container_low": "#0C1322",
+    "surface_container": "#111A2C",
+    "surface_container_high": "#172237",
+    "surface_container_highest": "#1E2B43"
+  }
+}

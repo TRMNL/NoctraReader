@@ -1,0 +1,39 @@
+{
+  "id": "sakura",
+  "name": "Sakura",
+  "author": "Noctra",
+  "version": "1.0.0",
+  "description": "Soft blossom pink on cream, with a plum night mode.",
+  "corner_radius": 18,
+  "light": {
+    "primary": "#C2416B",
+    "on_primary": "#FFFFFF",
+    "primary_container": "#FFD9E2",
+    "on_primary_container": "#3E001D",
+    "secondary": "#74565E",
+    "secondary_container": "#FFD9E2",
+    "tertiary": "#7B5733",
+    "background": "#FFF8F7",
+    "on_background": "#22191B",
+    "surface": "#FFF8F7",
+    "on_surface": "#22191B",
+    "surface_container_lowest": "#FFFFFF",
+    "surface_container_low": "#FCF0F2",
+    "surface_container": "#F7EAEC",
+    "surface_container_high": "#F1E4E6",
+    "surface_container_highest": "#EBDEE1"
+  },
+  "dark": {
+    "primary": "#FFB1C6",
+    "on_primary": "#5E1133",
+    "primary_container": "#7B2949",
+    "on_primary_container": "#FFD9E2",
+    "secondary": "#E3BDC5",
+    "secondary_container": "#5B3F46",
+    "tertiary": "#EFBD94",
+    "background": "#1A1114",
+    "on_background": "#F0DEE1",
+    "surface": "#1A1114",
+    "on_surface": "#F0DEE1"
+  }
+}

@@ -201,12 +201,24 @@ android {
         // Unit tests run on the JVM, where Android classes are stubs: let those return
         // defaults (0, null, false) instead of throwing, so view models can be built.
         unitTests.isReturnDefaultValues = true
+        // Robolectric reads the app's resources and assets (bundled themes) in screenshot tests.
+        unitTests.isIncludeAndroidResources = true
     }
 
     packaging {
         jniLibs.useLegacyPackaging = false // store .so uncompressed and page-aligned
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
+}
+
+// Screenshot tests only run when asked: gradle :app:testDebugUnitTest -Pnoctra.screenshots=true
+// They write the README's pictures to docs/images/screenshots/.
+tasks.withType<Test>().configureEach {
+    val screenshots = (findProperty("noctra.screenshots") as String?) == "true"
+    systemProperty("noctra.screenshots", screenshots.toString())
+    systemProperty("noctra.screenshotDir", rustRoot.resolve("docs/images/screenshots").absolutePath)
+    systemProperty("roborazzi.test.record", "true")
+    if (screenshots) outputs.upToDateWhen { false } else filter { excludeTestsMatching("app.noctra.screenshots.*") }
 }
 
 dependencies {
@@ -238,4 +250,11 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.androidx.work.testing)
+    debugImplementation(libs.compose.ui.test.manifest)
 }
