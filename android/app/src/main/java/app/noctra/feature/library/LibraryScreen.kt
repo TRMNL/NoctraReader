@@ -1,5 +1,6 @@
 package app.noctra.feature.library
 
+import app.noctra.ui.components.TopBarInsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -113,6 +114,7 @@ fun LibraryScreen(onOpenManga: (Long) -> Unit, onRead: (Long) -> Unit, onBrowse:
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             TopAppBar(
+                windowInsets = TopBarInsets,
                 scrollBehavior = scroll,
                 navigationIcon = {
                     if (searching) {

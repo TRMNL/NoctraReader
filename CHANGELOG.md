@@ -12,6 +12,12 @@ How to write an entry:
 - Group items under `### New`, `### Improved` and `### Fixed`.
 - Write each item for readers of the app, not for developers: say what changed for them.
 
+## Unreleased
+
+### Fixed
+
+- Screen titles and menus no longer sit under the clock, battery and camera at the top of the screen.
+
 ## 0.3.5 — 2026-12-17
 
 ### New

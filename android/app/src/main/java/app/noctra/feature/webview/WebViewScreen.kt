@@ -1,5 +1,6 @@
 package app.noctra.feature.webview
 
+import app.noctra.ui.components.TopBarInsets
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.webkit.CookieManager
@@ -69,6 +70,7 @@ fun WebViewScreen(url: String, onDone: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
+                windowInsets = TopBarInsets,
                 navigationIcon = { IconButton(onClick = ::finish) { Icon(Icons.Default.Close, "Close") } },
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 actions = { TextButton(onClick = ::finish) { Text("Done") } },
