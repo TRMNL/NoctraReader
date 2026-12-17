@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import app.noctra.AppContainer
 import app.noctra.NoctraApplication
+import app.noctra.data.DataSaver
 import app.noctra.data.Settings
 import app.noctra.data.UserMessages
 import app.noctra.data.ioDispatcher
@@ -12,6 +13,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -53,12 +55,16 @@ class TestApp(val core: FakeCore = FakeCore(), scope: CoroutineScope) {
     val settings = Settings(core, scope)
 
     val context: Context = mockk(relaxed = true)
+    /** Whether the data saver is on; tests may flip it. */
+    val dataSaverActive = MutableStateFlow(false)
+    val dataSaver: DataSaver = mockk { every { active } returns dataSaverActive }
     val container: AppContainer = mockk {
         every { this@mockk.core } returns this@TestApp.core
         every { this@mockk.settings } returns this@TestApp.settings
         every { this@mockk.messages } returns this@TestApp.messages
         every { this@mockk.context } returns this@TestApp.context
         every { this@mockk.scope } returns scope
+        every { this@mockk.dataSaver } returns this@TestApp.dataSaver
     }
 
     init {

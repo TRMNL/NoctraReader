@@ -5,6 +5,7 @@ mod backup;
 mod categories;
 mod chapters;
 mod kv;
+mod maintenance;
 mod manga;
 mod migrate;
 mod migrations;

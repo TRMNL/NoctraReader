@@ -8,6 +8,10 @@ use crate::plugins::local::LOCAL_SCHEME;
 use noctra_plugin_api::{PageEntry, Request};
 use std::sync::Arc;
 
+/// Widest page the data saver asks for: sharp on phones, too small for nothing.
+const PAGE_MAX_WIDTH: u32 = 1080;
+/// Widest cover the data saver asks for.
+const COVER_MAX_WIDTH: u32 = 400;
 /// Settings key for incognito mode, shared with the app's Settings screen.
 pub const INCOGNITO_KEY: &str = "privacy.incognito";
 
@@ -46,7 +50,13 @@ impl App {
     }
 
     /// The page's encoded image (cached on disk), checked to really be an image.
+    /// While the data saver is on, pages are fetched compressed; see [`Http::image_saving_data`].
     pub async fn page_bytes(&self, page: &PageRef) -> Result<Vec<u8>> {
+        self.fetch_page(page, true).await
+    }
+
+    /// `save_data` false always fetches the original image (for downloads, which are kept).
+    pub(crate) async fn fetch_page(&self, page: &PageRef, save_data: bool) -> Result<Vec<u8>> {
         if let Some(local) = self.local_page_bytes(&page.url).await {
             return local;
         }
@@ -54,7 +64,11 @@ impl App {
             return local;
         }
         let headers: Vec<(String, String)> = page.headers.iter().map(|h| (h.name.clone(), h.value.clone())).collect();
-        let bytes = self.http.image(&page.url, &headers).await?;
+        let bytes = if save_data {
+            self.http.image_saving_data(&page.url, &headers, PAGE_MAX_WIDTH).await?
+        } else {
+            self.http.image(&page.url, &headers).await?
+        };
         imaging::sniff_image(&bytes)?;
         Ok(bytes)
     }
@@ -69,7 +83,7 @@ impl App {
             None => None,
         };
         let headers: Vec<(String, String)> = referer.into_iter().map(|r| ("Referer".to_owned(), r)).collect();
-        self.http.image(url, &headers).await
+        self.http.image_saving_data(url, &headers, COVER_MAX_WIDTH).await
     }
 
     /// Reads a page or cover from the Local files source, if `url` points to one.

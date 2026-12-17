@@ -32,7 +32,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ChromeReaderMode
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.DataSaverOn
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Palette
@@ -104,6 +106,8 @@ private enum class SettingsPage(val title: String, val summary: String, val icon
     Tracking("Tracking", "MyAnimeList, AniList", Icons.Outlined.Sync),
     Security("Security and privacy", "Incognito, app lock, crash reports", Icons.Outlined.Security),
     Storage("Data and storage", "Downloads, backup, cache", Icons.Outlined.Storage),
+    DataSaver("Data saver", "Smaller images and fewer preloaded pages on mobile data", Icons.Outlined.DataSaverOn),
+    Advanced("Advanced", "DNS over HTTPS, user agent, clean-up, logs", Icons.Outlined.Build),
     About("About", "Version, what's new, updates, source code", Icons.Outlined.Info),
 }
 
@@ -124,6 +128,8 @@ fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit, onOpen
                     SettingsPage.Tracking -> TrackingSettings()
                     SettingsPage.Security -> SecuritySettings()
                     SettingsPage.Storage -> StorageSettings()
+                    SettingsPage.DataSaver -> DataSaverSettings()
+                    SettingsPage.Advanced -> AdvancedSettings()
                     SettingsPage.About -> AboutSettings(onOpenChangelog)
                 }
             }
@@ -626,7 +632,7 @@ private fun AboutSettings(onOpenChangelog: () -> Unit) {
  *   (e.g. after a confirmation), true to apply it now.
  */
 @Composable
-private fun SwitchPref(
+internal fun SwitchPref(
     title: String,
     summary: String,
     pref: Settings.Pref<Boolean>,
@@ -650,10 +656,11 @@ private fun SwitchPref(
 }
 
 @Composable
-private fun <T> ChoicePref(
+internal fun <T> ChoicePref(
     title: String,
     pref: Settings.Pref<T>,
     options: List<T>,
+    enabled: Boolean = true,
     onChanged: (T) -> Unit = {},
     label: (T) -> String,
 ) {
@@ -662,7 +669,7 @@ private fun <T> ChoicePref(
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = { Text(label(value)) },
-        modifier = Modifier.clickable { open = true },
+        modifier = Modifier.clickable(enabled = enabled) { open = true },
     )
     if (open) {
         AlertDialog(
@@ -694,7 +701,7 @@ private fun <T> ChoicePref(
     }
 }
 
-private tailrec fun Context.findActivity(): FragmentActivity? = when (this) {
+internal tailrec fun Context.findActivity(): FragmentActivity? = when (this) {
     is FragmentActivity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null

@@ -30,7 +30,7 @@ impl App {
         if tokio::fs::try_exists(&path).await.unwrap_or(false) {
             return Ok(());
         }
-        let bytes = self.page_bytes(page).await?;
+        let bytes = self.fetch_page(page, false).await?;
         tokio::fs::create_dir_all(&dir).await?;
         let tmp = dir.join(format!("{}.part", page.index));
         tokio::fs::write(&tmp, &bytes).await?;

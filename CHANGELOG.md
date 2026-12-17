@@ -100,6 +100,18 @@ How to write an entry:
 - Nightly builds. Turn on Settings > About > Nightly builds to get new features to try
   before they reach a release. They may have bugs; turn the switch off to go back to
   normal releases from the next one.
+- Data saver, under More > Data saver. Turn it on for mobile data only or always: the
+  reader then loads fewer pages ahead. You can also have pages and covers load as smaller
+  images (through the free wsrv.nl image service), at the quality you choose. Downloads
+  keep full quality. The Wi-Fi-only switches for updates and downloads are gathered there too.
+- Advanced settings, under More > Advanced:
+  - DNS over HTTPS (Cloudflare, Google, AdGuard or Quad9), for networks that block or break sites.
+  - A custom user agent, for sites that block the default one.
+  - Clear WebView data, to reset the built-in browser.
+  - Clean up the database: remove series you only browsed.
+  - Reset the reading mode you chose for each series.
+  - Share app logs for a bug report.
+  - Turn off battery optimization, so library updates and downloads keep running.
 
 ### Improved
 
@@ -115,6 +127,7 @@ How to write an entry:
 
 ### Fixed
 
+- Clear cookies now takes effect at once, instead of after restarting the app.
 - Screen titles and menus no longer sit under the clock, battery and camera at the top of the screen.
 
 ## 0.3.5 — 2026-12-17
