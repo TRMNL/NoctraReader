@@ -16,14 +16,20 @@ How to write an entry:
 
 ### New
 
+- Series with chapters found by a library update get a "new" badge on their cover, and a
+  New tab in the library lists them. A chapter stops counting as new once you read it.
+  Turn the badge off under Settings > Library > New chapter badges.
+- "Skip completed series" under Settings > Library leaves series their source marks as
+  completed out of update checks, so checks finish faster.
 - Search filters. Sources that offer them get a Filters button: pick genres, status,
   type and sort order, on their own or together with a title search. Madara and
   MangaThemesia sites have them, with each site's own genre list.
-- More Keiyoushi sites read in Noctra: sites built on ZeistManga, Keyoapp, MangaHub and
-  WPComics now install as sources too.
+- About 40 more of Keiyoushi's sites read in Noctra: sites built on ZeistManga, Keyoapp,
+  MangaHub and WPComics now install as sources, like the Madara and MangaThemesia ones.
 
 ### Improved
 
+- After you check for new chapters and some arrive, the library switches to the New tab.
 - The language picker in Browse > Plugins lists English first and remembers the language
   you picked last.
 

@@ -91,6 +91,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     )
     val updateOnlyOnWifi = boolPref("library.update_wifi_only", false)
     val updateOnlyWhileCharging = boolPref("library.update_charging", false)
+    val updateSkipCompleted = boolPref("library.update_skip_completed", false)
+    val newBadges = boolPref("library.new_badges", true)
 
     // Reader
     val readerMode = enumPref("reader.mode", ReaderMode.Webtoon)

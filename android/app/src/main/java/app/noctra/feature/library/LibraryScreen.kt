@@ -226,6 +226,7 @@ private fun LibraryContent(
     val display by settings.libraryDisplay.flow.collectAsStateWithLifecycle()
     val columns by settings.libraryColumns.flow.collectAsStateWithLifecycle()
     val badges by settings.unreadBadges.flow.collectAsStateWithLifecycle()
+    val newBadges by settings.newBadges.flow.collectAsStateWithLifecycle()
     val unreadOnly by settings.unreadOnly.flow.collectAsStateWithLifecycle()
     val spotlight = app.noctra.ui.theme.LocalThemeLayout.current.spotlightLibrary
     val counts = remember(all) { LibraryFilter.entries.associateWith { f -> all.count(f::matches) } }
@@ -233,6 +234,7 @@ private fun LibraryContent(
         all.filter { filter.matches(it) && (!unreadOnly || it.unreadCount > 0u) }
     }
     val badge = { item: LibraryItem -> item.unreadCount.takeIf { badges && it > 0u }?.toString() }
+    val newBadge = { item: LibraryItem -> item.newCount.takeIf { newBadges && it > 0u }?.let { "$it new" } }
 
     val header: @Composable () -> Unit = {
         Column {
@@ -243,6 +245,7 @@ private fun LibraryContent(
     val empty: @Composable () -> Unit = {
         val (title, text) = when {
             unreadOnly -> "All caught up" to "No series here with unread chapters. Turn off \"Unread only\" to see everything."
+            filter == LibraryFilter.New -> "No new chapters" to "Chapters found when your library is checked for updates show up here until you read them."
             filter == LibraryFilter.Reading -> "Nothing in progress" to "Series you have started and not finished show up here."
             filter == LibraryFilter.Planned -> "Nothing planned" to "Series you have added but not started show up here."
             filter == LibraryFilter.CaughtUp -> "Nothing caught up yet" to "Series where you have read every chapter show up here."
@@ -262,6 +265,7 @@ private fun LibraryContent(
                     sourceId = item.sourceId,
                     subtitle = progressLabel(item),
                     badge = badge(item),
+                    newBadge = newBadge(item),
                     onClick = { onOpenManga(item.mangaId) },
                 )
             }
@@ -278,6 +282,7 @@ private fun LibraryContent(
                     coverUrl = item.coverUrl,
                     sourceId = item.sourceId,
                     badge = badge(item),
+                    newBadge = newBadge(item),
                     titleBelow = display == LibraryDisplay.ComfortableGrid,
                     onClick = { onOpenManga(item.mangaId) },
                 )
