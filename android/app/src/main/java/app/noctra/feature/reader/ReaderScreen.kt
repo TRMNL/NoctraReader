@@ -42,6 +42,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import app.noctra.data.PageScale
+import app.noctra.data.DoublePages
+import app.noctra.ui.components.WidthClass
+import app.noctra.ui.components.isLandscapeWindow
+import app.noctra.ui.components.windowWidthClass
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -153,6 +157,16 @@ fun ReaderScreen(
     val nightFilter by settings.nightFilter.flow.collectAsStateWithLifecycle()
     val filterDim by settings.filterDim.flow.collectAsStateWithLifecycle()
     val filterWarmth by settings.filterWarmth.flow.collectAsStateWithLifecycle()
+    val doublePages by settings.doublePages.flow.collectAsStateWithLifecycle()
+    val coverAlone by settings.coverAlone.flow.collectAsStateWithLifecycle()
+    val landscape = isLandscapeWindow()
+    val widthClass = windowWidthClass()
+    // Auto: tablets, open foldables and phones on their side, whenever the window is landscape.
+    val twoPage = when (doublePages) {
+        DoublePages.On -> true
+        DoublePages.Off -> false
+        DoublePages.Auto -> landscape && widthClass != WidthClass.Compact
+    }
     var overlay by rememberSaveable { mutableStateOf(false) }
     var autoScroll by rememberSaveable { mutableStateOf(false) }
     var editingPageBookmark by rememberSaveable { mutableStateOf(false) }
@@ -199,7 +213,19 @@ fun ReaderScreen(
                             end = end,
                         )
                     }
-                    ReaderMode.PagedLtr, ReaderMode.PagedRtl -> PagedReader(
+                    ReaderMode.PagedLtr, ReaderMode.PagedRtl -> if (twoPage) {
+                        SpreadReader(
+                            vm, count, state.current,
+                            // Each page gets half the screen, so it is decoded at half the width.
+                            (containerWidth / 2).coerceAtLeast(480),
+                            rtl = mode == ReaderMode.PagedRtl,
+                            tapZones = tapZones,
+                            scale = pageScale,
+                            coverAlone = coverAlone,
+                            onTapCenter = { overlay = !overlay },
+                            end = end,
+                        )
+                    } else PagedReader(
                         vm, count, state.current, containerWidth.coerceAtLeast(480),
                         rtl = mode == ReaderMode.PagedRtl,
                         tapZones = tapZones,
@@ -210,7 +236,7 @@ fun ReaderScreen(
                 }
                 if (showPageNumber && !overlay && count > 0) {
                     Text(
-                        "${(state.current + 1).coerceAtMost(count)} / $count",
+                        "${shownPages(state.firstShown, state.current, count)} / $count",
                         color = onPage.copy(alpha = 0.85f),
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier
@@ -393,6 +419,104 @@ private fun PagedReader(
     }
 }
 
+/**
+ * Paged mode with two pages side by side, for wide screens. Pages pair up in
+ * reading order (see [spreadsOf]); a page that turns out to be a double page
+ * when it loads gets a screen to itself, and the reader stays on the same pages.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SpreadReader(
+    vm: ReaderViewModel,
+    count: Int,
+    startPage: Int,
+    width: Int,
+    rtl: Boolean,
+    tapZones: TapZones,
+    scale: PageScale,
+    coverAlone: Boolean,
+    onTapCenter: () -> Unit,
+    end: @Composable () -> Unit,
+) {
+    val wide by vm.widePages.collectAsStateWithLifecycle()
+    val spreads = remember(count, wide, coverAlone) { spreadsOf(count, wide, coverAlone) }
+    // The grouping the pager shows; it moves to [spreads] together with the position, below.
+    var shown by remember { mutableStateOf(spreads) }
+    val pager = rememberPagerState(initialPage = spreadIndexOf(spreads, startPage)) { shown.size + 1 }
+    LaunchedEffect(spreads) {
+        val old = shown
+        if (old == spreads) return@LaunchedEffect
+        // Keep the first page on screen in view (or stay on the chapter end).
+        val target = old.getOrNull(pager.currentPage)?.let { spreadIndexOf(spreads, it.first()) } ?: spreads.size
+        pager.requestScrollToPage(target)
+        shown = spreads
+    }
+    val scope = rememberCoroutineScope()
+    val turn: (Boolean) -> Unit = { forward ->
+        scope.launch {
+            val target = pager.currentPage + if (forward) 1 else -1
+            if (target in 0..shown.size) pager.animateScrollToPage(target)
+        }
+    }
+    LaunchedEffect(pager) { ReaderKeys.turns.collect(turn) }
+    LaunchedEffect(pager) {
+        snapshotFlow { shown.getOrNull(pager.currentPage) }.distinctUntilChanged().collect { spread ->
+            if (spread != null) vm.onPageChanged(spread.last(), width, firstShown = spread.first())
+        }
+    }
+    LaunchedEffect(pager) { vm.jumps.collect { pager.scrollToPage(spreadIndexOf(shown, it)) } }
+    HorizontalPager(
+        state = pager,
+        reverseLayout = rtl,
+        beyondViewportPageCount = 1,
+        key = { i -> shown.getOrNull(i)?.first() ?: -1 },
+        modifier = Modifier.fillMaxSize(),
+    ) { index ->
+        val spread = shown.getOrNull(index)
+        if (spread == null) {
+            end()
+        } else {
+            ZoomablePage(
+                onTapEdge = { forward ->
+                    when (tapZones) {
+                        TapZones.Default -> turn(forward)
+                        TapZones.Inverted -> turn(!forward)
+                        TapZones.Off -> onTapCenter()
+                    }
+                },
+                onTapCenter = onTapCenter,
+                rtl = rtl,
+            ) {
+                // Right to left, the earlier page sits on the right, as in the printed book.
+                val ordered = if (rtl) spread.asReversed() else spread
+                if (scale == PageScale.FitWidth) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        Row(Modifier.fillMaxWidth()) {
+                            ordered.forEach { i -> Box(Modifier.weight(1f)) { PageView(vm, i, width, fitHeight = false) } }
+                        }
+                    }
+                } else {
+                    // Both pages fit the screen and meet in the middle, like an open book.
+                    Row(
+                        Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ordered.forEach { i -> Box(Modifier.weight(1f, fill = false)) { PageView(vm, i, width, fitHeight = true) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** "5" for one page on screen, "5-6" for two (1-based). */
+private fun shownPages(first: Int, last: Int, count: Int): String {
+    val to = (last + 1).coerceAtMost(count)
+    val from = (first + 1).coerceAtMost(to)
+    return if (from < to) "$from-$to" else "$to"
+}
+
 /** Pinch and double-tap zoom; panning is enabled only while zoomed so page swipes keep working. */
 @Composable
 private fun ZoomablePage(
@@ -554,13 +678,13 @@ private fun ReaderOverlay(
             Column(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 // Follows the reader, except while the user is dragging it.
                 var dragging by remember { mutableStateOf<Float?>(null) }
-                val shown = dragging?.toInt() ?: state.current
+                val drag = dragging?.toInt()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { state.previousId?.let(onOpenChapter) }, enabled = state.previousId != null) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous chapter")
                     }
                     Text(
-                        "${(shown + 1).coerceAtMost(total)} / $total",
+                        "${if (drag != null) shownPages(drag, drag, total) else shownPages(state.firstShown, state.current, total)} / $total",
                         style = MaterialTheme.typography.titleMedium,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f),

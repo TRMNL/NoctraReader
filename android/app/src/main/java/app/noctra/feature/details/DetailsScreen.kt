@@ -22,6 +22,11 @@ import app.noctra.ui.components.DuplicateDialog
 import app.noctra.ui.components.statusBarSpace
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -124,16 +129,19 @@ fun DetailsScreen(
     val banner = LocalThemeLayout.current.bannerDetails
     val data = state.data
     Scaffold(contentWindowInsets = WindowInsets(0)) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            // Tablets and open foldables: the series info on the left, its chapters on the right.
+            val wide = maxWidth >= TWO_COLUMN_WIDTH
             when {
                 data == null && state.error != null ->
                     ErrorState(state.error!!, onRetry = vm::refresh, onOpenWebView = onOpenWebView, modifier = Modifier.statusBarSpace().padding(top = 56.dp))
                 data == null -> LoadingState()
                 else -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
                     val chapters = if (state.newestFirst) data.chapters else data.chapters.asReversed()
-                    LazyColumn(Modifier.fillMaxSize(), state = list) {
-                        item(key = "hero") { if (banner) Hero(data.manga) else ClassicHeader(data.manga) }
-                        item(key = "actions") {
+                    // The series' info, above the chapters (or beside them on wide screens).
+                    val header: @Composable () -> Unit = {
+                        Column {
+                            if (banner) Hero(data.manga) else ClassicHeader(data.manga)
                             Actions(
                                 next = state.next,
                                 started = data.chapters.any { it.read || it.lastPage > 0u },
@@ -143,17 +151,15 @@ fun DetailsScreen(
                                 canDownload = data.manga.sourceId != LOCAL_SOURCE_ID,
                                 onTracking = { showTracking = true },
                             )
-                        }
-                        state.error?.let { error ->
-                            item(key = "error") {
+                            state.error?.let { error ->
                                 ErrorState(error, onRetry = vm::refresh, onOpenWebView = onOpenWebView, modifier = Modifier.heightIn(min = 260.dp))
                             }
-                        }
-                        if (state.pageBookmarks.isNotEmpty()) {
-                            item(key = "page-bookmarks") {
+                            if (state.pageBookmarks.isNotEmpty()) {
                                 PageBookmarksRow(state.pageBookmarks, onClick = { showPageBookmarks = true })
                             }
                         }
+                    }
+                    val chapterItems: LazyListScope.() -> Unit = {
                         item(key = "chapters-header") {
                             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("Chapters", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -184,11 +190,30 @@ fun DetailsScreen(
                         }
                         item(key = "end-space") { Spacer(Modifier.height(32.dp)) }
                     }
+                    if (wide) {
+                        Row(Modifier.fillMaxSize()) {
+                            Column(Modifier.weight(0.42f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                                header()
+                                Spacer(Modifier.height(32.dp))
+                            }
+                            LazyColumn(
+                                Modifier.weight(0.58f).fillMaxHeight().statusBarSpace().padding(top = 56.dp),
+                                state = list,
+                                content = chapterItems,
+                            )
+                        }
+                    } else {
+                        LazyColumn(Modifier.fillMaxSize(), state = list) {
+                            item(key = "header") { header() }
+                            chapterItems()
+                        }
+                    }
                 }
             }
             TopButtons(
                 manga = data?.manga,
-                solid = scrolled,
+                // Side by side, the chapters start below the bar, so it can stay clear.
+                solid = scrolled && !wide,
                 plain = !banner,
                 onBack = onBack,
                 onToggleLibrary = vm::toggleLibrary,
@@ -237,6 +262,9 @@ fun DetailsScreen(
 }
 
 /** Back, library and overflow buttons floating over the cover. */
+/** Wide enough for the series info and its chapters side by side. */
+private val TWO_COLUMN_WIDTH = 720.dp
+
 @Composable
 private fun TopButtons(
     manga: Manga?,

@@ -35,6 +35,8 @@ data class ReaderState(
     val sourceId: String? = null,
     val pages: Loadable<List<PageRef>> = Loadable.Loading,
     val current: Int = 0,
+    /** First page on screen; below [current] while two pages are shown side by side. */
+    val firstShown: Int = 0,
     /** Older chapter (previous in reading order). */
     val previousId: Long? = null,
     /** Newer chapter (next in reading order). */
@@ -71,6 +73,10 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
     private val _jumps = MutableSharedFlow<Int>(extraBufferCapacity = 1)
     /** Page jumps requested from the overlay slider. */
     val jumps = _jumps.asSharedFlow()
+
+    private val _widePages = MutableStateFlow<Set<Int>>(emptySet())
+    /** Pages found to be wider than tall (already a two-page spread), as they load. */
+    val widePages = _widePages.asStateFlow()
 
     fun jumpTo(index: Int) {
         _jumps.tryEmit(index)
@@ -111,6 +117,7 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
                         previousId = manga.chapters.getOrNull(i + 1)?.id,
                         startPage = start,
                         current = start,
+                        firstShown = start,
                         seriesMode = seriesMode,
                     )
                 }
@@ -143,7 +150,10 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
                             targetWidth = width,
                             contentBounds = if (trim) { rgba, w, h -> core.contentBounds(rgba, w.toUInt(), h.toUInt()) } else null,
                         )
-                    }.also { cache.put(index, it) }
+                    }.also {
+                        cache.put(index, it)
+                        if (it.aspectRatio > WIDE_PAGE_RATIO) _widePages.update { wide -> wide + index }
+                    }
                 }
             }
         }
@@ -170,10 +180,13 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
         }
     }
 
-    /** Called when the visible page changes: saves progress, prefetches, marks read at the end. */
-    fun onPageChanged(index: Int, width: Int) {
+    /**
+     * Called when the visible page changes: saves progress, prefetches, marks read at the end.
+     * With two pages on screen, [index] is the later one and [firstShown] the earlier.
+     */
+    fun onPageChanged(index: Int, width: Int, firstShown: Int = index) {
         val pages = (_state.value.pages as? Loadable.Ready)?.value ?: return
-        _state.update { it.copy(current = index) }
+        _state.update { it.copy(current = index, firstShown = firstShown) }
         tick()
         if (lastPage >= 0 && index != lastPage) pendingPages++
         lastPage = index
@@ -304,6 +317,8 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
         const val ENCODED_CACHE_BYTES = 48 * 1024 * 1024
         const val DOWNLOAD_AHEAD = 6
         const val DECODE_AHEAD = 2
+        /** Width over height above which a page counts as a double page and is shown alone. */
+        const val WIDE_PAGE_RATIO = 1.1f
         const val NEXT_CHAPTER_LEAD = 3
         /** Longest gap between page turns counted as reading. */
         const val IDLE_CAP_MS = 3 * 60 * 1000L
