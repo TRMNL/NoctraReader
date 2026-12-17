@@ -9,6 +9,7 @@ mod manga;
 mod migrate;
 mod migrations;
 mod plugins;
+mod stats;
 mod themes;
 mod tracks;
 

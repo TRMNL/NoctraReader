@@ -20,6 +20,11 @@ How to write an entry:
   ("Next chapter expected around 20 Dec 2026"), from how often chapters have come out
   lately. It tells you when a chapter is running late, or when a series looks like it's
   on a break.
+- Reading stats. See how many chapters you've read, how long you've spent reading, your
+  reading streaks and your most read series, for each year or for all time. Each year
+  gets a recap with your busiest month and top genres. Open it from the chart button in
+  History, or from More > Reading stats. Chapters you finished before this update count
+  too; reading time is counted from now on. Reading in incognito mode isn't counted.
 - Read manga stored on your phone. In Browse, tap Local files and choose a folder. Each
   folder inside it is a series, and its .cbz or .zip files or folders of images are the
   chapters. A .cbz or .zip file on its own is a one-chapter series. A cover.jpg in a
