@@ -16,6 +16,9 @@ How to write an entry:
 
 ### New
 
+- A new look for Noctra: a purple crescent moon with cherry blossoms. It's the new app
+  icon on your home screen, the splash screen and notifications, and it works with
+  Android's themed icons too.
 - Crash reports. If Noctra ever crashes, it saves what went wrong and sends a report to
   GitHub the next time you open it, so the crash can be found and fixed. A report has the
   error, the app version and your phone model, and nothing from your library. See your
