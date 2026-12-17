@@ -16,9 +16,10 @@ How to write an entry:
 
 ### New
 
-- Adding a series that is already in your library from another source now warns you,
-  and offers to migrate it to the new source instead, keeping your read chapters,
-  history, tracking and categories. You can still add both if you want.
+- Automatic backups. In Settings > Data and storage, turn on "Automatic backups" and
+  pick a folder (one synced to the cloud is a good choice). Noctra saves a backup there
+  every day, or every 2 days or weekly if you prefer, and keeps the newest 5, or as many
+  as you choose. "Back up now" writes one straight away.
 - Incognito mode. Turn it on at the top of the More tab (or in Security and privacy) to
   read without leaving a trace: chapters you read aren't added to your history, your
   reading position isn't saved, and nothing is sent to MyAnimeList or AniList. A strip
@@ -37,6 +38,9 @@ How to write an entry:
 - Move a series to another source: open it, tap ⋮ > Migrate to another source and pick
   it from the search results. Your read chapters, reading position, history, tracking and categories
   come along, and you can keep the old one in your library too.
+- Adding a series that is already in your library from another source now warns you,
+  and offers to migrate it to the new source instead, keeping your read chapters,
+  history, tracking and categories. You can still add both if you want.
 - Series with chapters found by a library update get a "new" badge on their cover, and a
   New tab in the library lists them. A chapter stops counting as new once you read it.
   Turn the badge off under Settings > Library > New chapter badges.
