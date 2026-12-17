@@ -16,6 +16,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import app.noctra.feature.library.UpdateNotifications
 import app.noctra.feature.reader.ReaderKeys
 import app.noctra.feature.security.AppLock
 import app.noctra.feature.security.LockScreen
@@ -113,8 +114,12 @@ class MainActivity : FragmentActivity() {
         handleIntent(intent)
     }
 
-    /** Completes OAuth logins that redirect back to `noctra://…`. */
+    /** Opens what a new-chapter notification points at, and completes OAuth logins that redirect back to `noctra://…`. */
     private fun handleIntent(intent: Intent?) {
+        if (UpdateNotifications.handle(this, intent)) {
+            setIntent(Intent(this, MainActivity::class.java))
+            return
+        }
         val uri = intent?.data ?: return
         if (uri.scheme == "noctra") {
             lifecycleScope.launch { TrackerLogin.complete(container, uri.toString()) }

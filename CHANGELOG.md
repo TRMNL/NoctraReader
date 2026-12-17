@@ -93,6 +93,9 @@ How to write an entry:
 
 ### Improved
 
+- New-chapter notifications are now one per series, with its cover and the new chapter
+  titles, bundled together. "Read now" opens the first new chapter, and "Mark read"
+  clears them without opening the app.
 - The reading-progress filters (In progress, Not started, Caught up) moved from the
   library tabs into the library menu, next to "Unread only".
 - After you check for new chapters and some arrive, the library switches to the New tab.
