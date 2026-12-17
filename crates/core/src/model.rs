@@ -201,6 +201,17 @@ pub struct LibraryItem {
     pub added_at: i64,
     /// Unread chapters that a library update found since the series was added.
     pub new_count: u32,
+    /// The categories the series is in; empty when it is in none.
+    pub category_ids: Vec<i64>,
+}
+
+/// A user-defined library category, such as "Reading" or "Plan to read".
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Category {
+    pub id: i64,
+    pub name: String,
+    /// Library series in this category.
+    pub manga_count: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

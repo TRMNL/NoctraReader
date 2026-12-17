@@ -16,8 +16,15 @@ How to write an entry:
 
 ### New
 
+- Library categories. Your library now has a tab for each category, starting with
+  Reading, Plan to read and Completed. Long-press series to select them, then tap the
+  folder button to put them in categories. A series can be in several. Add, rename,
+  reorder or delete categories from the library menu under "Edit categories".
+- When you add a series to your library, Noctra asks which categories to put it in. You
+  can change them later from the series' menu under "Categories".
+- Backups include your categories.
 - Move a series to another source: open it, tap ⋮ > Migrate to another source and pick
-  it from the search results. Your read chapters, reading position, history and tracking
+  it from the search results. Your read chapters, reading position, history, tracking and categories
   come along, and you can keep the old one in your library too.
 - Series with chapters found by a library update get a "new" badge on their cover, and a
   New tab in the library lists them. A chapter stops counting as new once you read it.
@@ -42,6 +49,8 @@ How to write an entry:
 
 ### Improved
 
+- The reading-progress filters (In progress, Not started, Caught up) moved from the
+  library tabs into the library menu, next to "Unread only".
 - After you check for new chapters and some arrive, the library switches to the New tab.
 - Switching reading mode mid-chapter keeps your place instead of jumping back.
 - The language picker in Browse > Plugins lists English first and remembers the language

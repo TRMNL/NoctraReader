@@ -18,6 +18,7 @@ fun Throwable.userMessage(): String = when (this) {
     is CoreException.Io -> "Storage error: $reason"
     is CoreException.Theme -> reason
     is CoreException.Backup -> reason
+    is CoreException.Invalid -> reason
     else -> message ?: toString()
 }
 

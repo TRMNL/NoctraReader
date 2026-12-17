@@ -127,6 +127,39 @@ impl NoctraCore {
         self.app.set_in_library(manga_id, in_library)
     }
 
+    /// Library categories in the user's order.
+    pub fn categories(&self) -> Result<Vec<Category>> {
+        self.app.db.categories()
+    }
+
+    pub fn create_category(&self, name: String) -> Result<Category> {
+        self.app.db.create_category(&name)
+    }
+
+    pub fn rename_category(&self, category_id: i64, name: String) -> Result<()> {
+        self.app.db.rename_category(category_id, &name)
+    }
+
+    /// Deletes a category; its series stay in the library.
+    pub fn delete_category(&self, category_id: i64) -> Result<()> {
+        self.app.db.delete_category(category_id)
+    }
+
+    /// Saves the order of the categories (all their ids, in the new order).
+    pub fn reorder_categories(&self, category_ids: Vec<i64>) -> Result<()> {
+        self.app.db.reorder_categories(&category_ids)
+    }
+
+    /// The categories a series is in.
+    pub fn manga_categories(&self, manga_id: i64) -> Result<Vec<i64>> {
+        self.app.db.manga_categories(manga_id)
+    }
+
+    /// Puts each series in exactly these categories (none when empty).
+    pub fn set_manga_categories(&self, manga_ids: Vec<i64>, category_ids: Vec<i64>) -> Result<()> {
+        self.app.db.set_manga_categories(&manga_ids, &category_ids)
+    }
+
     /// Moves a series to `target` on another source, keeping reading progress,
     /// history and tracking. `keep_old` leaves the old entry in the library.
     pub async fn migrate_manga(

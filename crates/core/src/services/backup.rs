@@ -19,6 +19,9 @@ struct Backup {
     app_version: String,
     #[serde(default)]
     manga: Vec<BackupManga>,
+    /// Library category names in the user's order, empty ones included.
+    #[serde(default)]
+    categories: Vec<String>,
     #[serde(default)]
     plugin_repos: Vec<String>,
     /// Installed source plugin ids, reinstalled from the repositories on restore.
@@ -47,6 +50,7 @@ impl App {
             created_at: crate::db::now(),
             app_version: self.config.app_version.clone(),
             manga: self.db.backup_library()?,
+            categories: self.db.categories()?.into_iter().map(|c| c.name).collect(),
             plugin_repos: self.db.repos()?.into_iter().map(|r| r.url).collect(),
             plugins: self.db.installed_plugin_ids()?,
             theme_repos: self.db.theme_repos()?.into_iter().map(|r| r.url).collect(),
@@ -76,9 +80,18 @@ impl App {
         }
 
         let mut summary = BackupSummary { manga: 0, chapters: 0, missing_sources: Vec::new() };
+        for name in &backup.categories {
+            // Fails harmlessly for names already here (in any case) or unusable ones.
+            let _ = self.db.create_category(name);
+        }
         for manga in &backup.manga {
             summary.chapters += self.db.restore_manga(manga)?;
             summary.manga += 1;
+            if !manga.categories.is_empty()
+                && let Some(m) = self.db.find_manga(&manga.source_id, &manga.key)?
+            {
+                self.db.add_to_categories_by_name(m.id, &manga.categories)?;
+            }
         }
         for (key, value) in &backup.settings {
             if crate::db::is_portable_setting(key) {

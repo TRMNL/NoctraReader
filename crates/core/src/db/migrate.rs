@@ -152,8 +152,15 @@ fn migrate(tx: &Transaction<'_>, from: i64, to: i64, keep_old: bool) -> Result<M
         "UPDATE manga SET in_library = 1, added_at = COALESCE(?2, added_at, ?3) WHERE id = ?1",
         params![to, added_at, now()],
     )?;
+    // Library categories come along too.
+    tx.execute(
+        "INSERT OR IGNORE INTO manga_categories (manga_id, category_id)
+         SELECT ?2, category_id FROM manga_categories WHERE manga_id = ?1",
+        params![from, to],
+    )?;
     if !keep_old {
         tx.execute("UPDATE manga SET in_library = 0, added_at = NULL WHERE id = ?1", [from])?;
+        tx.execute("DELETE FROM manga_categories WHERE manga_id = ?1", [from])?;
         tx.execute("UPDATE chapters SET last_read_at = NULL WHERE manga_id = ?1", [from])?;
     }
     Ok(out)
@@ -229,6 +236,8 @@ mod tests {
     fn moves_progress_history_tracks_and_library() {
         let db = Database::in_memory().unwrap();
         let (old, new) = setup(&db);
+        let reading = db.categories().unwrap()[0].id;
+        db.set_manga_categories(&[old], &[reading]).unwrap();
         let r = db.migrate_manga(old, new, false).unwrap();
         assert_eq!(r, MigrationResult { manga_id: new, chapters_matched: 4, chapters_marked_read: 1, tracks_moved: 1 });
 
@@ -247,6 +256,8 @@ mod tests {
         assert_eq!(db.history(10).unwrap().iter().map(|h| h.manga_id).collect::<Vec<_>>(), [new]);
         assert_eq!(db.track(new, "anilist").unwrap().unwrap().remote_id, 42);
         assert!(db.track(old, "anilist").unwrap().is_none());
+        assert_eq!(db.manga_categories(new).unwrap(), [reading], "categories come along");
+        assert!(db.manga_categories(old).unwrap().is_empty());
         assert!(db.chapters(old).unwrap().iter().filter(|c| c.read).count() == 2, "old read marks are kept");
     }
 

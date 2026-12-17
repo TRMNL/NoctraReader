@@ -3,6 +3,7 @@ package app.noctra.feature.details
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.noctra.AppContainer
+import app.noctra.core.Category
 import app.noctra.core.Chapter
 import app.noctra.core.MangaWithChapters
 import app.noctra.data.io
@@ -23,6 +24,11 @@ data class DetailsState(
     val next: Chapter? = null,
     /** Newest first by default, as sources list them. */
     val newestFirst: Boolean = true,
+    /** Every library category, and the ones this series is in. */
+    val categories: List<Category> = emptyList(),
+    val mangaCategories: Set<Long> = emptySet(),
+    /** Show the category picker (after adding to the library, or from the menu). */
+    val pickingCategories: Boolean = false,
 )
 
 class DetailsViewModel(private val container: AppContainer, val mangaId: Long) : ViewModel() {
@@ -45,6 +51,8 @@ class DetailsViewModel(private val container: AppContainer, val mangaId: Long) :
             runCatching { io { core.manga(mangaId) to core.nextChapter(mangaId) } }
                 .onSuccess { (data, next) -> _state.update { it.copy(data = data, next = next) } }
                 .onFailure { e -> _state.update { it.copy(error = e) } }
+            runCatching { io { core.categories() to core.mangaCategories(mangaId).toSet() } }
+                .onSuccess { (all, mine) -> _state.update { it.copy(categories = all, mangaCategories = mine) } }
         }
     }
 
@@ -65,7 +73,18 @@ class DetailsViewModel(private val container: AppContainer, val mangaId: Long) :
         val inLibrary = _state.value.data?.manga?.inLibrary ?: return@mutate
         core.setInLibrary(mangaId, !inLibrary)
         container.messages.show(if (inLibrary) "Removed from library" else "Added to library")
+        // Newly added: offer to put it on a shelf straight away.
+        if (!inLibrary && core.categories().isNotEmpty()) _state.update { it.copy(pickingCategories = true) }
     }
+
+    fun showCategories(show: Boolean) = _state.update { it.copy(pickingCategories = show) }
+
+    fun setCategories(categoryIds: Set<Long>) {
+        _state.update { it.copy(pickingCategories = false) }
+        mutate { core.setMangaCategories(listOf(mangaId), categoryIds.toList()) }
+    }
+
+    fun createCategory(name: String) = mutate { core.createCategory(name) }
 
     /** Queued and running downloads of this series, by chapter id. */
     val downloads = Downloads.states(container.context, mangaId)

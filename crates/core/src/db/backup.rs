@@ -33,6 +33,9 @@ pub struct BackupManga {
     pub chapters: Vec<BackupChapter>,
     #[serde(default)]
     pub tracks: Vec<BackupTrack>,
+    /// Names of the library categories the series is in.
+    #[serde(default)]
+    pub categories: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -89,6 +92,10 @@ impl Database {
                 "SELECT service, remote_id, title, status, score, chapters_read, total_chapters
                  FROM tracks WHERE manga_id = ?1",
             )?;
+            let mut category_stmt = c.prepare(
+                "SELECT cat.name FROM manga_categories mc JOIN categories cat ON cat.id = mc.category_id
+                 WHERE mc.manga_id = ?1 ORDER BY cat.position, cat.id",
+            )?;
             let rows: Vec<(i64, BackupManga)> = manga_stmt
                 .query_map([], |r| {
                     Ok((
@@ -107,6 +114,7 @@ impl Database {
                             added_at: r.get(11)?,
                             chapters: Vec::new(),
                             tracks: Vec::new(),
+                            categories: Vec::new(),
                         },
                     ))
                 })?
@@ -143,6 +151,7 @@ impl Database {
                         })
                     })?
                     .collect::<rusqlite::Result<_>>()?;
+                manga.categories = category_stmt.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
                 out.push(manga);
             }
             Ok(out)
@@ -293,10 +302,13 @@ mod tests {
         db.set_progress(chapters[0].id, 7).unwrap();
         db.set_setting("ui.theme_id", "ember").unwrap();
         db.set_setting("mal.tokens", "secret").unwrap();
+        let webtoons = db.create_category("Webtoons").unwrap();
+        db.set_manga_categories(&[id], &[webtoons.id]).unwrap();
 
         let backup = db.backup_library().unwrap();
         assert_eq!(backup.len(), 1);
         assert_eq!(backup[0].chapters.len(), 3);
+        assert_eq!(backup[0].categories, ["Webtoons"]);
         let settings = db.portable_settings().unwrap();
         assert!(settings.iter().any(|(k, _)| k == "ui.theme_id"));
         assert!(!settings.iter().any(|(k, _)| k == "mal.tokens"), "tokens are not exported");
