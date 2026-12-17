@@ -304,4 +304,29 @@ mod tests {
         db.mark_previous_read(newest).unwrap();
         assert_eq!(new_count(&db), 0);
     }
+
+    #[test]
+    fn new_chapters_download_only_for_series_being_read() {
+        use noctra_plugin_api::ChapterEntry;
+        let db = Database::in_memory().unwrap();
+        let reading = db.ensure_manga("src", &entry("/a")).unwrap();
+        let unread = db.ensure_manga("src", &entry("/b")).unwrap();
+        let ch = |k: &str| ChapterEntry { key: k.into(), ..Default::default() };
+        for id in [reading, unread] {
+            db.sync_chapters(id, &[ch("/1")]).unwrap();
+        }
+        let first = db.chapters(reading).unwrap()[0].id;
+        db.set_chapters_read(&[first], true).unwrap();
+
+        let before = db.max_chapter_id(reading).unwrap();
+        db.sync_chapters(reading, &[ch("/3"), ch("/2"), ch("/1")]).unwrap();
+        let keys: Vec<String> =
+            db.new_chapters_to_download(reading, before).unwrap().into_iter().map(|c| c.key).collect();
+        assert_eq!(keys, ["/2", "/3"], "oldest new chapter first");
+        assert!(db.new_chapters_to_download(reading, db.max_chapter_id(reading).unwrap()).unwrap().is_empty());
+
+        let before = db.max_chapter_id(unread).unwrap();
+        db.sync_chapters(unread, &[ch("/2"), ch("/1")]).unwrap();
+        assert!(db.new_chapters_to_download(unread, before).unwrap().is_empty(), "not started, so not downloaded");
+    }
 }
