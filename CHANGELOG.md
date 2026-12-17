@@ -16,6 +16,13 @@ How to write an entry:
 
 ### New
 
+- Make a plugin. Tap "Make a plugin" at the top of Browse > Plugins and type a website's
+  address. If the site uses a design Noctra already reads, the plugin is ready at once.
+  If not, type the name of one manga on the site and Noctra works out the rest. It then
+  tries the plugin step by step (lists, search, chapters, pages) and shows what worked
+  before you add it. Plugins you make are listed under "Made by you", update like any
+  other plugin, and can be shared with friends: tap share, and they paste the plugin into
+  "Make a plugin".
 - A new look for Noctra: a purple crescent moon with cherry blossoms. It's the new app
   icon on your home screen, the splash screen and notifications, and it works with
   Android's themed icons too.

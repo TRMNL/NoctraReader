@@ -555,3 +555,49 @@ pub struct BackupSummary {
     /// Sources the backup uses that could not be installed (no repository offers them).
     pub missing_sources: Vec<String>,
 }
+
+// ---------------------------------------------------------------- plugin maker
+
+/// What the plugin maker found at a site address.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MakerSite {
+    pub base_url: String,
+    pub name: String,
+    pub icon_url: Option<String>,
+    /// The site's design when Noctra already reads it (for example "Madara"). The
+    /// plugin is then ready in `draft`; otherwise the maker needs one manga's name.
+    pub design: Option<String>,
+    pub draft: Option<MakerDraft>,
+}
+
+/// A plugin the maker made, not installed yet.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MakerDraft {
+    pub id: String,
+    pub name: String,
+    pub base_url: String,
+    pub icon_url: Option<String>,
+    /// The plugin as a file people can share (a Noctra plugin file, JSON).
+    pub file: String,
+}
+
+/// One step of trying a plugin: what was tried, and what came back.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MakerStep {
+    pub title: String,
+    pub ok: bool,
+    /// What was found ("24 manga: Blue Moon, Red Sun…") or what went wrong, in plain words.
+    pub detail: String,
+    /// A picture it found: a cover or the first page.
+    pub image_url: Option<String>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MakerTest {
+    pub steps: Vec<MakerStep>,
+    /// True when every step worked.
+    pub passed: bool,
+    /// Set when the site showed a check (such as Cloudflare's) that the person has to
+    /// pass themselves in the app's site view before trying again.
+    pub check_url: Option<String>,
+}

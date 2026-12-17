@@ -23,6 +23,8 @@ import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,6 +49,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,13 +77,16 @@ import coil3.compose.AsyncImage
 /** The plugin list, shown as the Plugins tab of Browse, which passes its [tabs]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
+fun PluginsScreen(tabs: @Composable () -> Unit = {}, onOpenWebView: (String) -> Unit = {}) {
     val vm = noctraViewModel { PluginsViewModel(it) }
     val catalog by vm.catalog.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val repos by vm.repos.collectAsStateWithLifecycle()
     var showRepos by rememberSaveable { mutableStateOf(false) }
+    // Counts how often "Make a plugin" was opened, so each time starts fresh.
+    var makerOpened by rememberSaveable { mutableStateOf(0) }
+    var showMaker by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     // The last language picked is kept between visits.
     val settings = appContainer().settings
@@ -90,6 +96,17 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
     val openSite: (PluginListing) -> Unit = { plugin ->
         plugin.homeUrl?.let { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } }
     }
+    // A made plugin goes out as its plugin file; the friend pastes it into "Make a plugin".
+    val share: (PluginListing) -> Unit = { plugin ->
+        vm.share(plugin) { file ->
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "${plugin.name} plugin for Noctra")
+                putExtra(Intent.EXTRA_TEXT, file)
+            }
+            runCatching { context.startActivity(Intent.createChooser(send, "Share ${plugin.name}")) }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -97,7 +114,10 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
                 TopAppBar(
                     windowInsets = TopBarInsets,
                     title = { Text("Browse") },
-                    actions = { IconButton(onClick = { showRepos = true }) { Icon(Icons.Outlined.Hub, "Repositories") } },
+                    actions = {
+                        IconButton(onClick = { makerOpened++; showMaker = true }) { Icon(Icons.Outlined.Build, "Make a plugin") }
+                        IconButton(onClick = { showRepos = true }) { Icon(Icons.Outlined.Hub, "Repositories") }
+                    },
                 )
                 tabs()
             }
@@ -134,10 +154,16 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
                             Icons.Outlined.Extension,
                             "No plugins available",
                             "Add a plugin repository to see the sources it offers.",
-                            action = { Button(onClick = { showRepos = true }) { Text("Manage repositories") } },
+                            action = {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = { showRepos = true }) { Text("Manage repositories") }
+                                    OutlinedButton(onClick = { makerOpened++; showMaker = true }) { Text("Make a plugin") }
+                                }
+                            },
                         )
                     } else {
                         LazyColumn(Modifier.fillMaxSize()) {
+                            item(key = "maker") { MakerCard(onClick = { makerOpened++; showMaker = true }) }
                             if (all.size > SEARCH_THRESHOLD) {
                                 item(key = "filters") {
                                     CatalogFilters(
@@ -167,9 +193,9 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
                                     }
                                 }
                             }
-                            section("Updates", updates, busy, vm::install, vm::uninstall, openSite)
-                            section("Installed", installed, busy, vm::install, vm::uninstall, openSite)
-                            section("Available", available, busy, vm::install, vm::uninstall, openSite)
+                            section("Updates", updates, busy, vm::install, vm::uninstall, openSite, share)
+                            section("Installed", installed, busy, vm::install, vm::uninstall, openSite, share)
+                            section("Available", available, busy, vm::install, vm::uninstall, openSite, share)
                             if (plugins.isEmpty() && all.isNotEmpty()) {
                                 item(key = "no-matches") {
                                     Text(
@@ -186,6 +212,12 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
         }
     }
 
+    if (showMaker) {
+        key(makerOpened) {
+            MakePluginDialog(onDismiss = { showMaker = false }, onOpenSite = { showMaker = false; onOpenWebView(it) }, onAdded = vm::refresh)
+        }
+    }
+
     if (showRepos) {
         ReposDialog(repos = repos, onAdd = vm::addRepo, onRemove = vm::removeRepo, onDismiss = { showRepos = false })
     }
@@ -198,11 +230,33 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     onInstall: (PluginListing) -> Unit,
     onUninstall: (PluginListing) -> Unit,
     onOpenSite: (PluginListing) -> Unit,
+    onShare: (PluginListing) -> Unit,
 ) {
     if (plugins.isEmpty()) return
     item(key = "header:$title") { SectionHeader(title) }
     items(plugins, key = { "$title:${it.repoUrl}:${it.id}" }) { plugin ->
-        PluginRow(plugin, plugin.id in busy, onInstall, onUninstall, onOpenSite)
+        PluginRow(plugin, plugin.id in busy, onInstall, onUninstall, onOpenSite, onShare)
+    }
+}
+
+/** A plugin made in the app with "Make a plugin". */
+private fun PluginListing.isMade() = repoUrl.startsWith("made:")
+
+/** The way in to "Make a plugin", at the top of the plugin list. */
+@Composable
+private fun MakerCard(onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Build, null)
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                Text("Make a plugin", style = MaterialTheme.typography.titleSmall)
+                Text("Type a website's address and Noctra makes the plugin for you.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
     }
 }
 
@@ -266,6 +320,7 @@ private fun PluginRow(
     onInstall: (PluginListing) -> Unit,
     onUninstall: (PluginListing) -> Unit,
     onOpenSite: (PluginListing) -> Unit,
+    onShare: (PluginListing) -> Unit,
 ) {
     val version = when {
         plugin.hasUpdate -> "v${plugin.installedVersion} → v${plugin.version}"
@@ -287,6 +342,11 @@ private fun PluginRow(
                 )
                 plugin.description?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) }
                 when {
+                    plugin.isMade() -> Text(
+                        "Made by you. Tap share to send it to a friend",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                     plugin.reader != null -> Text(
                         "From ${plugin.repoName}, read with Noctra's ${plugin.reader} reader",
                         style = MaterialTheme.typography.bodySmall,
@@ -314,7 +374,10 @@ private fun PluginRow(
                             Text("Open", Modifier.padding(start = 6.dp))
                         }
                     plugin.hasUpdate -> Button(onClick = { onInstall(plugin) }) { Text("Update") }
-                    plugin.installedVersion != null -> OutlinedButton(onClick = { onUninstall(plugin) }) { Text("Remove") }
+                    plugin.installedVersion != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (plugin.isMade()) IconButton(onClick = { onShare(plugin) }) { Icon(Icons.Outlined.Share, "Share ${plugin.name}") }
+                        OutlinedButton(onClick = { onUninstall(plugin) }) { Text("Remove") }
+                    }
                     else -> FilledTonalButton(onClick = { onInstall(plugin) }) { Text("Install") }
                 }
             }

@@ -52,6 +52,15 @@ class PluginsViewModel(private val container: AppContainer) : ViewModel() {
         container.messages.show("${plugin.name} removed")
     }
 
+    /** Gets the plugin file of a plugin made in the app and hands it to [send]. */
+    fun share(plugin: PluginListing, send: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching { io { core.makerFile(plugin.id) } }
+                .onSuccess(send)
+                .onFailure { container.messages.show(it.userMessage()) }
+        }
+    }
+
     fun addRepo(input: String) {
         viewModelScope.launch {
             runCatching { core.addPluginRepo(input) }

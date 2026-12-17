@@ -80,6 +80,39 @@ impl NoctraCore {
         self.app.plugins.sources()
     }
 
+    // ---------------------------------------------------------------- plugin maker
+
+    /// Looks at a site address typed in "Make a plugin". When Noctra reads the site's
+    /// design, the plugin is ready in `draft`.
+    pub async fn maker_start(&self, address: String) -> Result<MakerSite> {
+        self.run(move |app| async move { app.plugins.maker_start(&address).await }).await
+    }
+
+    /// Makes a plugin for a site from the name of one manga on it.
+    pub async fn maker_learn(&self, base_url: String, manga: String) -> Result<MakerDraft> {
+        self.run(move |app| async move { app.plugins.maker_learn(&base_url, &manga).await }).await
+    }
+
+    /// Tries a plugin step by step before it is added. An empty `query` searches for
+    /// the first manga it lists.
+    pub async fn maker_test(&self, draft: MakerDraft, query: String) -> Result<MakerTest> {
+        self.run(move |app| async move { app.plugins.maker_test(&draft, &query).await }).await
+    }
+
+    pub async fn maker_install(&self, draft: MakerDraft) -> Result<SourceItem> {
+        self.run(move |app| async move { app.plugins.maker_install(&draft).await }).await
+    }
+
+    /// Reads a plugin file someone shared.
+    pub fn maker_read_file(&self, text: String) -> Result<MakerDraft> {
+        self.app.plugins.maker_read_file(&text)
+    }
+
+    /// A plugin made in the app, as a file to share.
+    pub fn maker_file(&self, plugin_id: String) -> Result<String> {
+        self.app.plugins.maker_file(&plugin_id)
+    }
+
     // ---------------------------------------------------------------- browse
 
     pub async fn browse(&self, source_id: String, listing: Listing, page: u32) -> Result<MangaCardPage> {

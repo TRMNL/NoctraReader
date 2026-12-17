@@ -15,7 +15,7 @@ import app.noctra.feature.plugins.PluginsScreen
 /** Browse: the installed sources, and the plugins to install more, as tabs at the top. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrowseScreen(onOpenSource: (SourceItem) -> Unit, onSearchAll: () -> Unit) {
+fun BrowseScreen(onOpenSource: (SourceItem) -> Unit, onSearchAll: () -> Unit, onOpenWebView: (String) -> Unit = {}) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val tabs: @Composable () -> Unit = {
         PrimaryTabRow(selectedTabIndex = tab) {
@@ -26,6 +26,6 @@ fun BrowseScreen(onOpenSource: (SourceItem) -> Unit, onSearchAll: () -> Unit) {
     }
     when (tab) {
         0 -> SourcesScreen(onOpenSource = onOpenSource, onGetPlugins = { tab = 1 }, onSearchAll = onSearchAll, tabs = tabs)
-        else -> PluginsScreen(tabs = tabs)
+        else -> PluginsScreen(tabs = tabs, onOpenWebView = onOpenWebView)
     }
 }

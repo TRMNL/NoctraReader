@@ -1414,6 +1414,7 @@ dependencies = [
  "roxmltree",
  "rusqlite",
  "rustls",
+ "scraper",
  "semver",
  "serde",
  "serde_json",

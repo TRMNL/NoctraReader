@@ -2,6 +2,7 @@
 //! built-in source for manga files on the device.
 
 pub mod local;
+pub mod maker;
 mod manager;
 pub mod mihon;
 pub mod repository;
