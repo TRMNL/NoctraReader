@@ -20,8 +20,12 @@ jobs:
   screenshots:
     name: Draw screenshots
     runs-on: ubuntu-latest
-    # Only pull requests from this repository: forks can't push back.
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    # Only feature branches of this repository: forks can't push back, and nightly and main
+    # get their pictures through the feature branch's merge.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.head_ref != 'nightly' && github.head_ref != 'main')
     steps:
       - uses: actions/checkout@v4
         with:
