@@ -244,6 +244,7 @@ fun ReaderScreen(
                     onScale = settings.pageScale::set,
                     onSidePadding = settings.webtoonSidePadding::set,
                     onBookmark = vm::toggleBookmark,
+                    onPageBookmark = { editingPageBookmark = true },
                     onBack = onBack,
                     onOpenChapter = onOpenChapter,
                     onJump = vm::jumpTo,
