@@ -54,6 +54,7 @@ import app.noctra.feature.browse.BrowseScreen
 import app.noctra.feature.details.DetailsScreen
 import app.noctra.feature.history.HistoryScreen
 import app.noctra.feature.library.LibraryScreen
+import app.noctra.feature.library.UpdateNotifications
 import app.noctra.feature.reader.ReaderScreen
 import app.noctra.ui.theme.CoverColors
 import app.noctra.feature.settings.SettingsScreen
@@ -120,6 +121,20 @@ fun NoctraApp(navController: NavHostController = rememberNavController()) {
     }
 
     // "What's new" after an update first; the update check waits until it is closed.
+    // A tap on a new-chapter notification opens the series, or its new chapter on top of it.
+    val notificationTarget by UpdateNotifications.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(notificationTarget) {
+        val target = notificationTarget ?: return@LaunchedEffect
+        UpdateNotifications.consume()
+        when (target) {
+            is UpdateNotifications.Target.Series -> navController.navigate(Route.Details(target.mangaId))
+            is UpdateNotifications.Target.Read -> {
+                navController.navigate(Route.Details(target.mangaId))
+                navController.navigate(Route.Reader(target.chapterId))
+            }
+        }
+    }
+
     val showingWhatsNew = WhatsNewPrompt(onOpenLog = { navController.navigate(Route.Changelog) })
     if (!showingWhatsNew) UpdatePrompt()
 }

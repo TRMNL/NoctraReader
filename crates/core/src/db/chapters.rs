@@ -119,6 +119,21 @@ impl Database {
         })
     }
 
+    /// Chapters added to a series after `after_id` that are new and unread, oldest
+    /// first, for update notifications.
+    pub fn new_unread_chapters(&self, manga_id: i64, after_id: i64) -> Result<Vec<Chapter>> {
+        self.with(|c| {
+            let mut stmt = c.prepare_cached(&format!(
+                "SELECT {CHAPTER_COLUMNS} FROM chapters
+                 WHERE manga_id = ?1 AND id > ?2 AND is_new = 1 AND read = 0
+                 ORDER BY source_order DESC"
+            ))?;
+            let rows =
+                stmt.query_map(params![manga_id, after_id], chapter_from_row)?.collect::<rusqlite::Result<_>>()?;
+            Ok(rows)
+        })
+    }
+
     /// Chapters added to a series after `after_id` that are new, unread and not yet
     /// downloaded, newest last. Empty unless the user has read at least one chapter of
     /// the series, so only series being read are auto-downloaded.
