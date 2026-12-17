@@ -44,6 +44,24 @@
             </intent-filter>
         </activity>
 
+        <!-- "Mark read" on new-chapter notifications. -->
+        <receiver
+            android:name=".feature.library.NotificationActionReceiver"
+            android:exported="false" />
+
+        <!-- Home screen widget: continue reading and new chapters. -->
+        <receiver
+            android:name=".feature.widget.ReadingWidgetReceiver"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/reading_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

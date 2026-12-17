@@ -65,6 +65,7 @@ import app.noctra.feature.browse.SourceScreen
 import app.noctra.feature.browse.BrowseScreen
 import app.noctra.feature.details.DetailsScreen
 import app.noctra.feature.history.HistoryScreen
+import app.noctra.feature.library.UpdateNotifications
 import app.noctra.ui.components.WidthClass
 import app.noctra.ui.components.windowWidthClass
 import app.noctra.feature.reader.ReaderScreen
@@ -155,7 +156,11 @@ fun NoctraApp(navController: NavHostController = rememberNavController()) {
                 }
             }
             Column(Modifier.weight(1f)) {
-                Box(Modifier.weight(1f)) { NoctraNavHost(navController) }
+                Box(Modifier.weight(1f)) {
+                    NoctraNavHost(navController)
+                    // After the NavHost, so its graph is set before the first navigate.
+                    OpenPendingRoute(navController)
+                }
                 if (rail) IncognitoStrip(incognito && showBar)
             }
         }
@@ -168,10 +173,38 @@ fun NoctraApp(navController: NavHostController = rememberNavController()) {
         }
     }
 
+    // A tap on a new-chapter notification opens the series, or its new chapter on top of it.
+    val notificationTarget by UpdateNotifications.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(notificationTarget) {
+        val target = notificationTarget ?: return@LaunchedEffect
+        UpdateNotifications.consume()
+        when (target) {
+            is UpdateNotifications.Target.Series -> navController.navigate(Route.Details(target.mangaId))
+            is UpdateNotifications.Target.Read -> {
+                navController.navigate(Route.Details(target.mangaId))
+                navController.navigate(Route.Reader(target.chapterId))
+            }
+        }
+    }
+
     // "What's new" after an update first, then a crash from last time, then the update check.
     val showingWhatsNew = WhatsNewPrompt(onOpenLog = { navController.navigate(Route.Changelog) })
     val showingCrash = !showingWhatsNew && CrashPrompt()
     if (!showingWhatsNew && !showingCrash) UpdatePrompt()
+}
+
+/** Opens the series or chapter a widget tap asked for, on top of the current screen. */
+@Composable
+private fun OpenPendingRoute(nav: NavHostController) {
+    val container = appContainer()
+    LaunchedEffect(Unit) {
+        container.pendingRoute.collect { route ->
+            if (route != null) {
+                container.pendingRoute.value = null
+                nav.navigate(route)
+            }
+        }
+    }
 }
 
 /** A slim reminder above the tabs while incognito mode is on. */

@@ -14,6 +14,7 @@ import app.noctra.core.PageRef
 import app.noctra.data.Loadable
 import app.noctra.data.ReaderMode
 import app.noctra.data.io
+import app.noctra.data.ioDispatcher
 import app.noctra.data.userMessage
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -294,7 +295,7 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
         pendingMs -= seconds * 1000L
         pendingPages = 0
         if (seconds == 0 && pages == 0 && !finished) return
-        container.scope.launch(Dispatchers.IO) {
+        container.scope.launch(ioDispatcher) {
             runCatching { core.recordReading(chapterId, seconds.toUInt(), pages.toUInt(), finished) }
         }
     }
@@ -307,7 +308,7 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
         encoded.evictAll()
         // Deleted on the way out, not at the last page, so scrolling back still works.
         if (markedRead && _state.value.chapter?.downloaded == true && container.settings.deleteAfterReading.value) {
-            container.scope.launch(Dispatchers.IO) { runCatching { core.deleteDownloads(listOf(chapterId)) } }
+            container.scope.launch(ioDispatcher) { runCatching { core.deleteDownloads(listOf(chapterId)) } }
         }
     }
 

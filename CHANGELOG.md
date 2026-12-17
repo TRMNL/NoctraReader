@@ -21,6 +21,11 @@ How to write an entry:
   error, the app version and your phone model, and nothing from your library. See your
   crash logs under More > About > "Crash logs", and turn sending off in
   More > Security and privacy > "Send crash reports".
+- Home screen widget. Add the Noctra widget to your home screen to see the series you're
+  reading, with your chapter and page, and the series in your library that have new
+  chapters. Tap the series you're reading to jump straight back into the chapter, or tap a
+  series with new chapters to open its page. If you use the app lock, the widget keeps
+  what you're reading hidden.
 - Tablet and foldable layouts. On a wide screen held sideways, paged mode shows two
   pages side by side like an open book (the cover stays on its own so the rest pair up
   the way they were printed, and double-page art gets the whole screen). Pick when it
@@ -98,6 +103,9 @@ How to write an entry:
 
 ### Improved
 
+- New-chapter notifications are now one per series, with its cover and the new chapter
+  titles, bundled together. "Read now" opens the first new chapter, and "Mark read"
+  clears them without opening the app.
 - The reading-progress filters (In progress, Not started, Caught up) moved from the
   library tabs into the library menu, next to "Unread only".
 - After you check for new chapters and some arrive, the library switches to the New tab.

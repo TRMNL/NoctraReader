@@ -10,8 +10,10 @@ import app.noctra.data.Settings
 import app.noctra.data.ThemeStore
 import app.noctra.data.UserMessages
 import app.noctra.data.WebViewFetcher
+import app.noctra.ui.navigation.Route
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Manual dependency container. Everything the UI needs hangs off this object,
@@ -63,6 +65,9 @@ class AppContainer(context: Context) {
 
     /** App-wide snackbar messages. */
     val messages = UserMessages()
+
+    /** A screen to open once the app is showing (from a widget tap); cleared when opened. */
+    val pendingRoute = MutableStateFlow<Route?>(null)
 }
 
 /**

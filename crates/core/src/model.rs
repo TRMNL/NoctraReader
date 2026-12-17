@@ -326,6 +326,20 @@ pub struct LibraryUpdateResult {
     /// New chapters of series the user is reading (has read a chapter of), for
     /// auto-download. Not yet read or downloaded.
     pub to_download: Vec<Chapter>,
+    /// Series that got new unread chapters in this check, one entry per series,
+    /// for update notifications.
+    pub updates: Vec<SeriesUpdate>,
+}
+
+/// New chapters found for one library series during an update check.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SeriesUpdate {
+    pub manga_id: i64,
+    pub title: String,
+    pub cover_url: Option<String>,
+    pub source_id: String,
+    /// The new unread chapters, oldest first.
+    pub chapters: Vec<Chapter>,
 }
 
 /// One page of a chapter, before download.
