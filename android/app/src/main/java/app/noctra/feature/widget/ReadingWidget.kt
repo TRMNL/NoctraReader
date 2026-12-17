@@ -72,7 +72,7 @@ class ReadingWidget : GlanceAppWidget() {
         if (container.settings.appLock.value) return WidgetData.Locked
         val core = container.core
         val reading = core.continueReading()
-        val updated = core.library(LibrarySort.LatestChapter, null)
+        val updated = core.library(LibrarySort.LATEST_CHAPTER, null)
             .filter { it.newCount > 0u }
             .sortedByDescending { it.latestUploadAt ?: 0L }
             .take(MAX_NEW)
