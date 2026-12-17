@@ -294,7 +294,7 @@ impl NoctraCore {
     /// whether it was finished. Feeds the reading stats.
     /// Nothing is recorded in incognito mode.
     pub fn record_reading(&self, chapter_id: i64, seconds: u32, pages: u32, finished: bool) -> Result<()> {
-        if self.app.db.get_setting("privacy.incognito")?.as_deref() == Some("true") {
+        if self.app.incognito() {
             return Ok(());
         }
         self.app.db.record_reading(chapter_id, seconds, pages, finished)

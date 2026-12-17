@@ -20,7 +20,11 @@ How to write an entry:
   reading streaks and your most read series, for each year or for all time. Each year
   gets a recap with your busiest month and top genres. Open it from the chart button in
   History, or from More > Reading stats. Chapters you finished before this update count
-  too; reading time is counted from now on.
+  too; reading time is counted from now on. Reading in incognito mode isn't counted.
+- Incognito mode. Turn it on at the top of the More tab (or in Security and privacy) to
+  read without leaving a trace: chapters you read aren't added to your history, your
+  reading position isn't saved, and nothing is sent to MyAnimeList or AniList. A strip
+  above the tabs reminds you while it's on.
 - Download new chapters automatically. Turn on Settings > Downloads > "Download new
   chapters", and when a library update finds new chapters of a series you've started
   reading, they download for offline reading. By default they wait for Wi-Fi; you can
