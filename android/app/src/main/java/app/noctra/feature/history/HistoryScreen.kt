@@ -1,5 +1,6 @@
 package app.noctra.feature.history
 
+import app.noctra.ui.components.TopBarInsets
 import android.content.Context
 import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
@@ -78,6 +79,7 @@ fun HistoryScreen(onOpenManga: (Long) -> Unit, onRead: (chapterId: Long) -> Unit
     Scaffold(
         topBar = {
             TopAppBar(
+                windowInsets = TopBarInsets,
                 title = { Text("History") },
                 actions = {
                     if ((items as? Loadable.Ready)?.value?.isNotEmpty() == true) {

@@ -107,6 +107,27 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     val volumeKeysInverted = boolPref("reader.volume_keys_inverted", false)
     /** Empty space on each side of webtoon pages, in percent of the screen width. */
     val webtoonSidePadding = intPref("reader.webtoon_padding", 0)
+    /** Webtoon auto-scroll speed, 1 (slowest) to 10. */
+    val autoScrollSpeed = intPref("reader.autoscroll_speed", 4)
+    /** Night filter over the pages: [filterDim] darkens, [filterWarmth] cuts blue light. */
+    val nightFilter = boolPref("reader.filter", false)
+    /** How much darker the night filter makes pages, in percent. */
+    val filterDim = intPref("reader.filter_dim", 30)
+    /** How warm (amber) the night filter makes pages, in percent. */
+    val filterWarmth = intPref("reader.filter_warmth", 40)
+
+    /** The reading mode chosen for one series, or null to use [readerMode]. Read off the main thread. */
+    fun seriesReaderMode(mangaId: Long): ReaderMode? =
+        runCatching { core.getSetting(seriesModeKey(mangaId)) }.getOrNull()
+            ?.let { name -> ReaderMode.entries.firstOrNull { it.name == name } }
+
+    /** Remembers [mode] for one series; null goes back to the default mode. */
+    fun setSeriesReaderMode(mangaId: Long, mode: ReaderMode?) {
+        // An empty value means "use the default" (the core has no delete for settings).
+        scope.launch(Dispatchers.IO) { runCatching { core.setSetting(seriesModeKey(mangaId), mode?.name.orEmpty()) } }
+    }
+
+    private fun seriesModeKey(mangaId: Long) = "reader.mode.series.$mangaId"
 
     // Browse
     /** The language last picked in the plugin list; empty for all languages. */

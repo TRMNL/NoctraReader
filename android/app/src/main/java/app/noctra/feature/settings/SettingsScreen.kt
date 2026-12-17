@@ -1,5 +1,6 @@
 package app.noctra.feature.settings
 
+import app.noctra.ui.components.TopBarInsets
 import android.Manifest
 import android.content.Context
 import android.content.ContextWrapper
@@ -125,7 +126,7 @@ fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
-    Scaffold(topBar = { TopAppBar(title = { Text("More") }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(windowInsets = TopBarInsets, title = { Text("More") }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             SettingsPage.entries.forEach { page ->
                 ListItem(
@@ -145,6 +146,7 @@ private fun SettingsPageScaffold(title: String, onBack: () -> Unit, content: @Co
     Scaffold(
         topBar = {
             TopAppBar(
+                windowInsets = TopBarInsets,
                 title = { Text(title) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             )
@@ -220,6 +222,19 @@ private fun ReaderSettings() {
 
     SectionHeader("Reading")
     ChoicePref("Default reading mode", settings.readerMode, ReaderMode.entries) { it.label }
+    Text(
+        "Change the mode for one series from the reader's menu. Noctra remembers it for that series.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp),
+    )
+    ChoicePref("Webtoon auto-scroll speed", settings.autoScrollSpeed, (1..10).toList()) {
+        when (it) {
+            1 -> "1 (slowest)"
+            10 -> "10 (fastest)"
+            else -> "$it"
+        }
+    }
     ChoicePref("Tap zones", settings.tapZones, TapZones.entries) { it.label }
     SwitchPref("Volume keys turn pages", "Volume down goes forward", settings.volumeKeys)
     SwitchPref("Invert volume keys", "Volume up goes forward", settings.volumeKeysInverted, enabled = volumeKeys)
@@ -233,6 +248,7 @@ private fun ReaderSettings() {
     }
     SwitchPref("Trim page margins", "Crop uniform white or black borders", settings.trimBorders)
     SwitchPref("Keep screen on", "While reading", settings.keepScreenOn)
+    SwitchPref("Night filter", "Dim and warm the pages. Adjust it from the reader's settings.", settings.nightFilter)
 }
 
 @Composable

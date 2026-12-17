@@ -1,5 +1,6 @@
 package app.noctra.feature.reader
 
+import app.noctra.ui.components.TopBarInsets
 import android.app.Activity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,6 +12,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material.icons.outlined.FitScreen
@@ -111,6 +118,7 @@ import app.noctra.ui.navigation.appContainer
 import app.noctra.ui.navigation.noctraViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -123,7 +131,8 @@ fun ReaderScreen(
     val vm = noctraViewModel(key = "reader:$chapterId") { ReaderViewModel(it, chapterId) }
     val state by vm.state.collectAsStateWithLifecycle()
     val settings = appContainer().settings
-    val mode by settings.readerMode.flow.collectAsStateWithLifecycle()
+    val defaultMode by settings.readerMode.flow.collectAsStateWithLifecycle()
+    val mode = state.seriesMode ?: defaultMode
     val keepOn by settings.keepScreenOn.flow.collectAsStateWithLifecycle()
     val fullscreen by settings.fullscreen.flow.collectAsStateWithLifecycle()
     val showPageNumber by settings.showPageNumber.flow.collectAsStateWithLifecycle()
@@ -131,7 +140,12 @@ fun ReaderScreen(
     val tapZones by settings.tapZones.flow.collectAsStateWithLifecycle()
     val sidePadding by settings.webtoonSidePadding.flow.collectAsStateWithLifecycle()
     val pageScale by settings.pageScale.flow.collectAsStateWithLifecycle()
+    val autoScrollSpeed by settings.autoScrollSpeed.flow.collectAsStateWithLifecycle()
+    val nightFilter by settings.nightFilter.flow.collectAsStateWithLifecycle()
+    val filterDim by settings.filterDim.flow.collectAsStateWithLifecycle()
+    val filterWarmth by settings.filterWarmth.flow.collectAsStateWithLifecycle()
     var overlay by rememberSaveable { mutableStateOf(false) }
+    var autoScroll by rememberSaveable { mutableStateOf(false) }
     val containerWidth = LocalWindowInfo.current.containerSize.width
     val pageColor = when (background) {
         ReaderBackground.Black -> Color.Black
@@ -162,15 +176,19 @@ fun ReaderScreen(
                         // Side padding narrows the pages, so they are decoded smaller too.
                         val width = (containerWidth * (100 - 2 * sidePadding) / 100).coerceAtLeast(480)
                         WebtoonReader(
-                            vm, count, state.startPage, width,
+                            vm, count, state.current, width,
                             sidePaddingPercent = sidePadding,
                             tapZones = tapZones,
+                            // Pauses while the menu is open.
+                            autoScroll = autoScroll && !overlay,
+                            autoScrollSpeed = autoScrollSpeed,
+                            onAutoScrollEnd = { autoScroll = false },
                             onTapCenter = { overlay = !overlay },
                             end = end,
                         )
                     }
                     ReaderMode.PagedLtr, ReaderMode.PagedRtl -> PagedReader(
-                        vm, count, state.startPage, containerWidth.coerceAtLeast(480),
+                        vm, count, state.current, containerWidth.coerceAtLeast(480),
                         rtl = mode == ReaderMode.PagedRtl,
                         tapZones = tapZones,
                         scale = pageScale,
@@ -194,13 +212,22 @@ fun ReaderScreen(
             }
         }
 
+        if (nightFilter) NightFilter(dimPercent = filterDim, warmthPercent = filterWarmth)
+
         AnimatedVisibility(overlay, enter = fadeIn(), exit = fadeOut()) {
             ReaderOverlay(
                 state = state,
                 mode = mode,
+                defaultMode = defaultMode,
                 scale = pageScale,
                 sidePadding = sidePadding,
-                onMode = settings.readerMode::set,
+                autoScroll = autoScroll,
+                onAutoScroll = { on ->
+                    autoScroll = on
+                    // Close the menu so scrolling starts right away.
+                    if (on) overlay = false
+                },
+                onMode = vm::setSeriesMode,
                 onScale = settings.pageScale::set,
                 onSidePadding = settings.webtoonSidePadding::set,
                 onBookmark = vm::toggleBookmark,
@@ -220,6 +247,9 @@ private fun WebtoonReader(
     width: Int,
     sidePaddingPercent: Int,
     tapZones: TapZones,
+    autoScroll: Boolean,
+    autoScrollSpeed: Int,
+    onAutoScrollEnd: () -> Unit,
     onTapCenter: () -> Unit,
     end: @Composable () -> Unit,
 ) {
@@ -238,6 +268,24 @@ private fun WebtoonReader(
     }
     LaunchedEffect(list) { vm.jumps.collect { list.scrollToItem(it) } }
     LaunchedEffect(list) { ReaderKeys.turns.collect(scrollBy) }
+    LaunchedEffect(list, autoScroll, autoScrollSpeed) {
+        if (!autoScroll) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val seconds = (now - last) / 1_000_000_000f
+            last = now
+            if (!list.canScrollForward) {
+                onAutoScrollEnd()
+                break
+            }
+            // Let a drag or fling by the reader finish; auto-scroll carries on afterwards.
+            if (list.isScrollInProgress) continue
+            val pixels = list.layoutInfo.viewportSize.height * autoScrollSpeed * AUTO_SCROLL_SCREENS_PER_SECOND * seconds
+            // In a child job, so a touch that takes over the scroll cancels only this step.
+            launch { list.scrollBy(pixels) }.join()
+        }
+    }
     LazyColumn(
         state = list,
         modifier = Modifier.fillMaxSize().pointerInput(tapZones) {
@@ -426,9 +474,12 @@ private val WEBTOON_PADDINGS = listOf(0, 5, 10, 15, 20, 25)
 private fun ReaderOverlay(
     state: ReaderState,
     mode: ReaderMode,
+    defaultMode: ReaderMode,
     scale: PageScale,
     sidePadding: Int,
-    onMode: (ReaderMode) -> Unit,
+    autoScroll: Boolean,
+    onAutoScroll: (Boolean) -> Unit,
+    onMode: (ReaderMode?) -> Unit,
     onScale: (PageScale) -> Unit,
     onSidePadding: (Int) -> Unit,
     onBookmark: () -> Unit,
@@ -441,6 +492,7 @@ private fun ReaderOverlay(
     var settingsOpen by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         TopAppBar(
+            windowInsets = TopBarInsets,
             colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor),
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             title = {
@@ -505,6 +557,13 @@ private fun ReaderOverlay(
                             onClick = { onSidePadding(WEBTOON_PADDINGS[(WEBTOON_PADDINGS.indexOf(sidePadding) + 1) % WEBTOON_PADDINGS.size]) },
                             modifier = Modifier.weight(1f),
                         )
+                        VerticalDivider(Modifier.height(24.dp), color = scheme.outlineVariant)
+                        QuickButton(
+                            icon = if (autoScroll) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            label = if (autoScroll) "Stop scroll" else "Auto-scroll",
+                            onClick = { onAutoScroll(!autoScroll) },
+                            modifier = Modifier.weight(1f),
+                        )
                     } else {
                         QuickButton(
                             icon = if (scale == PageScale.FitWidth) Icons.Outlined.FitScreen else Icons.Outlined.CropFree,
@@ -517,7 +576,14 @@ private fun ReaderOverlay(
             }
         }
     }
-    if (settingsOpen) ReaderSettingsSheet(onDismiss = { settingsOpen = false })
+    if (settingsOpen) {
+        ReaderSettingsSheet(
+            seriesMode = state.seriesMode,
+            defaultMode = defaultMode,
+            onSeriesMode = onMode,
+            onDismiss = { settingsOpen = false },
+        )
+    }
 }
 
 @Composable
@@ -531,9 +597,14 @@ private fun QuickButton(icon: ImageVector, label: String, onClick: () -> Unit, m
 /** The reader settings that matter mid-chapter, without leaving the page. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun ReaderSettingsSheet(onDismiss: () -> Unit) {
+private fun ReaderSettingsSheet(
+    seriesMode: ReaderMode?,
+    defaultMode: ReaderMode,
+    onSeriesMode: (ReaderMode?) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val settings = appContainer().settings
-    val mode by settings.readerMode.flow.collectAsStateWithLifecycle()
+    val mode = seriesMode ?: defaultMode
     val scale by settings.pageScale.flow.collectAsStateWithLifecycle()
     val background by settings.readerBackground.flow.collectAsStateWithLifecycle()
     val tapZones by settings.tapZones.flow.collectAsStateWithLifecycle()
@@ -541,9 +612,13 @@ private fun ReaderSettingsSheet(onDismiss: () -> Unit) {
     val fullscreen by settings.fullscreen.flow.collectAsStateWithLifecycle()
     val trim by settings.trimBorders.flow.collectAsStateWithLifecycle()
     val keepOn by settings.keepScreenOn.flow.collectAsStateWithLifecycle()
+    val speed by settings.autoScrollSpeed.flow.collectAsStateWithLifecycle()
+    val filter by settings.nightFilter.flow.collectAsStateWithLifecycle()
+    val dim by settings.filterDim.flow.collectAsStateWithLifecycle()
+    val warmth by settings.filterWarmth.flow.collectAsStateWithLifecycle()
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             @Composable
             fun <T> Choices(title: String, options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
                 Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
@@ -558,7 +633,29 @@ private fun ReaderSettingsSheet(onDismiss: () -> Unit) {
                     Switch(checked = checked, onCheckedChange = onChange)
                 }
             }
-            Choices("Reading mode", ReaderMode.entries, mode, { it.short() }, settings.readerMode::set)
+            @Composable
+            fun Level(title: String, value: Int, range: IntRange, step: Int, label: String, onChange: (Int) -> Unit) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Slider(
+                    value = value.toFloat(),
+                    onValueChange = { onChange(it.roundToInt()) },
+                    valueRange = range.first.toFloat()..range.last.toFloat(),
+                    steps = (range.last - range.first) / step - 1,
+                )
+            }
+            Choices(
+                "Reading mode for this series",
+                listOf<ReaderMode?>(null) + ReaderMode.entries,
+                seriesMode,
+                { it?.short() ?: "Default (${defaultMode.short()})" },
+                onSeriesMode,
+            )
+            if (mode == ReaderMode.Webtoon) {
+                Level("Auto-scroll speed", speed, 1..10, 1, "$speed", settings.autoScrollSpeed::set)
+            }
             if (mode != ReaderMode.Webtoon) Choices("Page scale", PageScale.entries, scale, { it.label }, settings.pageScale::set)
             Choices("Background", ReaderBackground.entries, background, { it.label }, settings.readerBackground::set)
             Choices("Tap zones", TapZones.entries, tapZones, { if (it == TapZones.Off) "Off" else if (it == TapZones.Inverted) "Inverted" else "Normal" }, settings.tapZones::set)
@@ -567,8 +664,26 @@ private fun ReaderSettingsSheet(onDismiss: () -> Unit) {
             Toggle("Fullscreen", fullscreen, settings.fullscreen::set)
             Toggle("Trim page margins", trim, settings.trimBorders::set)
             Toggle("Keep screen on", keepOn, settings.keepScreenOn::set)
+            Toggle("Night filter", filter, settings.nightFilter::set)
+            if (filter) {
+                // Shown as brightness: 100% is no dimming.
+                Level("Brightness", 100 - dim, 10..100, 5, "${100 - dim}%") { settings.filterDim.set(100 - it) }
+                Level("Warmth", warmth, 0..100, 5, "$warmth%", settings.filterWarmth::set)
+            }
         }
     }
+}
+
+/**
+ * Darkens and warms everything under it, for reading at night: one rectangle
+ * multiplied over the pages, so white turns dim amber and black stays black.
+ */
+@Composable
+private fun NightFilter(dimPercent: Int, warmthPercent: Int) {
+    val brightness = 1f - dimPercent.coerceIn(0, 90) / 100f
+    val warmth = warmthPercent.coerceIn(0, 100) / 100f
+    val tint = Color(red = brightness, green = brightness * (1f - 0.3f * warmth), blue = brightness * (1f - 0.75f * warmth))
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(tint, blendMode = BlendMode.Multiply) })
 }
 
 /** Hides the system bars while reading and optionally keeps the screen on. */
@@ -582,6 +697,7 @@ private fun ImmersiveMode(hideBars: Boolean, keepScreenOn: Boolean) {
         if (hideBars) controller?.hide(WindowInsetsCompat.Type.systemBars()) else controller?.show(WindowInsetsCompat.Type.systemBars())
         view.keepScreenOn = keepScreenOn
         onDispose {
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
             controller?.show(WindowInsetsCompat.Type.systemBars())
             view.keepScreenOn = false
         }
@@ -590,3 +706,6 @@ private fun ImmersiveMode(hideBars: Boolean, keepScreenOn: Boolean) {
 
 /** How far one tap or volume key scrolls a webtoon, as a fraction of the screen. */
 private const val SCROLL_FRACTION = 0.75f
+
+/** Auto-scroll distance per second at speed 1, in screen heights; speed 10 is ten times that. */
+private const val AUTO_SCROLL_SCREENS_PER_SECOND = 0.02f
