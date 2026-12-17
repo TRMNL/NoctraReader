@@ -16,6 +16,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import app.noctra.feature.library.UpdateNotifications
 import app.noctra.feature.reader.ReaderKeys
 import app.noctra.feature.security.AppLock
 import app.noctra.feature.security.LockScreen
@@ -117,9 +118,16 @@ class MainActivity : FragmentActivity() {
         handleIntent(intent)
     }
 
-    /** Opens the screen a widget tap asks for, and completes OAuth logins that redirect back to `noctra://…`. */
+    /**
+     * Opens what a new-chapter notification or a widget tap points at, and completes OAuth
+     * logins that redirect back to `noctra://…`.
+     */
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        if (UpdateNotifications.handle(this, intent)) {
+            setIntent(Intent(this, MainActivity::class.java))
+            return
+        }
         val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         WidgetIntents.route(intent)?.takeUnless { fromRecents }?.let { route ->
             container.pendingRoute.value = route
