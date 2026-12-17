@@ -27,4 +27,5 @@ val TopBarInsets: WindowInsets
 
 /** Keeps content clear of the status bar, like [TopBarInsets] does for top bars. */
 @OptIn(ExperimentalLayoutApi::class)
+@Composable
 fun Modifier.statusBarSpace(): Modifier = windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
