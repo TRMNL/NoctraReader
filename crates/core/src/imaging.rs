@@ -103,7 +103,7 @@ fn dominant_hue(rgba: &[u8]) -> Option<u32> {
     let mut sums = [[0f64; 3]; BINS];
     let mut colourful = 0usize;
     let total = rgba.len() / 4;
-    for px in rgba.chunks_exact(4) {
+    for px in rgba.as_chunks::<4>().0 {
         if px[3] < 128 {
             continue;
         }
