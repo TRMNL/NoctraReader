@@ -21,10 +21,18 @@ How to write an entry:
   Turn the badge off under Settings > Library > New chapter badges.
 - "Skip completed series" under Settings > Library leaves series their source marks as
   completed out of update checks, so checks finish faster.
+- Each series remembers its own reading mode. Switch between webtoon and paged from the
+  reader's menu and that series opens the same way next time; the rest keep the default
+  from Settings > Reader. Pick "Default" in the reader's settings to undo it.
+- Auto-scroll for webtoons. Tap the middle of the page, then Auto-scroll; tap the middle
+  again to pause. Set the speed in the reader's settings or Settings > Reader.
+- Night filter for reading in the dark. Turn it on in the reader's settings, then set how
+  dim and how warm the pages look. It goes darker than your screen's lowest brightness.
 
 ### Improved
 
 - After you check for new chapters and some arrive, the library switches to the New tab.
+- Switching reading mode mid-chapter keeps your place instead of jumping back.
 
 ## 0.3.5 — 2026-12-17
 
