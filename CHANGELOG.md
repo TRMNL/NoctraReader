@@ -34,6 +34,10 @@ How to write an entry:
 - After you check for new chapters and some arrive, the library switches to the New tab.
 - Switching reading mode mid-chapter keeps your place instead of jumping back.
 
+### Fixed
+
+- Screen titles and menus no longer sit under the clock, battery and camera at the top of the screen.
+
 ## 0.3.5 — 2026-12-17
 
 ### New

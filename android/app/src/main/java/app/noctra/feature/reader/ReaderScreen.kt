@@ -1,5 +1,6 @@
 package app.noctra.feature.reader
 
+import app.noctra.ui.components.TopBarInsets
 import android.app.Activity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -491,6 +492,7 @@ private fun ReaderOverlay(
     var settingsOpen by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         TopAppBar(
+            windowInsets = TopBarInsets,
             colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor),
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             title = {
@@ -695,6 +697,7 @@ private fun ImmersiveMode(hideBars: Boolean, keepScreenOn: Boolean) {
         if (hideBars) controller?.hide(WindowInsetsCompat.Type.systemBars()) else controller?.show(WindowInsetsCompat.Type.systemBars())
         view.keepScreenOn = keepScreenOn
         onDispose {
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
             controller?.show(WindowInsetsCompat.Type.systemBars())
             view.keepScreenOn = false
         }

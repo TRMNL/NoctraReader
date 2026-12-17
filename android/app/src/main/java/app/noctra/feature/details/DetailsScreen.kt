@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import app.noctra.ui.components.statusBarSpace
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -114,7 +114,7 @@ fun DetailsScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 data == null && state.error != null ->
-                    ErrorState(state.error!!, onRetry = vm::refresh, onOpenWebView = onOpenWebView, modifier = Modifier.statusBarsPadding().padding(top = 56.dp))
+                    ErrorState(state.error!!, onRetry = vm::refresh, onOpenWebView = onOpenWebView, modifier = Modifier.statusBarSpace().padding(top = 56.dp))
                 data == null -> LoadingState()
                 else -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
                     val chapters = if (state.newestFirst) data.chapters else data.chapters.asReversed()
@@ -208,7 +208,7 @@ private fun TopButtons(
         Modifier
             .fillMaxWidth()
             .background(if (solid) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent)
-            .statusBarsPadding()
+            .statusBarSpace()
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -307,7 +307,7 @@ private fun ClassicHeader(manga: Manga) {
             modifier = Modifier.matchParentSize().blur(24.dp).alpha(0.3f),
         )
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, scheme.background))))
-        Column(Modifier.statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 64.dp)) {
+        Column(Modifier.statusBarSpace().padding(start = 16.dp, end = 16.dp, top = 64.dp)) {
             Row {
                 MangaCover(manga.coverUrl, manga.sourceId, manga.title, Modifier.width(112.dp))
                 Column(Modifier.padding(start = 16.dp).align(Alignment.Bottom)) {

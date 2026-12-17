@@ -1,5 +1,6 @@
 package app.noctra.feature.settings
 
+import app.noctra.ui.components.TopBarInsets
 import android.Manifest
 import android.content.Context
 import android.content.ContextWrapper
@@ -125,7 +126,7 @@ fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
-    Scaffold(topBar = { TopAppBar(title = { Text("More") }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(windowInsets = TopBarInsets, title = { Text("More") }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             SettingsPage.entries.forEach { page ->
                 ListItem(
@@ -145,6 +146,7 @@ private fun SettingsPageScaffold(title: String, onBack: () -> Unit, content: @Co
     Scaffold(
         topBar = {
             TopAppBar(
+                windowInsets = TopBarInsets,
                 title = { Text(title) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             )

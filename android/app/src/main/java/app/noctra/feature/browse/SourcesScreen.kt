@@ -1,5 +1,6 @@
 package app.noctra.feature.browse
 
+import app.noctra.ui.components.TopBarInsets
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,6 +61,7 @@ fun SourcesScreen(
         topBar = {
             Column {
                 TopAppBar(
+                    windowInsets = TopBarInsets,
                     title = { Text("Browse") },
                     actions = {
                         if ((sources as? Loadable.Ready)?.value?.isNotEmpty() == true) {
