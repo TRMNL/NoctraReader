@@ -78,7 +78,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.noctra.core.Chapter
 import app.noctra.core.Manga
+import app.noctra.core.ForecastConfidence
 import app.noctra.core.MangaStatus
+import app.noctra.core.ReleaseForecast
 import app.noctra.data.CoreImage
 import app.noctra.data.LOCAL_SOURCE_ID
 import app.noctra.feature.downloads.DownloadState
@@ -151,6 +153,9 @@ fun DetailsScreen(
                                 )
                                 IconButton(onClick = vm::toggleOrder) { Icon(Icons.Outlined.SwapVert, "Reverse order") }
                             }
+                        }
+                        state.forecast?.let { forecast ->
+                            item(key = "forecast") { ForecastRow(forecast) }
                         }
                         items(chapters, key = { it.id }) { chapter ->
                             ChapterRow(
@@ -555,4 +560,47 @@ private fun statusLabel(status: MangaStatus) = when (status) {
     MangaStatus.HIATUS -> "On hiatus"
     MangaStatus.CANCELLED -> "Cancelled"
     MangaStatus.UNKNOWN -> "Unknown status"
+}
+
+/** "Next chapter expected around …", from the series' release rhythm. */
+@Composable
+private fun ForecastRow(forecast: ReleaseForecast) {
+    val scheme = MaterialTheme.colorScheme
+    val day = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(forecast.expectedAt * 1000))
+    val every = forecast.intervalDays.let { d ->
+        when {
+            d < 1.5 -> "daily"
+            d in 6.5..7.5 -> "weekly"
+            d in 13.0..15.0 -> "every two weeks"
+            d in 27.0..32.0 -> "monthly"
+            d == Math.rint(d) -> "every ${d.toInt()} days"
+            else -> "every %.1f days".format(d)
+        }
+    }
+    val (title, detail) = when {
+        forecast.onBreak -> {
+            val weeks = ((System.currentTimeMillis() / 1000 - forecast.lastReleaseAt) / (7 * 86_400)).coerceAtLeast(1)
+            "Probably on a break" to "No new chapter for $weeks ${if (weeks == 1L) "week" else "weeks"}. It used to come out $every."
+        }
+        forecast.overdue -> "Next chapter is running late" to "It was due around $day. Chapters usually come out $every."
+        else -> {
+            val hedge = if (forecast.confidence == ForecastConfidence.LOW) "Roughly expected" else "Next chapter expected"
+            "$hedge around $day" to "Chapters usually come out $every."
+        }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(scheme.surfaceContainerHigh)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Schedule, null, tint = if (forecast.overdue) scheme.tertiary else scheme.primary)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        }
+    }
 }

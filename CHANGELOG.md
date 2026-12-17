@@ -16,6 +16,10 @@ How to write an entry:
 
 ### New
 
+- Next chapter forecast. A series page now guesses when the next chapter will come out
+  ("Next chapter expected around 20 Dec 2026"), from how often chapters have come out
+  lately. It tells you when a chapter is running late, or when a series looks like it's
+  on a break.
 - Reading stats. See how many chapters you've read, how long you've spent reading, your
   reading streaks and your most read series, for each year or for all time. Each year
   gets a recap with your busiest month and top genres. Open it from the chart button in
