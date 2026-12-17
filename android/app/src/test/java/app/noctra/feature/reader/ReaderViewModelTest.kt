@@ -55,7 +55,7 @@ class ReaderViewModelTest {
         setUp: TestApp.() -> Unit = {},
         body: suspend TestScope.(TestApp, ReaderViewModel) -> Unit,
     ) = runTest(main.dispatcher) {
-        val app = TestApp(scope = backgroundScope)
+        val app = TestApp(scope = this)
         app.core.mangas[1] = mangaWithChapters(1, (5L downTo 1L).map { chapter(it, lastPage = 6) })
         app.setUp()
         val vm = ReaderViewModel(app.container, chapterId, startAt)

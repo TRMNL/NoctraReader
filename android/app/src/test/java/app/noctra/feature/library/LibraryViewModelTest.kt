@@ -28,7 +28,7 @@ class LibraryViewModelTest {
     @get:Rule val main = MainDispatcherRule()
 
     private fun test(body: suspend TestScope.(TestApp, LibraryViewModel) -> Unit) = runTest(main.dispatcher) {
-        val app = TestApp(scope = backgroundScope)
+        val app = TestApp(scope = this)
         val vm = LibraryViewModel(app.container)
         // The list is only loaded while the screen watches it.
         backgroundScope.launch { vm.items.collect {} }

@@ -21,7 +21,7 @@ class SettingsTest {
 
     private fun test(body: suspend TestScope.() -> Unit) = runTest(main.dispatcher) { body() }
 
-    private fun TestScope.settings() = Settings(core, backgroundScope)
+    private fun TestScope.settings() = Settings(core, this)
 
     @Test
     fun `a fresh install uses the defaults`() = test {
@@ -115,7 +115,7 @@ class SettingsTest {
         val broken = object : app.noctra.core.NoctraCore(app.noctra.core.NoHandle) {
             override fun getSetting(key: String): String? = throw app.noctra.core.CoreException.Database("locked")
         }
-        val s = Settings(broken, backgroundScope)
+        val s = Settings(broken, this)
         assertEquals(ReaderMode.Webtoon, s.readerMode.value)
         assertEquals(UpdateInterval.Every12Hours, s.updateInterval.value)
         assertNull(s.seriesReaderMode(1))

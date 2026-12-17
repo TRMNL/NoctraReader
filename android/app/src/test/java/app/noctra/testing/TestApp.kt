@@ -43,6 +43,10 @@ class MainDispatcherRule(val dispatcher: TestDispatcher = StandardTestDispatcher
 /**
  * An [AppContainer] around [core], built without Android: the real one needs a
  * device to create WebView and open the database.
+ *
+ * Pass the test's own scope as [scope], not `backgroundScope`: work launched there
+ * (settings writes, reading stats) counts as background, and `advanceUntilIdle()`
+ * doesn't wait for it.
  */
 class TestApp(val core: FakeCore = FakeCore(), scope: CoroutineScope) {
     val messages = UserMessages()
