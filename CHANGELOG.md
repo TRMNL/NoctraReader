@@ -21,13 +21,15 @@ How to write an entry:
 - Update log in More > About lists what's new and fixed in every version.
 - AniList tracking. Sign in under Settings > Tracking, then link a series from its
   tracking sheet to send your reading progress to AniList, alongside MyAnimeList.
-- Add a Mihon extension list, such as `github.com/keiyoushi/extensions`, under Plugins >
-  Repositories. Every site on it is listed. Sites built on the Madara and MangaThemesia
+- Add a Mihon extension list, such as `github.com/keiyoushi/extensions`, under Browse >
+  Plugins > Repositories. Every site on it is listed. Sites built on the Madara and MangaThemesia
   themes (about 220 of Keiyoushi's) install as sources and read like any other source.
   Sites Noctra can't read yet open in your browser.
 
 ### Improved
 
+- Plugins moved into Browse, as a tab next to your sources. The bottom bar no longer has
+  a Plugins button.
 - The plugin list has a search box, a language filter and a "Readable in Noctra" filter
   once it gets long.
 

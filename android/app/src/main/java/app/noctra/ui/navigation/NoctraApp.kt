@@ -44,11 +44,10 @@ import app.noctra.feature.browse.GlobalSearchScreen
 import app.noctra.feature.changelog.ChangelogScreen
 import app.noctra.feature.changelog.WhatsNewPrompt
 import app.noctra.feature.browse.SourceScreen
-import app.noctra.feature.browse.SourcesScreen
+import app.noctra.feature.browse.BrowseScreen
 import app.noctra.feature.details.DetailsScreen
 import app.noctra.feature.history.HistoryScreen
 import app.noctra.feature.library.LibraryScreen
-import app.noctra.feature.plugins.PluginsScreen
 import app.noctra.feature.reader.ReaderScreen
 import app.noctra.feature.settings.SettingsScreen
 import app.noctra.feature.themes.ThemesScreen
@@ -137,16 +136,14 @@ private fun NoctraNavHost(nav: NavHostController) {
             HistoryScreen(onOpenManga = { nav.navigate(Route.Details(it)) }, onRead = { nav.navigate(Route.Reader(it)) })
         }
         composable<Route.Browse> {
-            SourcesScreen(
+            BrowseScreen(
                 onOpenSource = { nav.navigate(Route.Source(it.id, it.name)) },
-                onGetPlugins = { nav.navigateTopLevel(Route.Plugins) },
                 onSearchAll = { nav.navigate(Route.GlobalSearch) },
             )
         }
         composable<Route.GlobalSearch> {
             GlobalSearchScreen(onBack = nav::popBackStack, onOpenManga = { nav.navigate(Route.Details(it)) })
         }
-        composable<Route.Plugins> { PluginsScreen() }
         composable<Route.Settings> {
             SettingsScreen(onOpenThemes = { nav.navigate(Route.Themes) }, onOpenChangelog = { nav.navigate(Route.Changelog) })
         }

@@ -116,7 +116,7 @@ Settings. They download the `universal` APK and hand it to the system installer.
 **Plugin repository.** Out of the box the app adds
 `https://raw.githubusercontent.com/TRMNL/NoctraReaderPlugins/repo/index.json`, which
 NoctraReaderPlugins publishes. Users can add any other repository from
-*Plugins → Repositories*, either with a full URL or with `owner/repo` shorthand.
+*Browse → Plugins → Repositories*, either with a full URL or with `owner/repo` shorthand.
 To write a plugin, see `PLUGINS.md` in NoctraReaderPlugins.
 
 **Mihon extension lists.** The same dialog accepts a Mihon or Tachiyomi extension list,

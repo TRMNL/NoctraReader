@@ -1,6 +1,7 @@
 package app.noctra.feature.browse
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,7 +41,12 @@ import app.noctra.feature.plugins.PluginIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SourcesScreen(onOpenSource: (SourceItem) -> Unit, onGetPlugins: () -> Unit, onSearchAll: () -> Unit) {
+fun SourcesScreen(
+    onOpenSource: (SourceItem) -> Unit,
+    onGetPlugins: () -> Unit,
+    onSearchAll: () -> Unit,
+    tabs: @Composable () -> Unit = {},
+) {
     val core = appContainer().core
     var sources by remember { mutableStateOf<Loadable<List<SourceItem>>>(Loadable.Loading) }
     var reloads by remember { mutableStateOf(0) }
@@ -52,14 +58,17 @@ fun SourcesScreen(onOpenSource: (SourceItem) -> Unit, onGetPlugins: () -> Unit, 
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Browse") },
-                actions = {
-                    if ((sources as? Loadable.Ready)?.value?.isNotEmpty() == true) {
-                        IconButton(onClick = onSearchAll) { Icon(Icons.Default.Search, "Search all sources") }
-                    }
-                },
-            )
+            Column {
+                TopAppBar(
+                    title = { Text("Browse") },
+                    actions = {
+                        if ((sources as? Loadable.Ready)?.value?.isNotEmpty() == true) {
+                            IconButton(onClick = onSearchAll) { Icon(Icons.Default.Search, "Search all sources") }
+                        }
+                    },
+                )
+                tabs()
+            }
         },
     ) { padding ->
         when (val state = sources) {

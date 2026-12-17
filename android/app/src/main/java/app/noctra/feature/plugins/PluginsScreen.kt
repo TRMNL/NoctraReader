@@ -69,9 +69,10 @@ import app.noctra.ui.components.SectionHeader
 import app.noctra.ui.navigation.noctraViewModel
 import coil3.compose.AsyncImage
 
+/** The plugin list, shown as the Plugins tab of Browse, which passes its [tabs]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PluginsScreen() {
+fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
     val vm = noctraViewModel { PluginsViewModel(it) }
     val catalog by vm.catalog.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
@@ -88,10 +89,13 @@ fun PluginsScreen() {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Plugins") },
-                actions = { IconButton(onClick = { showRepos = true }) { Icon(Icons.Outlined.Hub, "Repositories") } },
-            )
+            Column {
+                TopAppBar(
+                    title = { Text("Browse") },
+                    actions = { IconButton(onClick = { showRepos = true }) { Icon(Icons.Outlined.Hub, "Repositories") } },
+                )
+                tabs()
+            }
         },
     ) { padding ->
         PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize().padding(padding)) {
