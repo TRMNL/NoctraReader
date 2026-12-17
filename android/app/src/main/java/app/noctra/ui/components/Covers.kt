@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,7 +57,8 @@ fun MangaCover(url: String?, sourceId: String?, contentDescription: String?, mod
 
 /**
  * Grid tile: cover with the title over a bottom gradient, an optional
- * top-start badge (e.g. unread count) and a dimmed state (e.g. "in library").
+ * top-end badge (e.g. unread count), an optional top-start [newBadge] for chapters
+ * found by the last update, and a dimmed state (e.g. "in library").
  */
 @Composable
 fun MangaTile(
@@ -69,6 +71,7 @@ fun MangaTile(
     dimmed: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     titleBelow: Boolean = false,
+    newBadge: String? = null,
 ) {
     if (titleBelow) {
         Column(modifier.clip(MaterialTheme.shapes.medium).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
@@ -76,6 +79,7 @@ fun MangaTile(
                 MangaCover(coverUrl, sourceId, contentDescription = title, modifier = Modifier.fillMaxWidth())
                 if (dimmed) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)))
                 if (badge != null) Badge(badge, Modifier.align(Alignment.TopEnd))
+                if (newBadge != null) NewBadge(newBadge, Modifier.align(Alignment.TopStart))
             }
             Text(
                 text = title,
@@ -114,14 +118,29 @@ fun MangaTile(
             modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
         )
         if (badge != null) Badge(badge, Modifier.align(Alignment.TopEnd))
+        if (newBadge != null) NewBadge(newBadge, Modifier.align(Alignment.TopStart))
     }
 }
 
+/** "New" chapters badge, in the theme's accent so it stands apart from the unread count. */
 @Composable
-private fun Badge(text: String, modifier: Modifier = Modifier) {
+private fun NewBadge(text: String, modifier: Modifier = Modifier) = Badge(
+    text,
+    modifier,
+    color = MaterialTheme.colorScheme.tertiary,
+    contentColor = MaterialTheme.colorScheme.onTertiary,
+)
+
+@Composable
+private fun Badge(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
+) {
     Surface(
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
+        color = color,
+        contentColor = contentColor,
         shape = androidx.compose.foundation.shape.CircleShape,
         modifier = modifier.padding(6.dp),
     ) {
@@ -134,7 +153,7 @@ private fun Badge(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** List row: small cover, title and a trailing badge (e.g. unread count). */
+/** List row: small cover, title and trailing badges (new chapters, unread count). */
 @Composable
 fun MangaRow(
     title: String,
@@ -144,12 +163,20 @@ fun MangaRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     badge: String? = null,
+    newBadge: String? = null,
 ) {
     ListItem(
         leadingContent = { MangaCover(coverUrl, sourceId, contentDescription = null, modifier = Modifier.width(48.dp)) },
         headlineContent = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = subtitle?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-        trailingContent = badge?.let { { Badge(it) } },
+        trailingContent = if (badge == null && newBadge == null) null else {
+            {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    newBadge?.let { NewBadge(it) }
+                    badge?.let { Badge(it) }
+                }
+            }
+        },
         modifier = modifier.clickable(onClick = onClick),
     )
 }

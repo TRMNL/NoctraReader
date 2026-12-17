@@ -17,9 +17,11 @@ impl App {
         self.db.manga(manga_id)
     }
 
-    /// Refreshes the chapter list of every library entry.
-    pub async fn update_library(self: &Arc<Self>) -> Result<LibraryUpdateResult> {
-        let entries = self.db.library_ids()?;
+    /// Refreshes the chapter list of every library entry, leaving out completed series
+    /// when `skip_completed` is set.
+    pub async fn update_library(self: &Arc<Self>, skip_completed: bool) -> Result<LibraryUpdateResult> {
+        let entries = self.db.library_ids(skip_completed)?;
+        let skipped = if skip_completed { (self.db.library_ids(false)?.len() - entries.len()) as u32 } else { 0 };
         let limit = Arc::new(Semaphore::new(UPDATE_CONCURRENCY));
         let mut tasks = tokio::task::JoinSet::new();
         for (manga_id, source_id, key) in entries {
@@ -35,7 +37,7 @@ impl App {
             });
         }
 
-        let mut out = LibraryUpdateResult { checked: 0, new_chapters: 0, failed: Vec::new() };
+        let mut out = LibraryUpdateResult { checked: 0, skipped, new_chapters: 0, failed: Vec::new() };
         while let Some(joined) = tasks.join_next().await {
             let (manga_id, result) = joined?;
             out.checked += 1;

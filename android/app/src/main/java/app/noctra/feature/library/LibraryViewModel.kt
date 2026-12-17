@@ -23,6 +23,7 @@ import kotlin.time.Duration.Companion.milliseconds
 /** Library tabs, worked out from reading progress. */
 enum class LibraryFilter(val label: String) {
     All("All"),
+    New("New"),
     Reading("Reading"),
     Planned("Planned"),
     CaughtUp("Caught up");
@@ -31,6 +32,7 @@ enum class LibraryFilter(val label: String) {
         val started = item.lastReadAt != null || item.unreadCount < item.totalChapters
         return when (this) {
             All -> true
+            New -> item.newCount > 0u
             Reading -> started && item.unreadCount > 0u
             Planned -> !started
             CaughtUp -> item.totalChapters > 0u && item.unreadCount == 0u
@@ -111,16 +113,19 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         if (_updating.value) return
         viewModelScope.launch {
             _updating.value = true
-            runCatching { core.updateLibrary() }
+            runCatching { core.updateLibrary(container.settings.updateSkipCompleted.value) }
                 .onSuccess { r ->
                     val failed = if (r.failed.isEmpty()) "" else " · ${r.failed.size} failed"
+                    val skipped = if (r.skipped == 0u) "" else " · ${r.skipped} completed skipped"
                     container.messages.show(
                         when (r.newChapters) {
-                            0u -> "No new chapters$failed"
-                            1u -> "1 new chapter$failed"
-                            else -> "${r.newChapters} new chapters$failed"
-                        },
+                            0u -> "No new chapters"
+                            1u -> "1 new chapter"
+                            else -> "${r.newChapters} new chapters"
+                        } + failed + skipped,
                     )
+                    // Show what arrived: jump to the New tab when there is something in it.
+                    if (r.newChapters > 0u) _filter.value = LibraryFilter.New
                 }
                 .onFailure { container.messages.show(it.userMessage()) }
             _updating.value = false

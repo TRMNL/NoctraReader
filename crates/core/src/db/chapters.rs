@@ -58,6 +58,8 @@ impl Database {
 
     /// Replaces the chapter list with what the source returned, keeping read
     /// state for chapters that still exist. Returns how many are new.
+    /// Saves a series' chapter list and returns how many chapters are new. Chapters that
+    /// appear after the first fetch are flagged new until they are read.
     pub fn sync_chapters(&self, manga_id: i64, entries: &[ChapterEntry]) -> Result<u32> {
         let fetched_at = now();
         self.with(|c| {
@@ -69,8 +71,8 @@ impl Database {
                     .query_map([manga_id], |r| r.get(0))?
                     .collect::<rusqlite::Result<_>>()?;
                 let mut upsert = tx.prepare_cached(
-                    "INSERT INTO chapters (manga_id, key, title, number, uploaded_at, url, source_order, fetched_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                    "INSERT INTO chapters (manga_id, key, title, number, uploaded_at, url, source_order, fetched_at, is_new)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
                      ON CONFLICT (manga_id, key) DO UPDATE SET
                         title = excluded.title,
                         number = excluded.number,
@@ -80,7 +82,8 @@ impl Database {
                         fetched_at = excluded.fetched_at",
                 )?;
                 for (order, e) in entries.iter().enumerate() {
-                    if !existing.contains(&e.key) {
+                    let is_new = !existing.contains(&e.key);
+                    if is_new {
                         added += 1;
                     }
                     upsert.execute(params![
@@ -91,7 +94,9 @@ impl Database {
                         e.uploaded_at,
                         e.url,
                         order as i64,
-                        fetched_at
+                        fetched_at,
+                        // The first fetch of a series is its back catalogue, not news.
+                        is_new && !existing.is_empty()
                     ])?;
                 }
                 // Chapters the source no longer lists were removed upstream.
@@ -112,7 +117,8 @@ impl Database {
             {
                 let mut stmt = tx.prepare_cached(
                     "UPDATE chapters SET read = ?2, last_page = CASE WHEN ?2 THEN last_page ELSE 0 END,
-                        last_read_at = CASE WHEN ?2 THEN ?3 ELSE last_read_at END
+                        last_read_at = CASE WHEN ?2 THEN ?3 ELSE last_read_at END,
+                        is_new = CASE WHEN ?2 THEN 0 ELSE is_new END
                      WHERE id = ?1",
                 )?;
                 for id in ids {
@@ -128,7 +134,7 @@ impl Database {
     pub fn mark_previous_read(&self, chapter_id: i64) -> Result<()> {
         self.with(|c| {
             c.execute(
-                "UPDATE chapters SET read = 1, last_read_at = COALESCE(last_read_at, ?2)
+                "UPDATE chapters SET read = 1, is_new = 0, last_read_at = COALESCE(last_read_at, ?2)
                  WHERE manga_id = (SELECT manga_id FROM chapters WHERE id = ?1)
                    AND source_order >= (SELECT source_order FROM chapters WHERE id = ?1)",
                 params![chapter_id, now()],
