@@ -405,6 +405,18 @@ private fun StorageSettings() {
     SectionHeader("Downloads")
     SwitchPref("Download only on Wi-Fi", "Queued chapters wait for Wi-Fi", settings.downloadOnlyOnWifi)
     SwitchPref("Delete after reading", "Remove a downloaded chapter once you finish it", settings.deleteAfterReading)
+    val autoDownload by settings.autoDownloadNew.flow.collectAsStateWithLifecycle()
+    SwitchPref(
+        "Download new chapters",
+        "When a library update finds new chapters of a series you've started reading",
+        settings.autoDownloadNew,
+    )
+    SwitchPref(
+        "Download new chapters only on Wi-Fi",
+        "New chapters wait for Wi-Fi instead of using mobile data",
+        settings.autoDownloadOnlyOnWifi,
+        enabled = autoDownload,
+    )
     ListItem(
         headlineContent = { Text("Delete all downloads") },
         supportingContent = { Text("Using ${Formatter.formatShortFileSize(context, downloadsSize)}") },
