@@ -11,10 +11,10 @@ import coil3.request.crossfade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-class NoctraApplication : Application(), SingletonImageLoader.Factory {
+open class NoctraApplication : Application(), SingletonImageLoader.Factory {
 
     lateinit var container: AppContainer
-        private set
+        protected set // Screenshot tests put in a container with sample data.
 
     override fun onCreate() {
         super.onCreate()
