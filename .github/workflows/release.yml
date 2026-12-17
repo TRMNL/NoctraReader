@@ -1,4 +1,6 @@
-# Publishes a signed release when a tag like v1.2.0 is pushed. The in-app
+# Publishes a signed release when a tag like v1.2.0 is pushed, or when the workflow is
+# run by hand from the Actions tab with a version (it then creates the tag on the
+# commit it ran on, so a release can be made from a phone). The in-app
 # updater reads these GitHub Releases and installs the "universal" APK.
 #
 # Required repository secrets:
@@ -14,6 +16,11 @@ name: Release
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, like 0.3.5 (needs a matching section in CHANGELOG.md)"
+        required: true
 
 permissions:
   contents: write
@@ -21,12 +28,14 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
 
       # Fails before the long build if CHANGELOG.md has no section for this version.
       - name: Release notes from CHANGELOG.md
-        run: python3 .github/scripts/release_notes.py "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+        run: python3 .github/scripts/release_notes.py "$TAG" > "$RUNNER_TEMP/notes.md"
 
       - uses: ./.github/actions/setup-android-rust
 
@@ -50,7 +59,7 @@ jobs:
           MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
           ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${TAG#v}"
           gradle :app:assembleRelease --stacktrace \
             -Pnoctra.version="$VERSION" \
             -Pnoctra.githubRepo="$GITHUB_REPOSITORY" \
@@ -58,7 +67,7 @@ jobs:
 
       - name: Collect artifacts
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${TAG#v}"
           mkdir dist
           for apk in android/app/build/outputs/apk/release/*.apk; do
             abi=$(basename "$apk" .apk | sed -E 's/^app-(.*)-release$/\1/')
@@ -71,7 +80,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --title "Noctra ${GITHUB_REF_NAME#v}" \
+          # A pushed tag must exist; a run from the Actions tab creates it here.
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            target=(--target "$GITHUB_SHA")
+          else
+            target=(--verify-tag)
+          fi
+          gh release create "$TAG" dist/* \
+            --title "Noctra ${TAG#v}" \
             --notes-file "$RUNNER_TEMP/notes.md" \
-            --verify-tag
+            "${target[@]}"
