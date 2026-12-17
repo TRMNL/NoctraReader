@@ -152,7 +152,8 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
         _state.update { it.copy(current = index) }
         viewModelScope.launch {
             io { core.setProgress(chapterId, index.toUInt()) }
-            if (index >= pages.lastIndex && !markedRead) {
+            // Incognito leaves chapters as they were: no history, no read mark, no tracker update.
+            if (index >= pages.lastIndex && !markedRead && !container.settings.incognito.value) {
                 markedRead = true
                 io { core.setChaptersRead(listOf(chapterId), true) }
             }
