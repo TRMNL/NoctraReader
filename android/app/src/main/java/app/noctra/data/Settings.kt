@@ -144,6 +144,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     // Security and privacy
     val appLock = boolPref("security.app_lock", false)
     val secureScreen = boolPref("security.secure_screen", false)
+    /** Incognito: reading is kept out of history and not sent to trackers. The core reads this key too. */
+    val incognito = boolPref("privacy.incognito", false)
 
     // App
     val checkAppUpdates = boolPref("app.check_updates", true)

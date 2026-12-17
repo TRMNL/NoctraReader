@@ -19,6 +19,10 @@ How to write an entry:
 - Adding a series that is already in your library from another source now warns you,
   and offers to migrate it to the new source instead, keeping your read chapters,
   history, tracking and categories. You can still add both if you want.
+- Incognito mode. Turn it on at the top of the More tab (or in Security and privacy) to
+  read without leaving a trace: chapters you read aren't added to your history, your
+  reading position isn't saved, and nothing is sent to MyAnimeList or AniList. A strip
+  above the tabs reminds you while it's on.
 - Download new chapters automatically. Turn on Settings > Downloads > "Download new
   chapters", and when a library update finds new chapters of a series you've started
   reading, they download for offline reading. By default they wait for Wi-Fi; you can
