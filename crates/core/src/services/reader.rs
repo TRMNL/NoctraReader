@@ -7,6 +7,9 @@ use crate::model::{HttpHeader, PageRef, PageRenderOptions, RenderedPage};
 use noctra_plugin_api::{PageEntry, Request};
 use std::sync::Arc;
 
+/// Settings key for incognito mode, shared with the app's Settings screen.
+pub const INCOGNITO_KEY: &str = "privacy.incognito";
+
 impl App {
     /// A chapter's pages: from the device when downloaded, otherwise from the source.
     pub async fn chapter_pages(&self, chapter_id: i64) -> Result<Vec<PageRef>> {
@@ -62,13 +65,22 @@ impl App {
         self.http.image(url, &headers).await
     }
 
+    /// Incognito mode: reading leaves no history, saves no page position and
+    /// is not sent to trackers. Read marks set by hand are still kept.
+    pub fn incognito(&self) -> bool {
+        matches!(self.db.get_setting(INCOGNITO_KEY), Ok(Some(v)) if v == "true")
+    }
+
     pub fn set_progress(&self, chapter_id: i64, page: u32) -> Result<()> {
+        if self.incognito() {
+            return Ok(());
+        }
         self.db.set_progress(chapter_id, page)
     }
 
     /// Marks chapters read/unread and pushes progress to trackers in the background.
     pub fn set_chapters_read(self: &Arc<Self>, chapter_ids: &[i64], read: bool) -> Result<()> {
-        self.db.set_chapters_read(chapter_ids, read)?;
+        self.db.set_chapters_read_with(chapter_ids, read, !self.incognito())?;
         if read {
             self.sync_trackers_for(chapter_ids.first().copied());
         }
@@ -76,12 +88,15 @@ impl App {
     }
 
     pub fn mark_previous_read(self: &Arc<Self>, chapter_id: i64) -> Result<()> {
-        self.db.mark_previous_read(chapter_id)?;
+        self.db.mark_previous_read_with(chapter_id, !self.incognito())?;
         self.sync_trackers_for(Some(chapter_id));
         Ok(())
     }
 
     fn sync_trackers_for(self: &Arc<Self>, chapter_id: Option<i64>) {
+        if self.incognito() {
+            return;
+        }
         let Some(manga_id) = chapter_id.and_then(|id| self.db.chapter(id).ok()).map(|c| c.manga_id) else { return };
         let app = self.clone();
         self.rt.spawn(async move { app.trackers.sync_progress(manga_id).await });
