@@ -7,7 +7,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
@@ -25,6 +28,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -76,6 +82,7 @@ fun NoctraApp(navController: NavHostController = rememberNavController()) {
 
     val backStack by navController.currentBackStackEntryAsState()
     val destination = backStack?.destination
+    val incognito by container.settings.incognito.flow.collectAsStateWithLifecycle()
     val showBar = TopLevel.entries.any { tab -> destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true }
 
     Scaffold(
@@ -83,20 +90,23 @@ fun NoctraApp(navController: NavHostController = rememberNavController()) {
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
             AnimatedVisibility(showBar, enter = expandVertically(), exit = shrinkVertically()) {
-                NavigationBar {
-                    TopLevel.entries.forEach { tab ->
-                        val selected = destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { navController.navigateTopLevel(tab.route) },
-                            icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
-                            label = { Text(tab.label) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                            ),
-                        )
+                Column {
+                    IncognitoStrip(incognito)
+                    NavigationBar {
+                        TopLevel.entries.forEach { tab ->
+                            val selected = destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { navController.navigateTopLevel(tab.route) },
+                                icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
+                                label = { Text(tab.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                ),
+                            )
+                        }
                     }
                 }
             }
@@ -110,6 +120,20 @@ fun NoctraApp(navController: NavHostController = rememberNavController()) {
     // "What's new" after an update first; the update check waits until it is closed.
     val showingWhatsNew = WhatsNewPrompt(onOpenLog = { navController.navigate(Route.Changelog) })
     if (!showingWhatsNew) UpdatePrompt()
+}
+
+/** A slim reminder above the tabs while incognito mode is on. */
+@Composable
+private fun IncognitoStrip(visible: Boolean) {
+    AnimatedVisibility(visible, enter = expandVertically(), exit = shrinkVertically()) {
+        Text(
+            "Incognito mode",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onPrimary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary).padding(vertical = 4.dp),
+        )
+    }
 }
 
 private fun NavHostController.navigateTopLevel(route: Route) = navigate(route) {

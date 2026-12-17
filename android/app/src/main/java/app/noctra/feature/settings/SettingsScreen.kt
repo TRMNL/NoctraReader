@@ -36,8 +36,10 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -94,7 +96,7 @@ private enum class SettingsPage(val title: String, val summary: String, val icon
     Library("Library", "Layout, badges, new chapter checks", Icons.Outlined.CollectionsBookmark),
     Reader("Reader", "Reading mode, navigation, display", Icons.AutoMirrored.Outlined.ChromeReaderMode),
     Tracking("Tracking", "MyAnimeList, AniList", Icons.Outlined.Sync),
-    Security("Security and privacy", "App lock, hide content", Icons.Outlined.Security),
+    Security("Security and privacy", "Incognito, app lock, hide content", Icons.Outlined.Security),
     Storage("Data and storage", "Downloads, backup, cache", Icons.Outlined.Storage),
     About("About", "Version, what's new, updates, source code", Icons.Outlined.Info),
 }
@@ -128,6 +130,8 @@ fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit) {
 private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
     Scaffold(topBar = { TopAppBar(windowInsets = TopBarInsets, title = { Text("More") }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            IncognitoPref(icon = true)
+            HorizontalDivider()
             SettingsPage.entries.forEach { page ->
                 ListItem(
                     leadingContent = { Icon(page.icon, null, tint = MaterialTheme.colorScheme.primary) },
@@ -314,10 +318,26 @@ private fun TrackerAccountRow(service: String, configured: Boolean, account: Tra
 }
 
 @Composable
+private fun IncognitoPref(icon: Boolean = false) {
+    val pref = appContainer().settings.incognito
+    val value by pref.flow.collectAsStateWithLifecycle()
+    ListItem(
+        leadingContent = if (icon) {
+            { Icon(Icons.Outlined.VisibilityOff, null, tint = MaterialTheme.colorScheme.primary) }
+        } else null,
+        headlineContent = { Text("Incognito mode") },
+        supportingContent = { Text("Reading isn't saved to history or sent to MyAnimeList or AniList") },
+        trailingContent = { Switch(checked = value, onCheckedChange = { pref.set(it) }) },
+        modifier = Modifier.clickable { pref.set(!value) },
+    )
+}
+
+@Composable
 private fun SecuritySettings() {
     val container = appContainer()
     val settings = container.settings
     val context = LocalContext.current
+    IncognitoPref()
     val available = remember { AppLock.isAvailable(context) }
     SwitchPref(
         "App lock",
