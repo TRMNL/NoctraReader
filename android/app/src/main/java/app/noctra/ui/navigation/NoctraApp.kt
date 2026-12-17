@@ -252,6 +252,7 @@ private fun NoctraNavHost(nav: NavHostController) {
             BrowseScreen(
                 onOpenSource = { nav.navigate(Route.Source(it.id, it.name)) },
                 onSearchAll = { nav.navigate(Route.GlobalSearch) },
+                onOpenWebView = openWebView,
             )
         }
         composable<Route.GlobalSearch> {

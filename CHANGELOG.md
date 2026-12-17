@@ -121,6 +121,9 @@ How to write an entry:
 
 ### Improved
 
+- Sites from an extension list that no plugin can read, such as Comix, now open in
+  Noctra's own browser when you tap Open, so you stay in the app instead of jumping to
+  your phone's browser.
 - Backups now include your reading stats. Your reading time, chapters finished, streaks and
   top series come back when you restore a backup, including series you read without adding
   them to your library. Restoring the same backup twice doesn't count anything twice.

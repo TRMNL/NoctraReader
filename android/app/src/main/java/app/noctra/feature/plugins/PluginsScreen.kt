@@ -1,8 +1,6 @@
 package app.noctra.feature.plugins
 
 import app.noctra.ui.components.TopBarInsets
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -55,7 +53,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,10 +68,13 @@ import app.noctra.ui.navigation.appContainer
 import app.noctra.ui.navigation.noctraViewModel
 import coil3.compose.AsyncImage
 
-/** The plugin list, shown as the Plugins tab of Browse, which passes its [tabs]. */
+/**
+ * The plugin list, shown as the Plugins tab of Browse, which passes its [tabs]. Sites that
+ * no plugin can read open in the app's own browser through [onOpenWebView].
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
+fun PluginsScreen(tabs: @Composable () -> Unit = {}, onOpenWebView: (String) -> Unit = {}) {
     val vm = noctraViewModel { PluginsViewModel(it) }
     val catalog by vm.catalog.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
@@ -86,10 +86,7 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
     val settings = appContainer().settings
     val savedLanguage by settings.pluginLanguage.flow.collectAsStateWithLifecycle()
     var readableOnly by rememberSaveable { mutableStateOf(true) }
-    val context = LocalContext.current
-    val openSite: (PluginListing) -> Unit = { plugin ->
-        plugin.homeUrl?.let { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } }
-    }
+    val openSite: (PluginListing) -> Unit = { plugin -> plugin.homeUrl?.let(onOpenWebView) }
 
     Scaffold(
         topBar = {
