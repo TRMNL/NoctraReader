@@ -2,6 +2,7 @@ package app.noctra.feature.reader
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.SystemClock
 import android.util.LruCache
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -73,6 +74,13 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
     }
     private var markedRead = false
     private var preloadedNext = false
+
+    // Reading stats: time counts while the reader is in front, with long idle gaps cut short.
+    private var activeSince: Long? = null
+    private var pendingMs = 0L
+    private var pendingPages = 0
+    private var lastPage = -1
+    private var finishedThisVisit = false
 
     init {
         viewModelScope.launch {
@@ -161,6 +169,13 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
     fun onPageChanged(index: Int, width: Int) {
         val pages = (_state.value.pages as? Loadable.Ready)?.value ?: return
         _state.update { it.copy(current = index) }
+        tick()
+        if (lastPage >= 0 && index != lastPage) pendingPages++
+        lastPage = index
+        if (index >= pages.lastIndex && !finishedThisVisit) {
+            finishedThisVisit = true
+            flushStats(finished = true)
+        }
         viewModelScope.launch {
             io { core.setProgress(chapterId, index.toUInt()) }
             // Incognito leaves chapters as they were: no history, no read mark, no tracker update.
@@ -235,7 +250,41 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
         }
     }
 
+    /** Called when the reader comes to the front ([visible]) or leaves it. */
+    fun onReaderVisible(visible: Boolean) {
+        if (visible) {
+            activeSince = SystemClock.elapsedRealtime()
+        } else {
+            tick()
+            activeSince = null
+            flushStats()
+        }
+    }
+
+    /** Adds the time since the last activity, at most [IDLE_CAP_MS]. */
+    private fun tick() {
+        val since = activeSince ?: return
+        val now = SystemClock.elapsedRealtime()
+        pendingMs += (now - since).coerceIn(0L, IDLE_CAP_MS)
+        activeSince = now
+    }
+
+    /** Saves the reading time and pages so far (and whether the chapter was finished). */
+    private fun flushStats(finished: Boolean = false) {
+        val seconds = (pendingMs / 1000).toInt()
+        val pages = pendingPages
+        pendingMs -= seconds * 1000L
+        pendingPages = 0
+        if (seconds == 0 && pages == 0 && !finished) return
+        container.scope.launch(Dispatchers.IO) {
+            runCatching { core.recordReading(chapterId, seconds.toUInt(), pages.toUInt(), finished) }
+        }
+    }
+
     override fun onCleared() {
+        tick()
+        activeSince = null
+        flushStats()
         cache.evictAll()
         encoded.evictAll()
         // Deleted on the way out, not at the last page, so scrolling back still works.
@@ -251,6 +300,8 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
         const val DOWNLOAD_AHEAD = 6
         const val DECODE_AHEAD = 2
         const val NEXT_CHAPTER_LEAD = 3
+        /** Longest gap between page turns counted as reading. */
+        const val IDLE_CAP_MS = 3 * 60 * 1000L
 
         /** About 1/16 of the device's RAM, between 96 and 384 MiB. */
         fun decodedCacheBytes(context: Context): Int {

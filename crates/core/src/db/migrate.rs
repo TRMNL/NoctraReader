@@ -176,6 +176,7 @@ fn migrate(tx: &Transaction<'_>, from: i64, to: i64, keep_old: bool) -> Result<M
         tx.execute("UPDATE manga SET in_library = 0, added_at = NULL WHERE id = ?1", [from])?;
         tx.execute("DELETE FROM manga_categories WHERE manga_id = ?1", [from])?;
         tx.execute("UPDATE chapters SET last_read_at = NULL WHERE manga_id = ?1", [from])?;
+        Database::move_stats(tx, from, to)?;
     }
     Ok(out)
 }

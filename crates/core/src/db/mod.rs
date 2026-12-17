@@ -10,6 +10,7 @@ mod migrate;
 mod migrations;
 mod page_bookmarks;
 mod plugins;
+mod stats;
 mod themes;
 mod tracks;
 

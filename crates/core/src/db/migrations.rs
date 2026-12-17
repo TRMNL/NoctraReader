@@ -134,7 +134,33 @@ const MIGRATIONS: &[&str] = &[
 
     INSERT INTO categories (name, position) VALUES ('Reading', 0), ('Plan to read', 1), ('Completed', 2);
     "#,
-    // 6: bookmarks on single pages, with an optional note
+    // 6: reading stats. Kept apart from `chapters`, which a source update can
+    // prune and "clear history" resets.
+    r#"
+    CREATE TABLE reading_sessions (
+        id         INTEGER PRIMARY KEY,
+        manga_id   INTEGER NOT NULL REFERENCES manga (id) ON DELETE CASCADE,
+        started_at INTEGER NOT NULL,
+        seconds    INTEGER NOT NULL,
+        pages      INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX reading_sessions_time ON reading_sessions (started_at);
+
+    CREATE TABLE chapter_reads (
+        manga_id    INTEGER NOT NULL REFERENCES manga (id) ON DELETE CASCADE,
+        chapter_key TEXT NOT NULL,
+        read_at     INTEGER NOT NULL,
+        PRIMARY KEY (manga_id, chapter_key)
+    );
+    CREATE INDEX chapter_reads_time ON chapter_reads (read_at);
+
+    -- Chapters already finished in the reader (it saves their page count);
+    -- ones only marked read from a list are left out.
+    INSERT OR IGNORE INTO chapter_reads (manga_id, chapter_key, read_at)
+    SELECT manga_id, key, last_read_at FROM chapters
+    WHERE read = 1 AND page_count > 0 AND last_read_at IS NOT NULL;
+    "#,
+    // 7: bookmarks on single pages, with an optional note
     r#"
     CREATE TABLE page_bookmarks (
         id         INTEGER PRIMARY KEY,

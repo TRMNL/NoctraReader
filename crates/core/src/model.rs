@@ -228,6 +228,53 @@ pub struct LibraryItem {
     pub category_ids: Vec<i64>,
 }
 
+/// Reading stats for a period, for the stats screen and the yearly recap.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ReadingStats {
+    /// Chapters finished in the reader (each counts once, the first time).
+    pub chapters_read: u32,
+    /// Time spent reading, in seconds.
+    pub seconds: u64,
+    /// Pages turned.
+    pub pages: u64,
+    /// Series read from.
+    pub series_count: u32,
+    /// Days with any reading.
+    pub days_read: u32,
+    /// Most days in a row with reading, within the period.
+    pub longest_streak: u32,
+    /// Days in a row up to today (or up to yesterday, if nothing yet today), over all time.
+    pub current_streak: u32,
+    /// Most read series, most chapters first.
+    pub top_series: Vec<SeriesStat>,
+    /// Most read genres, weighted by chapters read.
+    pub top_genres: Vec<String>,
+    /// One entry per day with reading, oldest first.
+    pub days: Vec<DayStat>,
+    /// When the first reading on record happened (all time), to offer past years.
+    pub first_read_at: Option<i64>,
+}
+
+/// One series in the stats.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct SeriesStat {
+    pub manga_id: i64,
+    pub source_id: String,
+    pub title: String,
+    pub cover_url: Option<String>,
+    pub chapters_read: u32,
+    pub seconds: u64,
+}
+
+/// Reading on one local day.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DayStat {
+    /// Days since 1970-01-01, in the device's time zone.
+    pub day: i64,
+    pub chapters_read: u32,
+    pub seconds: u64,
+}
+
 /// A user-defined library category, such as "Reading" or "Plan to read".
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Category {

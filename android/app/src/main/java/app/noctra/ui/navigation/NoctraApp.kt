@@ -56,6 +56,7 @@ import app.noctra.feature.history.HistoryScreen
 import app.noctra.feature.library.LibraryScreen
 import app.noctra.feature.reader.ReaderScreen
 import app.noctra.feature.settings.SettingsScreen
+import app.noctra.feature.stats.StatsScreen
 import app.noctra.feature.themes.ThemesScreen
 import app.noctra.feature.update.UpdatePrompt
 import app.noctra.feature.webview.WebViewScreen
@@ -157,7 +158,11 @@ private fun NoctraNavHost(nav: NavHostController) {
             LibraryScreen(onOpenManga = { nav.navigate(Route.Details(it)) }, onRead = { nav.navigate(Route.Reader(it)) }, onBrowse = { nav.navigateTopLevel(Route.Browse) })
         }
         composable<Route.History> {
-            HistoryScreen(onOpenManga = { nav.navigate(Route.Details(it)) }, onRead = { nav.navigate(Route.Reader(it)) })
+            HistoryScreen(
+                onOpenManga = { nav.navigate(Route.Details(it)) },
+                onRead = { nav.navigate(Route.Reader(it)) },
+                onOpenStats = { nav.navigate(Route.Stats) },
+            )
         }
         composable<Route.Browse> {
             BrowseScreen(
@@ -169,10 +174,15 @@ private fun NoctraNavHost(nav: NavHostController) {
             GlobalSearchScreen(onBack = nav::popBackStack, onOpenManga = { nav.navigate(Route.Details(it)) })
         }
         composable<Route.Settings> {
-            SettingsScreen(onOpenThemes = { nav.navigate(Route.Themes) }, onOpenChangelog = { nav.navigate(Route.Changelog) })
+            SettingsScreen(
+                onOpenThemes = { nav.navigate(Route.Themes) },
+                onOpenChangelog = { nav.navigate(Route.Changelog) },
+                onOpenStats = { nav.navigate(Route.Stats) },
+            )
         }
         composable<Route.Themes> { ThemesScreen(onBack = nav::popBackStack) }
         composable<Route.Changelog> { ChangelogScreen(onBack = nav::popBackStack) }
+        composable<Route.Stats> { StatsScreen(onBack = nav::popBackStack, onOpenManga = { nav.navigate(Route.Details(it)) }) }
 
         composable<Route.Source> { entry ->
             val route = entry.toRoute<Route.Source>()
