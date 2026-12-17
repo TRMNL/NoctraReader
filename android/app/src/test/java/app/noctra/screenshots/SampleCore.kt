@@ -1,6 +1,14 @@
 package app.noctra.screenshots
 
+import app.noctra.core.Category
 import app.noctra.core.Chapter
+import app.noctra.core.DayStat
+import app.noctra.core.ForecastConfidence
+import app.noctra.core.LibraryDuplicate
+import app.noctra.core.PageBookmark
+import app.noctra.core.ReadingStats
+import app.noctra.core.ReleaseForecast
+import app.noctra.core.SeriesStat
 import app.noctra.core.HistoryItem
 import app.noctra.core.InstalledTheme
 import app.noctra.core.LibraryItem
@@ -34,6 +42,17 @@ class SampleCore(private val settings: MutableMap<String, String>) : NoctraCore(
     override suspend fun refreshManga(mangaId: Long): MangaWithChapters = Sample.details(mangaId)
     override suspend fun imageBytes(url: String, sourceId: String?): ByteArray = CoverArt.png(url)
     override suspend fun checkForUpdate(nightly: Boolean): UpdateInfo? = null
+    override suspend fun coverAccent(url: String, sourceId: String?): UInt? = CoverArt.accent(url).toUInt()
+
+    override fun categories(): List<Category> = Sample.categories
+    override fun mangaCategories(mangaId: Long): List<Long> = Sample.categoryOf(mangaId)
+    override fun libraryDuplicates(mangaId: Long): List<LibraryDuplicate> = emptyList()
+    override fun pageBookmarks(mangaId: Long): List<PageBookmark> = if (mangaId == 1L) Sample.bookmarks else emptyList()
+    override fun releaseForecast(mangaId: Long): ReleaseForecast? = ReleaseForecast(
+        expectedAt = Sample.NOW + 3 * 86_400, lastReleaseAt = Sample.NOW - 4 * 86_400, intervalDays = 7.0,
+        confidence = ForecastConfidence.HIGH, overdue = false, onBreak = false,
+    )
+    override fun readingStats(from: Long, to: Long, utcOffsetSeconds: Int): ReadingStats = Sample.stats
 
     override fun installedThemes(): List<InstalledTheme> = Sample.storeThemes.map { (id, name) ->
         InstalledTheme(id = id, name = name, author = "Noctra", version = "1.0.0", repoUrl = Sample.THEME_REPO, json = Sample.themeJson(id))
@@ -93,6 +112,18 @@ object Sample {
         Series(9, "Echoes Beneath the Pines", "Hollis Grey", listOf("Supernatural", "Mystery"), MangaStatus.ONGOING, 53, 50, 6, ""),
     )
 
+    val categories = listOf(
+        Category(id = 1, name = "Reading", mangaCount = 6u),
+        Category(id = 2, name = "Plan to read", mangaCount = 2u),
+        Category(id = 3, name = "Completed", mangaCount = 1u),
+    )
+
+    fun categoryOf(mangaId: Long): List<Long> = when (mangaId) {
+        5L, 8L -> listOf(2L)
+        3L -> listOf(3L)
+        else -> listOf(1L)
+    }
+
     private fun find(id: Long) = series.first { it.id == id }
 
     fun cover(id: Long) = "sample://cover/$id"
@@ -103,6 +134,7 @@ object Sample {
             unreadCount = (s.chapters - s.read).toUInt(), totalChapters = s.chapters.toUInt(),
             lastReadAt = s.lastReadDaysAgo?.let { NOW - it * DAY - s.id * 3_600 },
             latestUploadAt = NOW - s.id * DAY, addedAt = NOW - 90 * DAY + s.id,
+            newCount = if (s.id == 2L || s.id == 6L) 2u else 0u, categoryIds = categoryOf(s.id),
         )
     }
 
@@ -154,4 +186,35 @@ object Sample {
                 readAt = NOW - s.lastReadDaysAgo!! * DAY - s.id * 3_600,
             )
         }
+
+    val bookmarks = listOf(
+        PageBookmark(id = 1, mangaId = 1, chapterId = 1_027, chapterTitle = "Chapter 27", chapterNumber = 27.0, page = 11u,
+            note = "The map of the drowned city", createdAt = NOW - 20 * DAY),
+        PageBookmark(id = 2, mangaId = 1, chapterId = 1_038, chapterTitle = "Chapter 38", chapterNumber = 38.0, page = 4u,
+            note = "", createdAt = NOW - 9 * DAY),
+    )
+
+    /** A year of reading: more in the evenings of the later months. */
+    val stats: ReadingStats by lazy {
+        val today = NOW / DAY
+        val year = java.time.LocalDate.ofEpochDay(today).withDayOfYear(1).toEpochDay()
+        val random = kotlin.random.Random(42)
+        val days = (year..today).filter { random.nextInt(100) < 45 + ((it - year) * 30 / 365).toInt() }.map {
+            val chapters = 1 + random.nextInt(4)
+            DayStat(day = it, chaptersRead = chapters.toUInt(), seconds = (chapters * (300 + random.nextInt(400))).toULong())
+        }
+        val chapters = days.sumOf { it.chaptersRead.toInt() }
+        ReadingStats(
+            chaptersRead = chapters.toUInt(), seconds = days.sumOf { it.seconds }, pages = (chapters * 17).toULong(),
+            seriesCount = 9u, daysRead = days.size.toUInt(), longestStreak = 12u, currentStreak = 5u,
+            topSeries = listOf(2L, 1L, 7L, 9L, 3L).mapIndexed { i, id ->
+                val s = find(id)
+                SeriesStat(mangaId = id, sourceId = "sample", title = s.title, coverUrl = cover(id),
+                    chaptersRead = (chapters * (30 - i * 5) / 100).toUInt(), seconds = (chapters * (30 - i * 5) * 6).toULong())
+            },
+            topGenres = listOf("Fantasy", "Action", "Mystery"),
+            days = days,
+            firstReadAt = year * DAY + 3_600,
+        )
+    }
 }

@@ -2,7 +2,6 @@ package app.noctra.data
 
 import app.noctra.core.NoctraCore
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,8 +32,22 @@ enum class UpdateInterval(val hours: Long, val label: String) {
     Weekly(168, "Weekly"),
 }
 
+enum class BackupInterval(val hours: Long, val label: String) {
+    Off(0, "Off"),
+    Daily(24, "Daily"),
+    Every2Days(48, "Every 2 days"),
+    Weekly(168, "Weekly"),
+}
+
 /** How a page fits the screen in paged mode. */
 enum class PageScale(val label: String) { FitScreen("Fit screen"), FitWidth("Fit width") }
+
+/** When paged mode shows two pages side by side. */
+enum class DoublePages(val label: String) {
+    Auto("On wide screens"),
+    On("Always"),
+    Off("Never"),
+}
 
 enum class ReaderBackground(val label: String) { Black("Black"), Gray("Gray"), White("White") }
 
@@ -43,6 +56,34 @@ enum class TapZones(val label: String) {
     Default("Edges turn pages"),
     Inverted("Edges turn pages (inverted)"),
     Off("Off (tap shows the menu)"),
+}
+
+/** DNS over HTTPS resolvers; [id] is what the core expects. */
+enum class DnsProvider(val id: String, val label: String) {
+    System("", "Off (use the network's DNS)"),
+    Cloudflare("cloudflare", "Cloudflare"),
+    Google("google", "Google"),
+    AdGuard("adguard", "AdGuard (unfiltered)"),
+    Quad9("quad9", "Quad9"),
+    ;
+
+    companion object {
+        fun fromId(id: String) = entries.firstOrNull { it.id == id } ?: System
+    }
+}
+
+/** When the data saver is on. */
+enum class DataSaverMode(val label: String) {
+    Off("Off"),
+    MobileData("On mobile data"),
+    Always("Always"),
+}
+
+/** Image quality the data saver asks for; lower saves more. */
+enum class DataSaverQuality(val percent: Int, val label: String) {
+    Low(40, "Low (saves the most)"),
+    Medium(60, "Medium"),
+    High(80, "High (saves the least)"),
 }
 
 /**
@@ -60,7 +101,7 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
 
         fun set(value: T) {
             state.value = value
-            scope.launch(Dispatchers.IO) { runCatching { core.setSetting(key, value.toString()) } }
+            scope.launch(ioDispatcher) { runCatching { core.setSetting(key, value.toString()) } }
         }
     }
 
@@ -77,6 +118,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     val themeId = Pref("ui.theme_id", "noctra") { it }
     val dynamicColor = boolPref("ui.dynamic_color", false)
     val pureBlack = boolPref("ui.pure_black", false)
+    /** Tint series pages and the reader menu with the cover's colour. */
+    val coverColors = boolPref("ui.cover_colors", true)
 
     // Library
     val libraryDisplay = enumPref("library.display", LibraryDisplay.ComfortableGrid)
@@ -91,10 +134,16 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     )
     val updateOnlyOnWifi = boolPref("library.update_wifi_only", false)
     val updateOnlyWhileCharging = boolPref("library.update_charging", false)
+    val updateSkipCompleted = boolPref("library.update_skip_completed", false)
+    val newBadges = boolPref("library.new_badges", true)
 
     // Reader
     val readerMode = enumPref("reader.mode", ReaderMode.Webtoon)
     val pageScale = enumPref("reader.page_scale", PageScale.FitScreen)
+    /** Two pages side by side in paged mode; Auto does it when the window is wide and in landscape. */
+    val doublePages = enumPref("reader.double_pages", DoublePages.Auto)
+    /** Shows the first page (the cover) on its own in two-page mode, so the pages after it pair up like the printed book. */
+    val coverAlone = boolPref("reader.cover_alone", true)
     val trimBorders = boolPref("reader.trim_borders", true)
     val keepScreenOn = boolPref("reader.keep_screen_on", true)
     val fullscreen = boolPref("reader.fullscreen", true)
@@ -105,14 +154,69 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     val volumeKeysInverted = boolPref("reader.volume_keys_inverted", false)
     /** Empty space on each side of webtoon pages, in percent of the screen width. */
     val webtoonSidePadding = intPref("reader.webtoon_padding", 0)
+    /** Webtoon auto-scroll speed, 1 (slowest) to 10. */
+    val autoScrollSpeed = intPref("reader.autoscroll_speed", 4)
+    /** Night filter over the pages: [filterDim] darkens, [filterWarmth] cuts blue light. */
+    val nightFilter = boolPref("reader.filter", false)
+    /** How much darker the night filter makes pages, in percent. */
+    val filterDim = intPref("reader.filter_dim", 30)
+    /** How warm (amber) the night filter makes pages, in percent. */
+    val filterWarmth = intPref("reader.filter_warmth", 40)
+
+    /** The reading mode chosen for one series, or null to use [readerMode]. Read off the main thread. */
+    fun seriesReaderMode(mangaId: Long): ReaderMode? =
+        runCatching { core.getSetting(seriesModeKey(mangaId)) }.getOrNull()
+            ?.let { name -> ReaderMode.entries.firstOrNull { it.name == name } }
+
+    /** Remembers [mode] for one series; null goes back to the default mode. */
+    fun setSeriesReaderMode(mangaId: Long, mode: ReaderMode?) {
+        // An empty value means "use the default" (the core has no delete for settings).
+        scope.launch(ioDispatcher) { runCatching { core.setSetting(seriesModeKey(mangaId), mode?.name.orEmpty()) } }
+    }
+
+    private fun seriesModeKey(mangaId: Long) = "reader.mode.series.$mangaId"
+
+    // Browse
+    /** The language last picked in the plugin list; empty for all languages. */
+    val pluginLanguage = Pref("browse.plugin_language", "") { it }
 
     // Downloads
     val downloadOnlyOnWifi = boolPref("downloads.wifi_only", false)
     val deleteAfterReading = boolPref("downloads.delete_after_reading", false)
+    /** Download chapters a library update finds for series being read. */
+    val autoDownloadNew = boolPref("downloads.auto_new", false)
+    /** Auto-downloads wait for Wi-Fi even when [downloadOnlyOnWifi] is off. */
+    val autoDownloadOnlyOnWifi = boolPref("downloads.auto_new_wifi_only", true)
+
+    // Data saver
+    val dataSaver = enumPref("data_saver.mode", DataSaverMode.Off)
+    /** Fetch pages and covers recompressed through wsrv.nl while the data saver is on. */
+    val dataSaverCompress = boolPref("data_saver.compress", false)
+    val dataSaverQuality = enumPref("data_saver.quality", DataSaverQuality.Medium)
+
+    // Advanced. The core reads these two itself at startup; change them with
+    // NoctraCore.setNetworkOptions so they take effect at once.
+    /** DNS over HTTPS provider id, empty for the network's DNS. */
+    val dnsOverHttps = Pref("network.doh", "") { it }
+    /** Custom user agent, empty for the WebView's. */
+    val userAgent = Pref("network.user_agent", "") { it }
+
+    // Automatic backups. These stay on this device: a restored backup doesn't bring them along.
+    val autoBackup = enumPref("backup.auto_interval", BackupInterval.Off)
+    /** The folder picked for automatic backups (a document tree URI); empty until one is picked. */
+    val backupFolder = Pref("backup.folder", "") { it }
+    /** How many automatic backups to keep in the folder. */
+    val backupKeep = intPref("backup.keep", 5)
+    /** When the last automatic backup was written, in epoch milliseconds; 0 if never. */
+    val lastAutoBackup = Pref("backup.last_auto", 0L) { it.toLongOrNull() }
 
     // Security and privacy
     val appLock = boolPref("security.app_lock", false)
     val secureScreen = boolPref("security.secure_screen", false)
+    /** Incognito: reading is kept out of history and not sent to trackers. The core reads this key too. */
+    val incognito = boolPref("privacy.incognito", false)
+    /** Send crash logs to GitHub on the next launch after a crash. */
+    val crashReports = boolPref("privacy.crash_reports", true)
 
     // App
     val checkAppUpdates = boolPref("app.check_updates", true)

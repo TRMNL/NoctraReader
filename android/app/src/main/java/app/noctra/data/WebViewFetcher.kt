@@ -33,7 +33,8 @@ import kotlin.coroutines.resume
  */
 class WebViewFetcher(
     private val context: Context,
-    private val userAgent: String,
+    /** The core's current user agent: a custom one can be set while the app runs. */
+    private val userAgent: () -> String,
 ) : BrowserFetcher {
 
     /** One page at a time: each load creates its own WebView. */
@@ -56,7 +57,7 @@ class WebViewFetcher(
             webView.settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
-                userAgentString = userAgent
+                userAgentString = userAgent()
                 loadsImagesAutomatically = false
                 blockNetworkImage = true
             }

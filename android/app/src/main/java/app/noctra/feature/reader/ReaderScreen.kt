@@ -1,5 +1,7 @@
 package app.noctra.feature.reader
 
+import app.noctra.ui.theme.CoverColors
+import app.noctra.ui.components.TopBarInsets
 import android.app.Activity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,6 +13,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material.icons.outlined.FitScreen
@@ -24,11 +32,20 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.filled.BookmarkAdded
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import app.noctra.core.PageBookmark
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import app.noctra.data.PageScale
+import app.noctra.data.DoublePages
+import app.noctra.ui.components.WidthClass
+import app.noctra.ui.components.isLandscapeWindow
+import app.noctra.ui.components.windowWidthClass
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -101,6 +118,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.noctra.data.Loadable
 import app.noctra.data.ReaderBackground
@@ -111,19 +130,22 @@ import app.noctra.ui.navigation.appContainer
 import app.noctra.ui.navigation.noctraViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderScreen(
     chapterId: Long,
+    startAt: Int = -1,
     onBack: () -> Unit,
     onOpenChapter: (Long) -> Unit,
     onOpenWebView: (String) -> Unit,
 ) {
-    val vm = noctraViewModel(key = "reader:$chapterId") { ReaderViewModel(it, chapterId) }
+    val vm = noctraViewModel(key = "reader:$chapterId:$startAt") { ReaderViewModel(it, chapterId, startAt) }
     val state by vm.state.collectAsStateWithLifecycle()
     val settings = appContainer().settings
-    val mode by settings.readerMode.flow.collectAsStateWithLifecycle()
+    val defaultMode by settings.readerMode.flow.collectAsStateWithLifecycle()
+    val mode = state.seriesMode ?: defaultMode
     val keepOn by settings.keepScreenOn.flow.collectAsStateWithLifecycle()
     val fullscreen by settings.fullscreen.flow.collectAsStateWithLifecycle()
     val showPageNumber by settings.showPageNumber.flow.collectAsStateWithLifecycle()
@@ -131,7 +153,23 @@ fun ReaderScreen(
     val tapZones by settings.tapZones.flow.collectAsStateWithLifecycle()
     val sidePadding by settings.webtoonSidePadding.flow.collectAsStateWithLifecycle()
     val pageScale by settings.pageScale.flow.collectAsStateWithLifecycle()
+    val autoScrollSpeed by settings.autoScrollSpeed.flow.collectAsStateWithLifecycle()
+    val nightFilter by settings.nightFilter.flow.collectAsStateWithLifecycle()
+    val filterDim by settings.filterDim.flow.collectAsStateWithLifecycle()
+    val filterWarmth by settings.filterWarmth.flow.collectAsStateWithLifecycle()
+    val doublePages by settings.doublePages.flow.collectAsStateWithLifecycle()
+    val coverAlone by settings.coverAlone.flow.collectAsStateWithLifecycle()
+    val landscape = isLandscapeWindow()
+    val widthClass = windowWidthClass()
+    // Auto: tablets, open foldables and phones on their side, whenever the window is landscape.
+    val twoPage = when (doublePages) {
+        DoublePages.On -> true
+        DoublePages.Off -> false
+        DoublePages.Auto -> landscape && widthClass != WidthClass.Compact
+    }
     var overlay by rememberSaveable { mutableStateOf(false) }
+    var autoScroll by rememberSaveable { mutableStateOf(false) }
+    var editingPageBookmark by rememberSaveable { mutableStateOf(false) }
     val containerWidth = LocalWindowInfo.current.containerSize.width
     val pageColor = when (background) {
         ReaderBackground.Black -> Color.Black
@@ -141,6 +179,8 @@ fun ReaderScreen(
     val onPage = if (background == ReaderBackground.White) Color.Black else Color.White
 
     ImmersiveMode(hideBars = fullscreen && !overlay, keepScreenOn = keepOn)
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.onReaderVisible(true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { vm.onReaderVisible(false) }
     DisposableEffect(Unit) {
         ReaderKeys.onReaderShown()
         onDispose { ReaderKeys.onReaderHidden() }
@@ -162,15 +202,31 @@ fun ReaderScreen(
                         // Side padding narrows the pages, so they are decoded smaller too.
                         val width = (containerWidth * (100 - 2 * sidePadding) / 100).coerceAtLeast(480)
                         WebtoonReader(
-                            vm, count, state.startPage, width,
+                            vm, count, state.current, width,
                             sidePaddingPercent = sidePadding,
                             tapZones = tapZones,
+                            // Pauses while the menu is open.
+                            autoScroll = autoScroll && !overlay,
+                            autoScrollSpeed = autoScrollSpeed,
+                            onAutoScrollEnd = { autoScroll = false },
                             onTapCenter = { overlay = !overlay },
                             end = end,
                         )
                     }
-                    ReaderMode.PagedLtr, ReaderMode.PagedRtl -> PagedReader(
-                        vm, count, state.startPage, containerWidth.coerceAtLeast(480),
+                    ReaderMode.PagedLtr, ReaderMode.PagedRtl -> if (twoPage) {
+                        SpreadReader(
+                            vm, count, state.current,
+                            // Each page gets half the screen, so it is decoded at half the width.
+                            (containerWidth / 2).coerceAtLeast(480),
+                            rtl = mode == ReaderMode.PagedRtl,
+                            tapZones = tapZones,
+                            scale = pageScale,
+                            coverAlone = coverAlone,
+                            onTapCenter = { overlay = !overlay },
+                            end = end,
+                        )
+                    } else PagedReader(
+                        vm, count, state.current, containerWidth.coerceAtLeast(480),
                         rtl = mode == ReaderMode.PagedRtl,
                         tapZones = tapZones,
                         scale = pageScale,
@@ -180,7 +236,7 @@ fun ReaderScreen(
                 }
                 if (showPageNumber && !overlay && count > 0) {
                     Text(
-                        "${(state.current + 1).coerceAtMost(count)} / $count",
+                        "${shownPages(state.firstShown, state.current, count)} / $count",
                         color = onPage.copy(alpha = 0.85f),
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier
@@ -194,21 +250,44 @@ fun ReaderScreen(
             }
         }
 
+        if (nightFilter) NightFilter(dimPercent = filterDim, warmthPercent = filterWarmth)
+
         AnimatedVisibility(overlay, enter = fadeIn(), exit = fadeOut()) {
-            ReaderOverlay(
-                state = state,
-                mode = mode,
-                scale = pageScale,
-                sidePadding = sidePadding,
-                onMode = settings.readerMode::set,
-                onScale = settings.pageScale::set,
-                onSidePadding = settings.webtoonSidePadding::set,
-                onBookmark = vm::toggleBookmark,
-                onBack = onBack,
-                onOpenChapter = onOpenChapter,
-                onJump = vm::jumpTo,
-            )
+            CoverColors(state.coverUrl, state.sourceId) {
+                ReaderOverlay(
+                    state = state,
+                    mode = mode,
+                    defaultMode = defaultMode,
+                    scale = pageScale,
+                    sidePadding = sidePadding,
+                    autoScroll = autoScroll,
+                    onAutoScroll = { on ->
+                        autoScroll = on
+                        // Close the menu so scrolling starts right away.
+                        if (on) overlay = false
+                    },
+                    onMode = vm::setSeriesMode,
+                    onScale = settings.pageScale::set,
+                    onSidePadding = settings.webtoonSidePadding::set,
+                    onBookmark = vm::toggleBookmark,
+                    onPageBookmark = { editingPageBookmark = true },
+                    onBack = onBack,
+                    onOpenChapter = onOpenChapter,
+                    onJump = vm::jumpTo,
+                )
+            }
         }
+    }
+
+    if (editingPageBookmark) {
+        val page = state.current
+        PageBookmarkDialog(
+            page = page,
+            existing = state.pageBookmarks.firstOrNull { it.page.toInt() == page },
+            onSave = { note -> vm.savePageBookmark(page, note); editingPageBookmark = false },
+            onDelete = { b -> vm.deletePageBookmark(b); editingPageBookmark = false },
+            onDismiss = { editingPageBookmark = false },
+        )
     }
 }
 
@@ -220,6 +299,9 @@ private fun WebtoonReader(
     width: Int,
     sidePaddingPercent: Int,
     tapZones: TapZones,
+    autoScroll: Boolean,
+    autoScrollSpeed: Int,
+    onAutoScrollEnd: () -> Unit,
     onTapCenter: () -> Unit,
     end: @Composable () -> Unit,
 ) {
@@ -238,6 +320,24 @@ private fun WebtoonReader(
     }
     LaunchedEffect(list) { vm.jumps.collect { list.scrollToItem(it) } }
     LaunchedEffect(list) { ReaderKeys.turns.collect(scrollBy) }
+    LaunchedEffect(list, autoScroll, autoScrollSpeed) {
+        if (!autoScroll) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val seconds = (now - last) / 1_000_000_000f
+            last = now
+            if (!list.canScrollForward) {
+                onAutoScrollEnd()
+                break
+            }
+            // Let a drag or fling by the reader finish; auto-scroll carries on afterwards.
+            if (list.isScrollInProgress) continue
+            val pixels = list.layoutInfo.viewportSize.height * autoScrollSpeed * AUTO_SCROLL_SCREENS_PER_SECOND * seconds
+            // In a child job, so a touch that takes over the scroll cancels only this step.
+            launch { list.scrollBy(pixels) }.join()
+        }
+    }
     LazyColumn(
         state = list,
         modifier = Modifier.fillMaxSize().pointerInput(tapZones) {
@@ -317,6 +417,104 @@ private fun PagedReader(
             }
         }
     }
+}
+
+/**
+ * Paged mode with two pages side by side, for wide screens. Pages pair up in
+ * reading order (see [spreadsOf]); a page that turns out to be a double page
+ * when it loads gets a screen to itself, and the reader stays on the same pages.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SpreadReader(
+    vm: ReaderViewModel,
+    count: Int,
+    startPage: Int,
+    width: Int,
+    rtl: Boolean,
+    tapZones: TapZones,
+    scale: PageScale,
+    coverAlone: Boolean,
+    onTapCenter: () -> Unit,
+    end: @Composable () -> Unit,
+) {
+    val wide by vm.widePages.collectAsStateWithLifecycle()
+    val spreads = remember(count, wide, coverAlone) { spreadsOf(count, wide, coverAlone) }
+    // The grouping the pager shows; it moves to [spreads] together with the position, below.
+    var shown by remember { mutableStateOf(spreads) }
+    val pager = rememberPagerState(initialPage = spreadIndexOf(spreads, startPage)) { shown.size + 1 }
+    LaunchedEffect(spreads) {
+        val old = shown
+        if (old == spreads) return@LaunchedEffect
+        // Keep the first page on screen in view (or stay on the chapter end).
+        val target = old.getOrNull(pager.currentPage)?.let { spreadIndexOf(spreads, it.first()) } ?: spreads.size
+        pager.requestScrollToPage(target)
+        shown = spreads
+    }
+    val scope = rememberCoroutineScope()
+    val turn: (Boolean) -> Unit = { forward ->
+        scope.launch {
+            val target = pager.currentPage + if (forward) 1 else -1
+            if (target in 0..shown.size) pager.animateScrollToPage(target)
+        }
+    }
+    LaunchedEffect(pager) { ReaderKeys.turns.collect(turn) }
+    LaunchedEffect(pager) {
+        snapshotFlow { shown.getOrNull(pager.currentPage) }.distinctUntilChanged().collect { spread ->
+            if (spread != null) vm.onPageChanged(spread.last(), width, firstShown = spread.first())
+        }
+    }
+    LaunchedEffect(pager) { vm.jumps.collect { pager.scrollToPage(spreadIndexOf(shown, it)) } }
+    HorizontalPager(
+        state = pager,
+        reverseLayout = rtl,
+        beyondViewportPageCount = 1,
+        key = { i -> shown.getOrNull(i)?.first() ?: -1 },
+        modifier = Modifier.fillMaxSize(),
+    ) { index ->
+        val spread = shown.getOrNull(index)
+        if (spread == null) {
+            end()
+        } else {
+            ZoomablePage(
+                onTapEdge = { forward ->
+                    when (tapZones) {
+                        TapZones.Default -> turn(forward)
+                        TapZones.Inverted -> turn(!forward)
+                        TapZones.Off -> onTapCenter()
+                    }
+                },
+                onTapCenter = onTapCenter,
+                rtl = rtl,
+            ) {
+                // Right to left, the earlier page sits on the right, as in the printed book.
+                val ordered = if (rtl) spread.asReversed() else spread
+                if (scale == PageScale.FitWidth) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        Row(Modifier.fillMaxWidth()) {
+                            ordered.forEach { i -> Box(Modifier.weight(1f)) { PageView(vm, i, width, fitHeight = false) } }
+                        }
+                    }
+                } else {
+                    // Both pages fit the screen and meet in the middle, like an open book.
+                    Row(
+                        Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ordered.forEach { i -> Box(Modifier.weight(1f, fill = false)) { PageView(vm, i, width, fitHeight = true) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** "5" for one page on screen, "5-6" for two (1-based). */
+private fun shownPages(first: Int, last: Int, count: Int): String {
+    val to = (last + 1).coerceAtMost(count)
+    val from = (first + 1).coerceAtMost(to)
+    return if (from < to) "$from-$to" else "$to"
 }
 
 /** Pinch and double-tap zoom; panning is enabled only while zoomed so page swipes keep working. */
@@ -426,12 +624,16 @@ private val WEBTOON_PADDINGS = listOf(0, 5, 10, 15, 20, 25)
 private fun ReaderOverlay(
     state: ReaderState,
     mode: ReaderMode,
+    defaultMode: ReaderMode,
     scale: PageScale,
     sidePadding: Int,
-    onMode: (ReaderMode) -> Unit,
+    autoScroll: Boolean,
+    onAutoScroll: (Boolean) -> Unit,
+    onMode: (ReaderMode?) -> Unit,
     onScale: (PageScale) -> Unit,
     onSidePadding: (Int) -> Unit,
     onBookmark: () -> Unit,
+    onPageBookmark: () -> Unit,
     onBack: () -> Unit,
     onOpenChapter: (Long) -> Unit,
     onJump: (Int) -> Unit,
@@ -441,6 +643,7 @@ private fun ReaderOverlay(
     var settingsOpen by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         TopAppBar(
+            windowInsets = TopBarInsets,
             colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor),
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             title = {
@@ -450,6 +653,14 @@ private fun ReaderOverlay(
                 }
             },
             actions = {
+                val pageMarked = state.pageBookmarks.any { it.page.toInt() == state.current }
+                IconButton(onClick = onPageBookmark) {
+                    Icon(
+                        if (pageMarked) Icons.Filled.BookmarkAdded else Icons.Outlined.BookmarkAdd,
+                        if (pageMarked) "Edit page bookmark" else "Bookmark this page",
+                        tint = if (pageMarked) scheme.primary else LocalContentColor.current,
+                    )
+                }
                 val bookmarked = state.chapter?.bookmarked == true
                 IconButton(onClick = onBookmark) {
                     Icon(
@@ -467,13 +678,13 @@ private fun ReaderOverlay(
             Column(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 // Follows the reader, except while the user is dragging it.
                 var dragging by remember { mutableStateOf<Float?>(null) }
-                val shown = dragging?.toInt() ?: state.current
+                val drag = dragging?.toInt()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { state.previousId?.let(onOpenChapter) }, enabled = state.previousId != null) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous chapter")
                     }
                     Text(
-                        "${(shown + 1).coerceAtMost(total)} / $total",
+                        "${if (drag != null) shownPages(drag, drag, total) else shownPages(state.firstShown, state.current, total)} / $total",
                         style = MaterialTheme.typography.titleMedium,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f),
@@ -505,6 +716,13 @@ private fun ReaderOverlay(
                             onClick = { onSidePadding(WEBTOON_PADDINGS[(WEBTOON_PADDINGS.indexOf(sidePadding) + 1) % WEBTOON_PADDINGS.size]) },
                             modifier = Modifier.weight(1f),
                         )
+                        VerticalDivider(Modifier.height(24.dp), color = scheme.outlineVariant)
+                        QuickButton(
+                            icon = if (autoScroll) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            label = if (autoScroll) "Stop scroll" else "Auto-scroll",
+                            onClick = { onAutoScroll(!autoScroll) },
+                            modifier = Modifier.weight(1f),
+                        )
                     } else {
                         QuickButton(
                             icon = if (scale == PageScale.FitWidth) Icons.Outlined.FitScreen else Icons.Outlined.CropFree,
@@ -517,7 +735,14 @@ private fun ReaderOverlay(
             }
         }
     }
-    if (settingsOpen) ReaderSettingsSheet(onDismiss = { settingsOpen = false })
+    if (settingsOpen) {
+        ReaderSettingsSheet(
+            seriesMode = state.seriesMode,
+            defaultMode = defaultMode,
+            onSeriesMode = onMode,
+            onDismiss = { settingsOpen = false },
+        )
+    }
 }
 
 @Composable
@@ -531,9 +756,14 @@ private fun QuickButton(icon: ImageVector, label: String, onClick: () -> Unit, m
 /** The reader settings that matter mid-chapter, without leaving the page. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun ReaderSettingsSheet(onDismiss: () -> Unit) {
+private fun ReaderSettingsSheet(
+    seriesMode: ReaderMode?,
+    defaultMode: ReaderMode,
+    onSeriesMode: (ReaderMode?) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val settings = appContainer().settings
-    val mode by settings.readerMode.flow.collectAsStateWithLifecycle()
+    val mode = seriesMode ?: defaultMode
     val scale by settings.pageScale.flow.collectAsStateWithLifecycle()
     val background by settings.readerBackground.flow.collectAsStateWithLifecycle()
     val tapZones by settings.tapZones.flow.collectAsStateWithLifecycle()
@@ -541,9 +771,13 @@ private fun ReaderSettingsSheet(onDismiss: () -> Unit) {
     val fullscreen by settings.fullscreen.flow.collectAsStateWithLifecycle()
     val trim by settings.trimBorders.flow.collectAsStateWithLifecycle()
     val keepOn by settings.keepScreenOn.flow.collectAsStateWithLifecycle()
+    val speed by settings.autoScrollSpeed.flow.collectAsStateWithLifecycle()
+    val filter by settings.nightFilter.flow.collectAsStateWithLifecycle()
+    val dim by settings.filterDim.flow.collectAsStateWithLifecycle()
+    val warmth by settings.filterWarmth.flow.collectAsStateWithLifecycle()
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             @Composable
             fun <T> Choices(title: String, options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
                 Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
@@ -558,7 +792,29 @@ private fun ReaderSettingsSheet(onDismiss: () -> Unit) {
                     Switch(checked = checked, onCheckedChange = onChange)
                 }
             }
-            Choices("Reading mode", ReaderMode.entries, mode, { it.short() }, settings.readerMode::set)
+            @Composable
+            fun Level(title: String, value: Int, range: IntRange, step: Int, label: String, onChange: (Int) -> Unit) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Slider(
+                    value = value.toFloat(),
+                    onValueChange = { onChange(it.roundToInt()) },
+                    valueRange = range.first.toFloat()..range.last.toFloat(),
+                    steps = (range.last - range.first) / step - 1,
+                )
+            }
+            Choices(
+                "Reading mode for this series",
+                listOf<ReaderMode?>(null) + ReaderMode.entries,
+                seriesMode,
+                { it?.short() ?: "Default (${defaultMode.short()})" },
+                onSeriesMode,
+            )
+            if (mode == ReaderMode.Webtoon) {
+                Level("Auto-scroll speed", speed, 1..10, 1, "$speed", settings.autoScrollSpeed::set)
+            }
             if (mode != ReaderMode.Webtoon) Choices("Page scale", PageScale.entries, scale, { it.label }, settings.pageScale::set)
             Choices("Background", ReaderBackground.entries, background, { it.label }, settings.readerBackground::set)
             Choices("Tap zones", TapZones.entries, tapZones, { if (it == TapZones.Off) "Off" else if (it == TapZones.Inverted) "Inverted" else "Normal" }, settings.tapZones::set)
@@ -567,8 +823,26 @@ private fun ReaderSettingsSheet(onDismiss: () -> Unit) {
             Toggle("Fullscreen", fullscreen, settings.fullscreen::set)
             Toggle("Trim page margins", trim, settings.trimBorders::set)
             Toggle("Keep screen on", keepOn, settings.keepScreenOn::set)
+            Toggle("Night filter", filter, settings.nightFilter::set)
+            if (filter) {
+                // Shown as brightness: 100% is no dimming.
+                Level("Brightness", 100 - dim, 10..100, 5, "${100 - dim}%") { settings.filterDim.set(100 - it) }
+                Level("Warmth", warmth, 0..100, 5, "$warmth%", settings.filterWarmth::set)
+            }
         }
     }
+}
+
+/**
+ * Darkens and warms everything under it, for reading at night: one rectangle
+ * multiplied over the pages, so white turns dim amber and black stays black.
+ */
+@Composable
+private fun NightFilter(dimPercent: Int, warmthPercent: Int) {
+    val brightness = 1f - dimPercent.coerceIn(0, 90) / 100f
+    val warmth = warmthPercent.coerceIn(0, 100) / 100f
+    val tint = Color(red = brightness, green = brightness * (1f - 0.3f * warmth), blue = brightness * (1f - 0.75f * warmth))
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(tint, blendMode = BlendMode.Multiply) })
 }
 
 /** Hides the system bars while reading and optionally keeps the screen on. */
@@ -582,6 +856,7 @@ private fun ImmersiveMode(hideBars: Boolean, keepScreenOn: Boolean) {
         if (hideBars) controller?.hide(WindowInsetsCompat.Type.systemBars()) else controller?.show(WindowInsetsCompat.Type.systemBars())
         view.keepScreenOn = keepScreenOn
         onDispose {
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
             controller?.show(WindowInsetsCompat.Type.systemBars())
             view.keepScreenOn = false
         }
@@ -590,3 +865,41 @@ private fun ImmersiveMode(hideBars: Boolean, keepScreenOn: Boolean) {
 
 /** How far one tap or volume key scrolls a webtoon, as a fraction of the screen. */
 private const val SCROLL_FRACTION = 0.75f
+
+/** Auto-scroll distance per second at speed 1, in screen heights; speed 10 is ten times that. */
+private const val AUTO_SCROLL_SCREENS_PER_SECOND = 0.02f
+
+/** Bookmark the current page with an optional note, or edit / remove its bookmark. */
+@Composable
+private fun PageBookmarkDialog(
+    page: Int,
+    existing: PageBookmark?,
+    onSave: (String) -> Unit,
+    onDelete: (PageBookmark) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var note by rememberSaveable { mutableStateOf(existing?.note.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (existing == null) "Bookmark page ${page + 1}" else "Page ${page + 1} bookmark") },
+        text = {
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it.take(500) },
+                label = { Text("Note (optional)") },
+                placeholder = { Text("What's on this page?") },
+                minLines = 2,
+                maxLines = 5,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = { TextButton(onClick = { onSave(note) }) { Text("Save") } },
+        dismissButton = {
+            if (existing != null) {
+                TextButton(onClick = { onDelete(existing) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            } else {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
+}

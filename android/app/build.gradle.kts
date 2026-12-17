@@ -134,6 +134,9 @@ android {
         buildConfigField("String", "THEME_REPO", config("noctra.themeRepo").quoted())
         buildConfigField("String", "MAL_CLIENT_ID", config("noctra.malClientId", env = "MAL_CLIENT_ID").quoted())
         buildConfigField("String", "MAL_REDIRECT_URI", "noctra://mal-auth".quoted())
+        // Crash relay (tools/crash-relay) that files crash logs as GitHub issues; empty = offer a
+        // filled-in GitHub issue instead.
+        buildConfigField("String", "CRASH_REPORT_URL", config("noctra.crashReportUrl", env = "CRASH_REPORT_URL").quoted())
         buildConfigField("String", "ANILIST_CLIENT_ID", config("noctra.anilistClientId", env = "ANILIST_CLIENT_ID").quoted())
 
         ndk { abiFilters += abis }
@@ -194,14 +197,17 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        // Unit tests run on the JVM, where Android classes are stubs: let those return
+        // defaults (0, null, false) instead of throwing, so view models can be built.
+        unitTests.isReturnDefaultValues = true
+        // Robolectric reads the app's resources and assets (bundled themes) in screenshot tests.
+        unitTests.isIncludeAndroidResources = true
+    }
+
     packaging {
         jniLibs.useLegacyPackaging = false // store .so uncompressed and page-aligned
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
-    }
-
-    testOptions {
-        // Robolectric reads the app's resources and assets (bundled themes) in screenshot tests.
-        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -225,6 +231,7 @@ dependencies {
     implementation(libs.androidx.browser)
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.biometric)
+    implementation(libs.glance.appwidget)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -242,6 +249,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)

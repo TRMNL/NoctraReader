@@ -36,6 +36,12 @@ object CoverArt {
 
     private val cache = mutableMapOf<String, ByteArray>()
 
+    /** The cover's accent, as the core's cover colors would pick it. */
+    fun accent(url: String): Int {
+        val id = url.substringAfterLast('/').toLongOrNull() ?: 1L
+        return palettes[((id - 1) % palettes.size).toInt()].bottom
+    }
+
     /** PNG bytes for a `sample://cover/<id>` address. */
     @Synchronized
     fun png(url: String): ByteArray = cache.getOrPut(url) {

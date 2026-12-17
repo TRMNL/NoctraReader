@@ -113,6 +113,64 @@ const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE plugins ADD COLUMN site TEXT;
     "#,
+    // 4: chapters found by an update, shown as "new" until read
+    r#"
+    ALTER TABLE chapters ADD COLUMN is_new INTEGER NOT NULL DEFAULT 0;
+    "#,
+    // 5: library categories
+    r#"
+    CREATE TABLE categories (
+        id       INTEGER PRIMARY KEY,
+        name     TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        position INTEGER NOT NULL
+    );
+
+    CREATE TABLE manga_categories (
+        manga_id    INTEGER NOT NULL REFERENCES manga (id) ON DELETE CASCADE,
+        category_id INTEGER NOT NULL REFERENCES categories (id) ON DELETE CASCADE,
+        PRIMARY KEY (manga_id, category_id)
+    );
+    CREATE INDEX manga_categories_category ON manga_categories (category_id);
+
+    INSERT INTO categories (name, position) VALUES ('Reading', 0), ('Plan to read', 1), ('Completed', 2);
+    "#,
+    // 6: reading stats. Kept apart from `chapters`, which a source update can
+    // prune and "clear history" resets.
+    r#"
+    CREATE TABLE reading_sessions (
+        id         INTEGER PRIMARY KEY,
+        manga_id   INTEGER NOT NULL REFERENCES manga (id) ON DELETE CASCADE,
+        started_at INTEGER NOT NULL,
+        seconds    INTEGER NOT NULL,
+        pages      INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX reading_sessions_time ON reading_sessions (started_at);
+
+    CREATE TABLE chapter_reads (
+        manga_id    INTEGER NOT NULL REFERENCES manga (id) ON DELETE CASCADE,
+        chapter_key TEXT NOT NULL,
+        read_at     INTEGER NOT NULL,
+        PRIMARY KEY (manga_id, chapter_key)
+    );
+    CREATE INDEX chapter_reads_time ON chapter_reads (read_at);
+
+    -- Chapters already finished in the reader (it saves their page count);
+    -- ones only marked read from a list are left out.
+    INSERT OR IGNORE INTO chapter_reads (manga_id, chapter_key, read_at)
+    SELECT manga_id, key, last_read_at FROM chapters
+    WHERE read = 1 AND page_count > 0 AND last_read_at IS NOT NULL;
+    "#,
+    // 7: bookmarks on single pages, with an optional note
+    r#"
+    CREATE TABLE page_bookmarks (
+        id         INTEGER PRIMARY KEY,
+        chapter_id INTEGER NOT NULL REFERENCES chapters (id) ON DELETE CASCADE,
+        page       INTEGER NOT NULL,
+        note       TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        UNIQUE (chapter_id, page)
+    );
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> Result<()> {

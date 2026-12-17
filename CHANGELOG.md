@@ -16,9 +16,122 @@ How to write an entry:
 
 ### New
 
+- Crash reports. If Noctra ever crashes, it saves what went wrong and sends a report to
+  GitHub the next time you open it, so the crash can be found and fixed. A report has the
+  error, the app version and your phone model, and nothing from your library. See your
+  crash logs under More > About > "Crash logs", and turn sending off in
+  More > Security and privacy > "Send crash reports".
+- Home screen widget. Add the Noctra widget to your home screen to see the series you're
+  reading, with your chapter and page, and the series in your library that have new
+  chapters. Tap the series you're reading to jump straight back into the chapter, or tap a
+  series with new chapters to open its page. If you use the app lock, the widget keeps
+  what you're reading hidden.
+- Tablet and foldable layouts. On a wide screen held sideways, paged mode shows two
+  pages side by side like an open book (the cover stays on its own so the rest pair up
+  the way they were printed, and double-page art gets the whole screen). Pick when it
+  happens in Settings > Reader > "Two-page spreads". On tablets and open foldables the
+  library keeps your series list on the left and opens the picked series on the right,
+  series pages put their info beside the chapter list, and the tabs move to a rail at the
+  side.
+- Page bookmarks with notes. In the reader, tap the new bookmark-plus button to
+  bookmark the page you're on and add a note if you like. Your bookmarked pages are listed
+  on the series page under "Page bookmarks"; tap one to jump straight back to that page.
+  They're saved in backups and follow a series when you migrate it.
+- Cover colors. Each series page, and the reader menu while you read it, takes its
+  accent color from the series' cover, so every series feels a little different. It works
+  with any theme, leaves black-and-white covers alone, and can be turned off in
+  Settings > Appearance > "Cover colors".
+- Next chapter forecast. A series page now guesses when the next chapter will come out
+  ("Next chapter expected around 20 Dec 2026"), from how often chapters have come out
+  lately. It tells you when a chapter is running late, or when a series looks like it's
+  on a break.
+- Reading stats. See how many chapters you've read, how long you've spent reading, your
+  reading streaks and your most read series, for each year or for all time. Each year
+  gets a recap with your busiest month and top genres. Open it from the chart button in
+  History, or from More > Reading stats. Chapters you finished before this update count
+  too; reading time is counted from now on. Reading in incognito mode isn't counted.
+- Read manga stored on your phone. In Browse, tap Local files and choose a folder. Each
+  folder inside it is a series, and its .cbz or .zip files or folders of images are the
+  chapters. A .cbz or .zip file on its own is a one-chapter series. A cover.jpg in a
+  series folder becomes its cover, and a details.json (as Mihon writes it) fills in the
+  description, authors and genres. Local series work in your library like any other.
+- Automatic backups. In Settings > Data and storage, turn on "Automatic backups" and
+  pick a folder (one synced to the cloud is a good choice). Noctra saves a backup there
+  every day, or every 2 days or weekly if you prefer, and keeps the newest 5, or as many
+  as you choose. "Back up now" writes one straight away.
+- Incognito mode. Turn it on at the top of the More tab (or in Security and privacy) to
+  read without leaving a trace: chapters you read aren't added to your history, your
+  reading position isn't saved, and nothing is sent to MyAnimeList or AniList. A strip
+  above the tabs reminds you while it's on.
+- Download new chapters automatically. Turn on Settings > Downloads > "Download new
+  chapters", and when a library update finds new chapters of a series you've started
+  reading, they download for offline reading. By default they wait for Wi-Fi; you can
+  allow mobile data too.
+- Library categories. Your library now has a tab for each category, starting with
+  Reading, Plan to read and Completed. Long-press series to select them, then tap the
+  folder button to put them in categories. A series can be in several. Add, rename,
+  reorder or delete categories from the library menu under "Edit categories".
+- When you add a series to your library, Noctra asks which categories to put it in. You
+  can change them later from the series' menu under "Categories".
+- Backups include your categories.
+- Move a series to another source: open it, tap ⋮ > Migrate to another source and pick
+  it from the search results. Your read chapters, reading position, history, tracking and categories
+  come along, and you can keep the old one in your library too.
+- Adding a series that is already in your library from another source now warns you,
+  and offers to migrate it to the new source instead, keeping your read chapters,
+  history, tracking and categories. You can still add both if you want.
+- Series with chapters found by a library update get a "new" badge on their cover, and a
+  New tab in the library lists them. A chapter stops counting as new once you read it.
+  Turn the badge off under Settings > Library > New chapter badges.
+- "Skip completed series" under Settings > Library leaves series their source marks as
+  completed out of update checks, so checks finish faster.
+- Each series remembers its own reading mode. Switch between webtoon and paged from the
+  reader's menu and that series opens the same way next time; the rest keep the default
+  from Settings > Reader. Pick "Default" in the reader's settings to undo it.
+- Auto-scroll for webtoons. Tap the middle of the page, then Auto-scroll; tap the middle
+  again to pause. Set the speed in the reader's settings or Settings > Reader.
+- Night filter for reading in the dark. Turn it on in the reader's settings, then set how
+  dim and how warm the pages look. It goes darker than your screen's lowest brightness.
+- Search filters. Sources that offer them get a Filters button: pick genres, status,
+  type and sort order, on their own or together with a title search. Madara and
+  MangaThemesia sites have them, with each site's own genre list.
+- About 40 more of Keiyoushi's sites read in Noctra: sites built on ZeistManga, Keyoapp,
+  MangaHub and WPComics now install as sources, like the Madara and MangaThemesia ones.
 - Nightly builds. Turn on Settings > About > Nightly builds to get new features to try
   before they reach a release. They may have bugs; turn the switch off to go back to
   normal releases from the next one.
+- Data saver, under More > Data saver. Turn it on for mobile data only or always: the
+  reader then loads fewer pages ahead. You can also have pages and covers load as smaller
+  images (through the free wsrv.nl image service), at the quality you choose. Downloads
+  keep full quality. The Wi-Fi-only switches for updates and downloads are gathered there too.
+- Advanced settings, under More > Advanced:
+  - DNS over HTTPS (Cloudflare, Google, AdGuard or Quad9), for networks that block or break sites.
+  - A custom user agent, for sites that block the default one.
+  - Clear WebView data, to reset the built-in browser.
+  - Clean up the database: remove series you only browsed.
+  - Reset the reading mode you chose for each series.
+  - Share app logs for a bug report.
+  - Turn off battery optimization, so library updates and downloads keep running.
+
+### Improved
+
+- Backups now include your reading stats. Your reading time, chapters finished, streaks and
+  top series come back when you restore a backup, including series you read without adding
+  them to your library. Restoring the same backup twice doesn't count anything twice.
+- New-chapter notifications are now one per series, with its cover and the new chapter
+  titles, bundled together. "Read now" opens the first new chapter, and "Mark read"
+  clears them without opening the app.
+- The reading-progress filters (In progress, Not started, Caught up) moved from the
+  library tabs into the library menu, next to "Unread only".
+- After you check for new chapters and some arrive, the library switches to the New tab.
+- Switching reading mode mid-chapter keeps your place instead of jumping back.
+- The language picker in Browse > Plugins lists English first and remembers the language
+  you picked last.
+
+### Fixed
+
+- Clear cookies now takes effect at once, instead of after restarting the app.
+- Screen titles and menus no longer sit under the clock, battery and camera at the top of the screen.
 
 ## 0.3.5 — 2026-12-17
 

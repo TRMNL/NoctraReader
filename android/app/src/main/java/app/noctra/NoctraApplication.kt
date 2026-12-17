@@ -3,6 +3,8 @@ package app.noctra
 import android.app.Application
 import app.noctra.data.CoreImageFetcher
 import app.noctra.data.CoreImageKeyer
+import app.noctra.feature.backup.AutoBackup
+import app.noctra.feature.crash.CrashReporter
 import app.noctra.feature.library.LibraryUpdateWorker
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -18,11 +20,15 @@ open class NoctraApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // First, so a crash anywhere after this point leaves a crash log.
+        CrashReporter.install(this)
         container = AppContainer(this)
         // Open the database and load plugins off the main thread before the first screen needs them.
         container.scope.launch(Dispatchers.IO) {
             container.core
+            container.dataSaver
             LibraryUpdateWorker.schedule(this@NoctraApplication, container.settings)
+            AutoBackup.schedule(this@NoctraApplication, container.settings)
         }
     }
 

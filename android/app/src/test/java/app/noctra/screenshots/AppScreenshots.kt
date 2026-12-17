@@ -13,6 +13,7 @@ import app.noctra.NoctraApplication
 import app.noctra.data.Settings
 import app.noctra.data.ThemeStore
 import app.noctra.data.UserMessages
+import app.noctra.feature.crash.CrashReporter
 import app.noctra.ui.navigation.NoctraApp
 import app.noctra.ui.navigation.Route
 import app.noctra.ui.theme.NoctraTheme
@@ -22,6 +23,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -69,6 +71,10 @@ class AppScreenshots {
         it.navigate(Route.History)
     }
 
+    @Test fun stats() = shoot("app-stats", theme = "noctra", waitFor = "Chapters read") {
+        it.navigate(Route.Stats)
+    }
+
     @Test fun themes() = shoot("app-themes", theme = "abyss", waitFor = "Sakura") {
         it.navigate(Route.Themes)
     }
@@ -77,6 +83,7 @@ class AppScreenshots {
     private fun shoot(name: String, theme: String, waitFor: String, open: (NavHostController) -> Unit = {}) {
         val app = ApplicationProvider.getApplicationContext<ScreenshotApplication>()
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        CrashReporter.install(app)
         val container = sampleContainer(app, theme)
         app.use(container)
 
@@ -130,6 +137,7 @@ class AppScreenshots {
             every { this@mockk.themes } returns themes
             every { this@mockk.messages } returns messages
             every { this@mockk.scope } returns scope
+            every { this@mockk.pendingRoute } returns MutableStateFlow<Route?>(null)
         }
     }
 }

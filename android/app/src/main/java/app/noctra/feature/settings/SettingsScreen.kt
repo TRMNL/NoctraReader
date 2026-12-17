@@ -1,5 +1,8 @@
 package app.noctra.feature.settings
 
+import app.noctra.feature.crash.CrashLogDialog
+import app.noctra.feature.crash.CrashReporter
+import app.noctra.ui.components.TopBarInsets
 import android.Manifest
 import android.content.Context
 import android.content.ContextWrapper
@@ -29,14 +32,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ChromeReaderMode
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.DataSaverOn
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -68,8 +76,10 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.noctra.BuildConfig
 import app.noctra.core.TrackerAccount
+import app.noctra.data.BackupInterval
 import app.noctra.data.CoreImage
 import app.noctra.data.LibraryDisplay
+import app.noctra.data.DoublePages
 import app.noctra.data.ReaderBackground
 import app.noctra.data.ReaderMode
 import app.noctra.data.Settings
@@ -78,6 +88,7 @@ import app.noctra.data.ThemeMode
 import app.noctra.data.UpdateInterval
 import app.noctra.data.io
 import app.noctra.data.userMessage
+import app.noctra.feature.backup.AutoBackup
 import app.noctra.feature.library.LibraryUpdateWorker
 import app.noctra.feature.security.AppLock
 import app.noctra.feature.tracking.TrackerLogin
@@ -93,19 +104,21 @@ private enum class SettingsPage(val title: String, val summary: String, val icon
     Library("Library", "Layout, badges, new chapter checks", Icons.Outlined.CollectionsBookmark),
     Reader("Reader", "Reading mode, navigation, display", Icons.AutoMirrored.Outlined.ChromeReaderMode),
     Tracking("Tracking", "MyAnimeList, AniList", Icons.Outlined.Sync),
-    Security("Security and privacy", "App lock, hide content", Icons.Outlined.Security),
+    Security("Security and privacy", "Incognito, app lock, crash reports", Icons.Outlined.Security),
     Storage("Data and storage", "Downloads, backup, cache", Icons.Outlined.Storage),
+    DataSaver("Data saver", "Smaller images and fewer preloaded pages on mobile data", Icons.Outlined.DataSaverOn),
+    Advanced("Advanced", "DNS over HTTPS, user agent, clean-up, logs", Icons.Outlined.Build),
     About("About", "Version, what's new, updates, source code", Icons.Outlined.Info),
 }
 
 /** The "More" tab: settings grouped into pages. */
 @Composable
-fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit) {
+fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit, onOpenStats: () -> Unit) {
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     BackHandler(enabled = page != null) { page = null }
     AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "settings") { current ->
         if (current == null) {
-            SettingsHome(onOpen = { page = it })
+            SettingsHome(onOpen = { page = it }, onOpenStats = onOpenStats)
         } else {
             SettingsPageScaffold(current.title, onBack = { page = null }) {
                 when (current) {
@@ -115,6 +128,8 @@ fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit) {
                     SettingsPage.Tracking -> TrackingSettings()
                     SettingsPage.Security -> SecuritySettings()
                     SettingsPage.Storage -> StorageSettings()
+                    SettingsPage.DataSaver -> DataSaverSettings()
+                    SettingsPage.Advanced -> AdvancedSettings()
                     SettingsPage.About -> AboutSettings(onOpenChangelog)
                 }
             }
@@ -124,9 +139,17 @@ fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
-    Scaffold(topBar = { TopAppBar(title = { Text("More") }) }) { padding ->
+private fun SettingsHome(onOpen: (SettingsPage) -> Unit, onOpenStats: () -> Unit) {
+    Scaffold(topBar = { TopAppBar(windowInsets = TopBarInsets, title = { Text("More") }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            IncognitoPref(icon = true)
+            HorizontalDivider()
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.Insights, null, tint = MaterialTheme.colorScheme.primary) },
+                headlineContent = { Text("Reading stats") },
+                supportingContent = { Text("Chapters read, time spent, top series and your yearly recap") },
+                modifier = Modifier.clickable(onClick = onOpenStats),
+            )
             SettingsPage.entries.forEach { page ->
                 ListItem(
                     leadingContent = { Icon(page.icon, null, tint = MaterialTheme.colorScheme.primary) },
@@ -145,6 +168,7 @@ private fun SettingsPageScaffold(title: String, onBack: () -> Unit, content: @Co
     Scaffold(
         topBar = {
             TopAppBar(
+                windowInsets = TopBarInsets,
                 title = { Text(title) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             )
@@ -172,6 +196,7 @@ private fun AppearanceSettings(onOpenThemes: () -> Unit) {
         SwitchPref("Wallpaper colors", "Use Material You colors from your wallpaper", settings.dynamicColor)
     }
     SwitchPref("Pure black dark mode", "True black backgrounds, easier on OLED screens and battery", settings.pureBlack)
+    SwitchPref("Cover colors", "Series pages and the reader menu take their accent color from the cover", settings.coverColors)
 }
 
 @Composable
@@ -189,6 +214,7 @@ private fun LibrarySettings() {
         ChoicePref("Covers per row", settings.libraryColumns, listOf(0, 2, 3, 4, 5, 6)) { if (it == 0) "Automatic" else "$it" }
     }
     SwitchPref("Unread badges", "Show how many chapters are unread", settings.unreadBadges)
+    SwitchPref("New chapter badges", "Mark series with new chapters until you read them", settings.newBadges)
 
     SectionHeader("New chapters")
     ChoicePref(
@@ -205,6 +231,11 @@ private fun LibrarySettings() {
     val auto = interval != UpdateInterval.Off
     SwitchPref("Only on Wi-Fi", "Skip checks on mobile data", settings.updateOnlyOnWifi, enabled = auto) { reschedule() }
     SwitchPref("Only while charging", "Save battery", settings.updateOnlyWhileCharging, enabled = auto) { reschedule() }
+    SwitchPref(
+        "Skip completed series",
+        "Don't check series their source marks as completed",
+        settings.updateSkipCompleted,
+    )
 }
 
 @Composable
@@ -214,6 +245,19 @@ private fun ReaderSettings() {
 
     SectionHeader("Reading")
     ChoicePref("Default reading mode", settings.readerMode, ReaderMode.entries) { it.label }
+    Text(
+        "Change the mode for one series from the reader's menu. Noctra remembers it for that series.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp),
+    )
+    ChoicePref("Webtoon auto-scroll speed", settings.autoScrollSpeed, (1..10).toList()) {
+        when (it) {
+            1 -> "1 (slowest)"
+            10 -> "10 (fastest)"
+            else -> "$it"
+        }
+    }
     ChoicePref("Tap zones", settings.tapZones, TapZones.entries) { it.label }
     SwitchPref("Volume keys turn pages", "Volume down goes forward", settings.volumeKeys)
     SwitchPref("Invert volume keys", "Volume up goes forward", settings.volumeKeysInverted, enabled = volumeKeys)
@@ -221,12 +265,15 @@ private fun ReaderSettings() {
     SectionHeader("Display")
     SwitchPref("Fullscreen", "Hide the status and navigation bars", settings.fullscreen)
     SwitchPref("Show page number", "Small counter at the bottom", settings.showPageNumber)
+    ChoicePref("Two-page spreads", settings.doublePages, DoublePages.entries) { it.label }
+    SwitchPref("Cover on its own", "In two-page mode, show the first page alone so the rest pair up like the book", settings.coverAlone)
     ChoicePref("Background color", settings.readerBackground, ReaderBackground.entries) { it.label }
     ChoicePref("Webtoon side padding", settings.webtoonSidePadding, listOf(0, 5, 10, 15, 20, 25)) {
         if (it == 0) "None" else "$it%"
     }
     SwitchPref("Trim page margins", "Crop uniform white or black borders", settings.trimBorders)
     SwitchPref("Keep screen on", "While reading", settings.keepScreenOn)
+    SwitchPref("Night filter", "Dim and warm the pages. Adjust it from the reader's settings.", settings.nightFilter)
 }
 
 @Composable
@@ -292,10 +339,26 @@ private fun TrackerAccountRow(service: String, configured: Boolean, account: Tra
 }
 
 @Composable
+private fun IncognitoPref(icon: Boolean = false) {
+    val pref = appContainer().settings.incognito
+    val value by pref.flow.collectAsStateWithLifecycle()
+    ListItem(
+        leadingContent = if (icon) {
+            { Icon(Icons.Outlined.VisibilityOff, null, tint = MaterialTheme.colorScheme.primary) }
+        } else null,
+        headlineContent = { Text("Incognito mode") },
+        supportingContent = { Text("Reading isn't saved to history or sent to MyAnimeList or AniList") },
+        trailingContent = { Switch(checked = value, onCheckedChange = { pref.set(it) }) },
+        modifier = Modifier.clickable { pref.set(!value) },
+    )
+}
+
+@Composable
 private fun SecuritySettings() {
     val container = appContainer()
     val settings = container.settings
     val context = LocalContext.current
+    IncognitoPref()
     val available = remember { AppLock.isAvailable(context) }
     SwitchPref(
         "App lock",
@@ -310,6 +373,15 @@ private fun SecuritySettings() {
         },
     )
     SwitchPref("Hide app content", "Blank in recent apps and block screenshots", settings.secureScreen)
+    SwitchPref(
+        "Send crash reports",
+        if (CrashReporter.canSendAutomatically) {
+            "After a crash, send the error, app version and phone model to GitHub so it can be fixed"
+        } else {
+            "After a crash, offer to report it on GitHub"
+        },
+        settings.crashReports,
+    )
 }
 
 @Composable
@@ -361,7 +433,7 @@ private fun StorageSettings() {
     SectionHeader("Backup")
     ListItem(
         headlineContent = { Text("Create backup") },
-        supportingContent = { Text("Library, reading progress, tracking, plugins, themes and settings. Account sign-ins are not included.") },
+        supportingContent = { Text("Library, reading progress, reading stats, tracking, plugins, themes and settings. Account sign-ins are not included.") },
         modifier = Modifier.clickable {
             val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
             createBackup.launch("noctra-backup-$date.json")
@@ -373,9 +445,94 @@ private fun StorageSettings() {
         modifier = Modifier.clickable(enabled = !restoring) { restoreBackup.launch(arrayOf("application/json", "*/*")) },
     )
 
+    // Automatic backups: the same file, written on a schedule into a folder the user picks.
+    val backupFolder by settings.backupFolder.flow.collectAsStateWithLifecycle()
+    val lastAutoBackup by settings.lastAutoBackup.flow.collectAsStateWithLifecycle()
+    var folderName by remember { mutableStateOf<String?>(null) }
+    var backingUp by remember { mutableStateOf(false) }
+    LaunchedEffect(backupFolder) {
+        folderName = if (backupFolder.isEmpty()) null else io { AutoBackup.folderName(context, backupFolder) }
+    }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) {
+            // Turning backups on needs a folder; cancelling the picker leaves them off.
+            if (settings.backupFolder.value.isEmpty()) settings.autoBackup.set(BackupInterval.Off)
+            return@rememberLauncherForActivityResult
+        }
+        runCatching { AutoBackup.setFolder(context, settings, uri) }
+            .onSuccess {
+                if (settings.autoBackup.value == BackupInterval.Off) settings.autoBackup.set(BackupInterval.Daily)
+                AutoBackup.schedule(context, settings)
+            }
+            .onFailure { container.messages.show("Noctra can't use that folder. Try another one.") }
+    }
+    ChoicePref(
+        "Automatic backups",
+        settings.autoBackup,
+        BackupInterval.entries,
+        onChanged = { value ->
+            if (value != BackupInterval.Off && settings.backupFolder.value.isEmpty()) {
+                pickFolder.launch(null)
+            } else {
+                AutoBackup.schedule(context, settings)
+            }
+        },
+    ) { it.label }
+    ListItem(
+        headlineContent = { Text("Backup folder") },
+        supportingContent = {
+            Text(
+                when {
+                    backupFolder.isEmpty() -> "Not set. Pick a folder, for example one synced to the cloud."
+                    folderName == null -> "Noctra can't open this folder anymore. Tap to pick it again."
+                    else -> folderName.orEmpty()
+                },
+            )
+        },
+        modifier = Modifier.clickable { pickFolder.launch(null) },
+    )
+    ChoicePref("Backups to keep", settings.backupKeep, listOf(1, 3, 5, 7, 10, 14)) {
+        if (it == 1) "Only the newest" else "The newest $it"
+    }
+    ListItem(
+        headlineContent = { Text("Back up now") },
+        supportingContent = {
+            Text(
+                when {
+                    backingUp -> "Backing up…"
+                    lastAutoBackup > 0 -> "Last backup to the folder: " +
+                        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                            .format(java.util.Date(lastAutoBackup))
+                    else -> "Writes a backup to the folder right away"
+                },
+            )
+        },
+        modifier = Modifier.clickable(enabled = backupFolder.isNotEmpty() && !backingUp) {
+            scope.launch {
+                backingUp = true
+                runCatching { AutoBackup.backUpNow(context, container) }
+                    .onSuccess { container.messages.show("Backup saved to ${folderName ?: "the folder"}") }
+                    .onFailure { container.messages.show(it.userMessage()) }
+                backingUp = false
+            }
+        },
+    )
+
     SectionHeader("Downloads")
     SwitchPref("Download only on Wi-Fi", "Queued chapters wait for Wi-Fi", settings.downloadOnlyOnWifi)
     SwitchPref("Delete after reading", "Remove a downloaded chapter once you finish it", settings.deleteAfterReading)
+    val autoDownload by settings.autoDownloadNew.flow.collectAsStateWithLifecycle()
+    SwitchPref(
+        "Download new chapters",
+        "When a library update finds new chapters of a series you've started reading",
+        settings.autoDownloadNew,
+    )
+    SwitchPref(
+        "Download new chapters only on Wi-Fi",
+        "New chapters wait for Wi-Fi instead of using mobile data",
+        settings.autoDownloadOnlyOnWifi,
+        enabled = autoDownload,
+    )
     ListItem(
         headlineContent = { Text("Delete all downloads") },
         supportingContent = { Text("Using ${Formatter.formatShortFileSize(context, downloadsSize)}") },
@@ -452,6 +609,13 @@ private fun AboutSettings(onOpenChangelog: () -> Unit) {
         settings.nightlyBuilds,
         onChanged = { on -> if (on) updates.checkNow() },
     )
+    var crashLogs by remember { mutableStateOf(false) }
+    ListItem(
+        headlineContent = { Text("Crash logs") },
+        supportingContent = { Text("Crashes saved on this device, and where they were reported") },
+        modifier = Modifier.clickable { crashLogs = true },
+    )
+    if (crashLogs) CrashLogDialog(onDismiss = { crashLogs = false })
     ListItem(
         headlineContent = { Text("Source code") },
         supportingContent = { Text("github.com/${BuildConfig.GITHUB_REPO}") },
@@ -468,7 +632,7 @@ private fun AboutSettings(onOpenChangelog: () -> Unit) {
  *   (e.g. after a confirmation), true to apply it now.
  */
 @Composable
-private fun SwitchPref(
+internal fun SwitchPref(
     title: String,
     summary: String,
     pref: Settings.Pref<Boolean>,
@@ -492,10 +656,11 @@ private fun SwitchPref(
 }
 
 @Composable
-private fun <T> ChoicePref(
+internal fun <T> ChoicePref(
     title: String,
     pref: Settings.Pref<T>,
     options: List<T>,
+    enabled: Boolean = true,
     onChanged: (T) -> Unit = {},
     label: (T) -> String,
 ) {
@@ -504,7 +669,7 @@ private fun <T> ChoicePref(
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = { Text(label(value)) },
-        modifier = Modifier.clickable { open = true },
+        modifier = Modifier.clickable(enabled = enabled) { open = true },
     )
     if (open) {
         AlertDialog(
@@ -536,7 +701,7 @@ private fun <T> ChoicePref(
     }
 }
 
-private tailrec fun Context.findActivity(): FragmentActivity? = when (this) {
+internal tailrec fun Context.findActivity(): FragmentActivity? = when (this) {
     is FragmentActivity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null

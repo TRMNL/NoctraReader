@@ -5,12 +5,16 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import app.noctra.core.CoreConfig
 import app.noctra.core.NoctraCore
+import app.noctra.data.DataSaver
+import app.noctra.data.LocalFolder
 import app.noctra.data.Settings
 import app.noctra.data.ThemeStore
 import app.noctra.data.UserMessages
 import app.noctra.data.WebViewFetcher
+import app.noctra.ui.navigation.Route
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Manual dependency container. Everything the UI needs hangs off this object,
@@ -30,6 +34,9 @@ class AppContainer(context: Context) {
      */
     private val userAgent: String = webViewUserAgent(context)
 
+    /** The folder chosen for the Local files source. */
+    val localFolder = LocalFolder(context)
+
     /** The Rust core. First access opens the database, so do it off the main thread. */
     val core: NoctraCore by lazy {
         NoctraCore(
@@ -44,18 +51,28 @@ class AppContainer(context: Context) {
                 malRedirectUri = BuildConfig.MAL_REDIRECT_URI,
                 anilistClientId = BuildConfig.ANILIST_CLIENT_ID,
                 // Same UA as the WebView, so anti-bot cookies solved there stay valid.
+                // A custom one from Settings > Advanced replaces it in both.
                 userAgent = userAgent,
             ),
-        ).also { it.setBrowserFetcher(WebViewFetcher(context, userAgent)) }
+        ).also { core ->
+            core.setBrowserFetcher(WebViewFetcher(context) { core.userAgent() })
+            core.setLocalStorage(localFolder)
+        }
     }
 
     val settings: Settings by lazy { Settings(core, scope) }
+
+    /** Turns the core's image compression on and off with the setting and the network. */
+    val dataSaver: DataSaver by lazy { DataSaver(context, core, settings, scope) }
 
     /** Built-in and installed themes. */
     val themes: ThemeStore by lazy { ThemeStore(context, core) }
 
     /** App-wide snackbar messages. */
     val messages = UserMessages()
+
+    /** A screen to open once the app is showing (from a widget tap); cleared when opened. */
+    val pendingRoute = MutableStateFlow<Route?>(null)
 }
 
 /**

@@ -93,6 +93,45 @@ pub struct MangaCardPage {
     pub has_next: bool,
 }
 
+/// A search filter a source offers (genres, status, sort order...).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct SourceFilter {
+    pub id: String,
+    pub name: String,
+    pub kind: FilterKind,
+    /// The choices of a select or multi filter; empty for text.
+    pub options: Vec<FilterChoice>,
+    /// The option a select filter starts on, when the source names one.
+    pub default_value: Option<String>,
+    /// Whether a multi filter lets options be excluded as well as included.
+    pub can_exclude: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FilterKind {
+    /// Pick one.
+    Select,
+    /// Pick any number.
+    Multi,
+    /// Type text.
+    Text,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FilterChoice {
+    pub id: String,
+    pub name: String,
+}
+
+/// The user's choice for one filter: the chosen option (select), the typed text
+/// (text) or every included option (multi), and the excluded options.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FilterSelection {
+    pub id: String,
+    pub values: Vec<String>,
+    pub excluded: Vec<String>,
+}
+
 /// Full manga record as stored in the database.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Manga {
@@ -110,6 +149,14 @@ pub struct Manga {
     pub in_library: bool,
     pub added_at: Option<i64>,
     pub details_fetched_at: Option<i64>,
+}
+
+/// A library entry that looks like the same series as one being added.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct LibraryDuplicate {
+    pub manga: Manga,
+    /// Its source's name, or the source id if that source is no longer installed.
+    pub source_name: String,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -130,6 +177,44 @@ pub struct Chapter {
     /// Saved on the device for offline reading.
     pub downloaded: bool,
     pub fetched_at: i64,
+}
+
+/// How sure a release forecast is, from how regular past releases were.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ForecastConfidence {
+    High,
+    Medium,
+    Low,
+}
+
+/// When the next chapter of a series will probably come out.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ReleaseForecast {
+    /// Unix seconds.
+    pub expected_at: i64,
+    pub last_release_at: i64,
+    /// Typical days between releases, to one decimal.
+    pub interval_days: f64,
+    pub confidence: ForecastConfidence,
+    /// Later than usual.
+    pub overdue: bool,
+    /// So late that the series is probably on a break.
+    pub on_break: bool,
+}
+
+/// A bookmark on one page of a chapter, with an optional note.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PageBookmark {
+    pub id: i64,
+    pub manga_id: i64,
+    pub chapter_id: i64,
+    pub chapter_title: String,
+    pub chapter_number: Option<f64>,
+    /// 0-based.
+    pub page: u32,
+    /// Empty when there is no note.
+    pub note: String,
+    pub created_at: i64,
 }
 
 /// The last chapter read of a series, for the history screen.
@@ -160,6 +245,66 @@ pub struct LibraryItem {
     pub last_read_at: Option<i64>,
     pub latest_upload_at: Option<i64>,
     pub added_at: i64,
+    /// Unread chapters that a library update found since the series was added.
+    pub new_count: u32,
+    /// The categories the series is in; empty when it is in none.
+    pub category_ids: Vec<i64>,
+}
+
+/// Reading stats for a period, for the stats screen and the yearly recap.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ReadingStats {
+    /// Chapters finished in the reader (each counts once, the first time).
+    pub chapters_read: u32,
+    /// Time spent reading, in seconds.
+    pub seconds: u64,
+    /// Pages turned.
+    pub pages: u64,
+    /// Series read from.
+    pub series_count: u32,
+    /// Days with any reading.
+    pub days_read: u32,
+    /// Most days in a row with reading, within the period.
+    pub longest_streak: u32,
+    /// Days in a row up to today (or up to yesterday, if nothing yet today), over all time.
+    pub current_streak: u32,
+    /// Most read series, most chapters first.
+    pub top_series: Vec<SeriesStat>,
+    /// Most read genres, weighted by chapters read.
+    pub top_genres: Vec<String>,
+    /// One entry per day with reading, oldest first.
+    pub days: Vec<DayStat>,
+    /// When the first reading on record happened (all time), to offer past years.
+    pub first_read_at: Option<i64>,
+}
+
+/// One series in the stats.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct SeriesStat {
+    pub manga_id: i64,
+    pub source_id: String,
+    pub title: String,
+    pub cover_url: Option<String>,
+    pub chapters_read: u32,
+    pub seconds: u64,
+}
+
+/// Reading on one local day.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DayStat {
+    /// Days since 1970-01-01, in the device's time zone.
+    pub day: i64,
+    pub chapters_read: u32,
+    pub seconds: u64,
+}
+
+/// A user-defined library category, such as "Reading" or "Plan to read".
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Category {
+    pub id: i64,
+    pub name: String,
+    /// Library series in this category.
+    pub manga_count: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -174,8 +319,27 @@ pub enum LibrarySort {
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct LibraryUpdateResult {
     pub checked: u32,
+    /// Completed series left out of the check.
+    pub skipped: u32,
     pub new_chapters: u32,
     pub failed: Vec<String>,
+    /// New chapters of series the user is reading (has read a chapter of), for
+    /// auto-download. Not yet read or downloaded.
+    pub to_download: Vec<Chapter>,
+    /// Series that got new unread chapters in this check, one entry per series,
+    /// for update notifications.
+    pub updates: Vec<SeriesUpdate>,
+}
+
+/// New chapters found for one library series during an update check.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SeriesUpdate {
+    pub manga_id: i64,
+    pub title: String,
+    pub cover_url: Option<String>,
+    pub source_id: String,
+    /// The new unread chapters, oldest first.
+    pub chapters: Vec<Chapter>,
 }
 
 /// One page of a chapter, before download.

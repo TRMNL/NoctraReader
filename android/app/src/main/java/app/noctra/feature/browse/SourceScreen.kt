@@ -1,5 +1,7 @@
 package app.noctra.feature.browse
 
+import app.noctra.data.LOCAL_SOURCE_ID
+import app.noctra.ui.components.TopBarInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,9 +45,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.noctra.core.FilterSelection
 import app.noctra.core.Listing
 import app.noctra.data.userMessage
 import app.noctra.ui.components.CoverGrid
+import app.noctra.ui.components.DuplicateDialog
 import app.noctra.ui.components.EmptyState
 import app.noctra.ui.components.ErrorState
 import app.noctra.ui.components.LoadingState
@@ -68,6 +73,15 @@ fun SourceScreen(
     val scope = rememberCoroutineScope()
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var filtersOpen by remember { mutableStateOf(false) }
+    val appliedFilters = (state.mode as? BrowseMode.Search)?.filters.orEmpty()
+    // Filters and text search combine; with neither, the source's popular list shows.
+    fun runSearch(text: String, filters: List<FilterSelection>) {
+        vm.setMode(
+            if (text.isBlank() && filters.isEmpty()) BrowseMode.List(Listing.POPULAR)
+            else BrowseMode.Search(text.trim(), filters),
+        )
+    }
     val grid = rememberLazyGridState()
 
     // Infinite scroll: fetch the next page when the last rows come into view.
@@ -82,6 +96,7 @@ fun SourceScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                windowInsets = TopBarInsets,
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 title = {
                     if (searchOpen) {
@@ -92,7 +107,7 @@ fun SourceScreen(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = {
-                                if (query.isNotBlank()) vm.setMode(BrowseMode.Search(query.trim()))
+                                if (query.isNotBlank() || appliedFilters.isNotEmpty()) runSearch(query, appliedFilters)
                             }),
                             colors = TextFieldDefaults.colors(
                                 focusedContainerColor = Color.Transparent,
@@ -121,16 +136,38 @@ fun SourceScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (!searchOpen) {
+            if (!searchOpen || state.filters.isNotEmpty()) {
                 Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                    listOf(Listing.POPULAR to "Popular", Listing.LATEST to "Latest").forEach { (listing, label) ->
+                    if (!searchOpen) {
+                        val labels = if (sourceId == LOCAL_SOURCE_ID) "A–Z" to "Recently changed" else "Popular" to "Latest"
+                        listOf(Listing.POPULAR to labels.first, Listing.LATEST to labels.second).forEach { (listing, label) ->
+                            FilterChip(
+                                selected = state.mode == BrowseMode.List(listing),
+                                onClick = { vm.setMode(BrowseMode.List(listing)) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    if (state.filters.isNotEmpty()) {
                         FilterChip(
-                            selected = state.mode == BrowseMode.List(listing),
-                            onClick = { vm.setMode(BrowseMode.List(listing)) },
-                            label = { Text(label) },
+                            selected = appliedFilters.isNotEmpty(),
+                            onClick = { filtersOpen = true },
+                            leadingIcon = { Icon(Icons.Default.Tune, null) },
+                            label = { Text(if (appliedFilters.isEmpty()) "Filters" else "Filters · ${appliedFilters.size}") },
                         )
                     }
                 }
+            }
+            if (filtersOpen) {
+                SourceFilterSheet(
+                    filters = state.filters,
+                    applied = appliedFilters,
+                    onApply = { chosen ->
+                        filtersOpen = false
+                        runSearch(if (searchOpen) query else "", chosen)
+                    },
+                    onDismiss = { filtersOpen = false },
+                )
             }
 
             val error = state.error
@@ -141,7 +178,13 @@ fun SourceScreen(
                 state.items.isEmpty() && !state.hasNext -> EmptyState(
                     Icons.Outlined.SearchOff,
                     "Nothing found",
-                    if (state.mode is BrowseMode.Search) "Try a different title." else "This source returned no titles.",
+                    when {
+                        appliedFilters.isNotEmpty() -> "Try other filters."
+                        state.mode is BrowseMode.Search -> "Try a different title."
+                        sourceId == LOCAL_SOURCE_ID ->
+                            "Put each series in its own folder inside the chosen folder, with .cbz or .zip files or folders of images as chapters."
+                        else -> "This source returned no titles."
+                    },
                 )
                 else -> CoverGrid(state = grid) {
                     items(state.items, key = { it.key }) { card ->
@@ -172,5 +215,14 @@ fun SourceScreen(
                 }
             }
         }
+    }
+
+    state.duplicate?.let { pending ->
+        DuplicateDialog(
+            existing = pending.existing,
+            onMigrate = vm::migrateDuplicate,
+            onAddAnyway = vm::addDuplicateAnyway,
+            onDismiss = vm::dismissDuplicate,
+        )
     }
 }
