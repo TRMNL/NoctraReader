@@ -76,7 +76,11 @@ object Changelog {
     fun between(releases: List<Release>, since: String, current: String): List<Release> =
         releases.filter { compareVersions(it.version, since) > 0 && compareVersions(it.version, current) <= 0 }
 
-    /** Compares dotted versions numerically ("0.10.0" > "0.9.3"); suffixes like "-debug" are ignored. */
+    /**
+     * Compares dotted versions numerically ("0.10.0" > "0.9.3"). A nightly build such as
+     * "0.3.6-nightly.12" comes before the "0.3.6" release and after "0.3.6-nightly.9".
+     * A "-debug" suffix is ignored.
+     */
     fun compareVersions(a: String, b: String): Int {
         fun parts(v: String) = v.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
         val x = parts(a)
@@ -85,6 +89,13 @@ object Changelog {
             val c = (x.getOrElse(i) { 0 }).compareTo(y.getOrElse(i) { 0 })
             if (c != 0) return c
         }
-        return 0
+        fun pre(v: String) = v.removeSuffix("-debug").substringAfter('-', "")
+        val (p, q) = pre(a) to pre(b)
+        return when {
+            p.isEmpty() && q.isEmpty() -> 0
+            p.isEmpty() -> 1
+            q.isEmpty() -> -1
+            else -> (p.substringAfterLast('.').toIntOrNull() ?: 0).compareTo(q.substringAfterLast('.').toIntOrNull() ?: 0)
+        }
     }
 }

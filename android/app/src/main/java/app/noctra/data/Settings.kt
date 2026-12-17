@@ -143,6 +143,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
 
     // App
     val checkAppUpdates = boolPref("app.check_updates", true)
+    /** Also offer nightly builds (features being tried before they reach a release). */
+    val nightlyBuilds = boolPref("app.nightly_builds", false)
     /** The newest version whose "What's new" the user has seen; empty before the first launch that records it. */
     val lastSeenVersion = Pref("app.last_seen_version", "") { it }
 }

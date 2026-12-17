@@ -38,7 +38,8 @@ private const val MAX_RELEASES = 5
 fun WhatsNewPrompt(onOpenLog: () -> Unit): Boolean {
     val context = LocalContext.current
     val settings = appContainer().settings
-    val current = BuildConfig.VERSION_NAME.substringBefore('-')
+    // Keeps a nightly suffix ("0.3.6-nightly.12"): nightly builds have their own section.
+    val current = BuildConfig.VERSION_NAME.removeSuffix("-debug")
     var pending by remember { mutableStateOf<List<Release>?>(null) }
     LaunchedEffect(Unit) { pending = withContext(Dispatchers.IO) { pendingReleases(context, settings, current) } }
 

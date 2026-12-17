@@ -24,6 +24,8 @@ sealed interface Route {
     @Serializable data object Changelog : Route
     @Serializable data class Source(val sourceId: String, val name: String) : Route
     @Serializable data class Details(val mangaId: Long) : Route
+    /** Picks another source for a series and moves it there. */
+    @Serializable data class Migrate(val mangaId: Long, val title: String) : Route
     @Serializable data class Reader(val chapterId: Long) : Route
     @Serializable data class WebView(val url: String) : Route
 }

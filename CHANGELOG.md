@@ -16,6 +16,9 @@ How to write an entry:
 
 ### New
 
+- Move a series to another source: open it, tap ⋮ > Migrate to another source and pick
+  it from the search results. Your read chapters, reading position, history and tracking
+  come along, and you can keep the old one in your library too.
 - Series with chapters found by a library update get a "new" badge on their cover, and a
   New tab in the library lists them. A chapter stops counting as new once you read it.
   Turn the badge off under Settings > Library > New chapter badges.
@@ -33,6 +36,9 @@ How to write an entry:
   MangaThemesia sites have them, with each site's own genre list.
 - About 40 more of Keiyoushi's sites read in Noctra: sites built on ZeistManga, Keyoapp,
   MangaHub and WPComics now install as sources, like the Madara and MangaThemesia ones.
+- Nightly builds. Turn on Settings > About > Nightly builds to get new features to try
+  before they reach a release. They may have bugs; turn the switch off to go back to
+  normal releases from the next one.
 
 ### Improved
 

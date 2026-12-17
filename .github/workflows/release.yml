@@ -15,7 +15,7 @@ name: Release
 
 on:
   push:
-    tags: ["v*.*.*"]
+    tags: ["v*.*.*", "!v*-*"] # not nightly tags (v0.3.6-nightly.12), see nightly.yml
   workflow_dispatch:
     inputs:
       version:

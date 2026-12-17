@@ -5,6 +5,7 @@
 //! Synchronous methods only touch the local database: they are fast, but
 //! the app still calls them off the main thread.
 
+use crate::db::MigrationResult;
 use crate::error::Result;
 use crate::imaging;
 use crate::model::*;
@@ -124,6 +125,17 @@ impl NoctraCore {
 
     pub fn set_in_library(&self, manga_id: i64, in_library: bool) -> Result<Manga> {
         self.app.set_in_library(manga_id, in_library)
+    }
+
+    /// Moves a series to `target` on another source, keeping reading progress,
+    /// history and tracking. `keep_old` leaves the old entry in the library.
+    pub async fn migrate_manga(
+        &self,
+        from_manga_id: i64,
+        target: MangaCard,
+        keep_old: bool,
+    ) -> Result<MigrationResult> {
+        self.run(move |app| async move { app.migrate_manga(from_manga_id, &target, keep_old).await }).await
     }
 
     /// Checks the library for new chapters. With `skip_completed`, series their source
@@ -314,9 +326,10 @@ impl NoctraCore {
 
     // ---------------------------------------------------------------- app updates
 
-    pub async fn check_for_update(&self) -> Result<Option<UpdateInfo>> {
-        self.run(|app| async move {
-            crate::updater::check(&app.http, &app.config.update_repo, &app.config.app_version).await
+    /// `nightly`: also offer nightly builds (prereleases), from Settings > About.
+    pub async fn check_for_update(&self, nightly: bool) -> Result<Option<UpdateInfo>> {
+        self.run(move |app| async move {
+            crate::updater::check(&app.http, &app.config.update_repo, &app.config.app_version, nightly).await
         })
         .await
     }
