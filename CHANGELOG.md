@@ -16,6 +16,10 @@ How to write an entry:
 
 ### New
 
+- Automatic backups. In Settings > Data and storage, turn on "Automatic backups" and
+  pick a folder (one synced to the cloud is a good choice). Noctra saves a backup there
+  every day, or every 2 days or weekly if you prefer, and keeps the newest 5, or as many
+  as you choose. "Back up now" writes one straight away.
 - Library categories. Your library now has a tab for each category, starting with
   Reading, Plan to read and Completed. Long-press series to select them, then tap the
   folder button to put them in categories. A series can be in several. Add, rename,

@@ -69,6 +69,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.noctra.BuildConfig
 import app.noctra.core.TrackerAccount
+import app.noctra.data.BackupInterval
 import app.noctra.data.CoreImage
 import app.noctra.data.LibraryDisplay
 import app.noctra.data.ReaderBackground
@@ -79,6 +80,7 @@ import app.noctra.data.ThemeMode
 import app.noctra.data.UpdateInterval
 import app.noctra.data.io
 import app.noctra.data.userMessage
+import app.noctra.feature.backup.AutoBackup
 import app.noctra.feature.library.LibraryUpdateWorker
 import app.noctra.feature.security.AppLock
 import app.noctra.feature.tracking.TrackerLogin
@@ -393,6 +395,79 @@ private fun StorageSettings() {
         headlineContent = { Text("Restore backup") },
         supportingContent = { Text(if (restoring) "Restoring…" else "Merges with what is here; nothing is deleted") },
         modifier = Modifier.clickable(enabled = !restoring) { restoreBackup.launch(arrayOf("application/json", "*/*")) },
+    )
+
+    // Automatic backups: the same file, written on a schedule into a folder the user picks.
+    val backupFolder by settings.backupFolder.flow.collectAsStateWithLifecycle()
+    val lastAutoBackup by settings.lastAutoBackup.flow.collectAsStateWithLifecycle()
+    var folderName by remember { mutableStateOf<String?>(null) }
+    var backingUp by remember { mutableStateOf(false) }
+    LaunchedEffect(backupFolder) {
+        folderName = if (backupFolder.isEmpty()) null else io { AutoBackup.folderName(context, backupFolder) }
+    }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) {
+            // Turning backups on needs a folder; cancelling the picker leaves them off.
+            if (settings.backupFolder.value.isEmpty()) settings.autoBackup.set(BackupInterval.Off)
+            return@rememberLauncherForActivityResult
+        }
+        runCatching { AutoBackup.setFolder(context, settings, uri) }
+            .onSuccess {
+                if (settings.autoBackup.value == BackupInterval.Off) settings.autoBackup.set(BackupInterval.Daily)
+                AutoBackup.schedule(context, settings)
+            }
+            .onFailure { container.messages.show("Noctra can't use that folder. Try another one.") }
+    }
+    ChoicePref(
+        "Automatic backups",
+        settings.autoBackup,
+        BackupInterval.entries,
+        onChanged = { value ->
+            if (value != BackupInterval.Off && settings.backupFolder.value.isEmpty()) {
+                pickFolder.launch(null)
+            } else {
+                AutoBackup.schedule(context, settings)
+            }
+        },
+    ) { it.label }
+    ListItem(
+        headlineContent = { Text("Backup folder") },
+        supportingContent = {
+            Text(
+                when {
+                    backupFolder.isEmpty() -> "Not set. Pick a folder, for example one synced to the cloud."
+                    folderName == null -> "Noctra can't open this folder anymore. Tap to pick it again."
+                    else -> folderName.orEmpty()
+                },
+            )
+        },
+        modifier = Modifier.clickable { pickFolder.launch(null) },
+    )
+    ChoicePref("Backups to keep", settings.backupKeep, listOf(1, 3, 5, 7, 10, 14)) {
+        if (it == 1) "Only the newest" else "The newest $it"
+    }
+    ListItem(
+        headlineContent = { Text("Back up now") },
+        supportingContent = {
+            Text(
+                when {
+                    backingUp -> "Backing up…"
+                    lastAutoBackup > 0 -> "Last backup to the folder: " +
+                        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                            .format(java.util.Date(lastAutoBackup))
+                    else -> "Writes a backup to the folder right away"
+                },
+            )
+        },
+        modifier = Modifier.clickable(enabled = backupFolder.isNotEmpty() && !backingUp) {
+            scope.launch {
+                backingUp = true
+                runCatching { AutoBackup.backUpNow(context, container) }
+                    .onSuccess { container.messages.show("Backup saved to ${folderName ?: "the folder"}") }
+                    .onFailure { container.messages.show(it.userMessage()) }
+                backingUp = false
+            }
+        },
     )
 
     SectionHeader("Downloads")
