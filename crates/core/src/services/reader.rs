@@ -4,6 +4,7 @@ use super::App;
 use crate::error::Result;
 use crate::imaging;
 use crate::model::{HttpHeader, PageRef, PageRenderOptions, RenderedPage};
+use crate::plugins::local::LOCAL_SCHEME;
 use noctra_plugin_api::{PageEntry, Request};
 use std::sync::Arc;
 
@@ -49,6 +50,9 @@ impl App {
         if let Some(local) = self.local_page_bytes(&page.url).await {
             return local;
         }
+        if let Some(local) = self.local_file_bytes(&page.url).await {
+            return local;
+        }
         let headers: Vec<(String, String)> = page.headers.iter().map(|h| (h.name.clone(), h.value.clone())).collect();
         let bytes = self.http.image(&page.url, &headers).await?;
         imaging::sniff_image(&bytes)?;
@@ -57,12 +61,27 @@ impl App {
 
     /// Raw image bytes (covers, icons), cached on disk. `source_id` adds the source's Referer.
     pub async fn image_bytes(&self, url: &str, source_id: Option<&str>) -> Result<Vec<u8>> {
+        if let Some(local) = self.local_file_bytes(url).await {
+            return local;
+        }
         let referer = match source_id {
             Some(id) => self.db.installed_plugin(id)?.map(|p| format!("{}/", p.base_url.trim_end_matches('/'))),
             None => None,
         };
         let headers: Vec<(String, String)> = referer.into_iter().map(|r| ("Referer".to_owned(), r)).collect();
         self.http.image(url, &headers).await
+    }
+
+    /// Reads a page or cover from the Local files source, if `url` points to one.
+    async fn local_file_bytes(&self, url: &str) -> Option<Result<Vec<u8>>> {
+        if !url.starts_with(LOCAL_SCHEME) {
+            return None;
+        }
+        let (local, url) = (self.plugins.local.clone(), url.to_owned());
+        Some(match tokio::task::spawn_blocking(move || local.read_image(&url)).await {
+            Ok(result) => result?,
+            Err(e) => Err(e.into()),
+        })
     }
 
     /// Incognito mode: reading leaves no history, saves no page position and

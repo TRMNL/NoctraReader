@@ -1,5 +1,6 @@
 //! Installing, updating, removing and loading plugins.
 
+use super::local::{LOCAL_SOURCE_ID, LocalSource};
 use super::mihon::{self, MihonIndex, MihonSource};
 use super::repository::{self, AnyIndex, resolve};
 use super::runtime::{LoadedPlugin, PluginRuntime};
@@ -19,12 +20,14 @@ pub struct PluginManager {
     runtime: PluginRuntime,
     dir: PathBuf,
     loaded: RwLock<HashMap<String, Arc<LoadedPlugin>>>,
+    /// The built-in source for manga files on the device.
+    pub local: Arc<LocalSource>,
 }
 
 impl PluginManager {
     pub fn new(db: Arc<Database>, http: Arc<Http>, runtime: PluginRuntime, dir: PathBuf) -> Result<Self> {
         std::fs::create_dir_all(&dir)?;
-        Ok(Self { db, http, runtime, dir, loaded: RwLock::new(HashMap::new()) })
+        Ok(Self { db, http, runtime, dir, loaded: RwLock::new(HashMap::new()), local: Arc::default() })
     }
 
     // ---- repositories ----
@@ -212,8 +215,11 @@ impl PluginManager {
         }
     }
 
+    /// Installed sources, with Local files first once a folder is chosen.
+    /// Blocking: asks the app whether it has a local folder.
     pub fn sources(&self) -> Result<Vec<SourceItem>> {
-        Ok(self.db.installed_plugins()?.iter().map(source_item).collect())
+        let local = self.local.source_item();
+        Ok(local.into_iter().chain(self.db.installed_plugins()?.iter().map(source_item)).collect())
     }
 
     // ---- calling ----
@@ -223,6 +229,11 @@ impl PluginManager {
     where
         T: DeserializeOwned + Send + 'static,
     {
+        if plugin_id == LOCAL_SOURCE_ID {
+            let local = self.local.clone();
+            let value = tokio::task::spawn_blocking(move || local.handle(request)).await??;
+            return Ok(serde_json::from_value(value)?);
+        }
         let plugin = self.get(plugin_id).await?;
         let runtime = self.runtime.clone();
         let result = tokio::task::spawn_blocking(move || runtime.call::<T>(&plugin, &request)).await?;
