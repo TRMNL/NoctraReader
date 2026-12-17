@@ -162,7 +162,7 @@ fun historyItem(mangaId: Long, chapterId: Long, read: Boolean, lastPage: Int = 0
 )
 
 fun updateResult(newChapters: Int = 0, failed: List<String> = emptyList(), skipped: Int = 0) = LibraryUpdateResult(
-    checked = 1u, skipped = skipped.toUInt(), newChapters = newChapters.toUInt(), failed = failed, toDownload = emptyList(),
+    checked = 1u, skipped = skipped.toUInt(), newChapters = newChapters.toUInt(), failed = failed, toDownload = emptyList(), updates = emptyList(),
 )
 
 fun pageBookmark(id: Long, chapterId: Long, page: Int, note: String = "") = PageBookmark(
