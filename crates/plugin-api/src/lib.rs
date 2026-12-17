@@ -150,17 +150,129 @@ pub struct PageEntry {
     pub headers: Vec<(String, String)>,
 }
 
+/// A search filter a source offers, such as genres, status or sort order.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Filter {
+    /// Pick one option, such as a status or a sort order. With no choice the source
+    /// uses `default` (or its own default when that is `None`).
+    Select {
+        id: String,
+        name: String,
+        options: Vec<FilterOption>,
+        #[serde(default)]
+        default: Option<String>,
+    },
+    /// Pick any number of options, such as genres. When `can_exclude` is set the user
+    /// can also exclude options.
+    Multi {
+        id: String,
+        name: String,
+        options: Vec<FilterOption>,
+        #[serde(default)]
+        can_exclude: bool,
+    },
+    /// Free text, such as an author or a year.
+    Text { id: String, name: String },
+}
+
+impl Filter {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Select { id, .. } | Self::Multi { id, .. } | Self::Text { id, .. } => id,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct FilterOption {
+    /// What the plugin receives back, often the site's own value.
+    pub id: String,
+    /// What the user sees.
+    pub name: String,
+}
+
+impl FilterOption {
+    pub fn new(id: impl Into<String>, name: impl Into<String>) -> Self {
+        Self { id: id.into(), name: name.into() }
+    }
+}
+
+/// The user's choice for one filter. A select or text filter uses the first entry of
+/// `values`; a multi filter uses all of them, and `excluded` when it allows exclusion.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct FilterValue {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub excluded: Vec<String>,
+}
+
+/// The user's filter choices, by filter id. Filters left at their default are absent.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(transparent)]
+pub struct Filters(pub std::collections::BTreeMap<String, FilterValue>);
+
+impl Filters {
+    pub fn is_empty(&self) -> bool {
+        self.0.values().all(|v| v.values.is_empty() && v.excluded.is_empty())
+    }
+
+    /// The chosen option of a select filter, or the text of a text filter.
+    pub fn get(&self, id: &str) -> Option<&str> {
+        self.0.get(id)?.values.first().map(String::as_str).filter(|v| !v.trim().is_empty())
+    }
+
+    /// The included options of a multi filter.
+    pub fn included(&self, id: &str) -> &[String] {
+        self.0.get(id).map(|v| v.values.as_slice()).unwrap_or_default()
+    }
+
+    /// The excluded options of a multi filter.
+    pub fn excluded(&self, id: &str) -> &[String] {
+        self.0.get(id).map(|v| v.excluded.as_slice()).unwrap_or_default()
+    }
+
+    /// Sets a filter; for building requests and tests.
+    pub fn with(mut self, id: &str, values: &[&str]) -> Self {
+        let entry = self.0.entry(id.to_owned()).or_default();
+        entry.values = values.iter().map(|v| (*v).to_owned()).collect();
+        self
+    }
+}
+
 /// A call from the host into a plugin.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "method", content = "params", rename_all = "snake_case")]
 pub enum Request {
     Info,
-    Popular { page: u32 },
-    Latest { page: u32 },
-    Search { query: String, page: u32 },
-    Details { key: String },
-    Chapters { key: String },
-    Pages { chapter_key: String },
+    Popular {
+        page: u32,
+    },
+    Latest {
+        page: u32,
+    },
+    /// A text search, or a filtered listing when `query` is empty. `filters` holds the
+    /// user's choices for the filters [`Request::Filters`] returned; plugins that predate
+    /// filters ignore it.
+    Search {
+        query: String,
+        page: u32,
+        #[serde(default, skip_serializing_if = "Filters::is_empty")]
+        filters: Filters,
+    },
+    /// The search filters the source offers (`Vec<Filter>`). Plugins that predate filters
+    /// answer with an error, which hosts read as "no filters".
+    Filters,
+    Details {
+        key: String,
+    },
+    Chapters {
+        key: String,
+    },
+    Pages {
+        chapter_key: String,
+    },
 }
 
 /// Errors a plugin (or the host on its behalf) can report.
@@ -321,8 +433,18 @@ mod tests {
 
     #[test]
     fn request_wire_format_is_stable() {
-        let json = serde_json::to_string(&Request::Search { query: "solo".into(), page: 2 }).unwrap();
+        let search = Request::Search { query: "solo".into(), page: 2, filters: Filters::default() };
+        let json = serde_json::to_string(&search).unwrap();
         assert_eq!(json, r#"{"method":"search","params":{"query":"solo","page":2}}"#);
+        // Plugins built before filters still read a filtered search.
+        let filtered =
+            Request::Search { query: String::new(), page: 1, filters: Filters::default().with("status", &["ongoing"]) };
+        let json = serde_json::to_string(&filtered).unwrap();
+        assert_eq!(
+            json,
+            r#"{"method":"search","params":{"query":"","page":1,"filters":{"status":{"values":["ongoing"]}}}}"#
+        );
+        assert_eq!(serde_json::from_str::<Request>(&json).unwrap(), filtered);
         let info: Request = serde_json::from_str(r#"{"method":"info"}"#).unwrap();
         assert_eq!(info, Request::Info);
     }
@@ -335,6 +457,29 @@ mod tests {
         let s = serde_json::to_string(&err).unwrap();
         assert_eq!(s, r#"{"err":{"kind":"challenge","url":"https://x"}}"#);
         assert_eq!(serde_json::from_str::<CallResult<u32>>(&s).unwrap(), err);
+    }
+
+    #[test]
+    fn filter_wire_format() {
+        let f = Filter::Multi {
+            id: "genre".into(),
+            name: "Genres".into(),
+            options: vec![FilterOption::new("action", "Action")],
+            can_exclude: false,
+        };
+        let json = serde_json::to_string(&f).unwrap();
+        assert_eq!(
+            json,
+            r#"{"type":"multi","id":"genre","name":"Genres","options":[{"id":"action","name":"Action"}],"can_exclude":false}"#
+        );
+        let text: Filter = serde_json::from_str(r#"{"type":"text","id":"author","name":"Author"}"#).unwrap();
+        assert_eq!(text.id(), "author");
+        let chosen = Filters::default().with("sort", &["views"]).with("genre", &["a", "b"]).with("empty", &[]);
+        assert_eq!(chosen.get("sort"), Some("views"));
+        assert_eq!(chosen.included("genre"), ["a", "b"]);
+        assert!(chosen.excluded("genre").is_empty());
+        assert!(!chosen.is_empty());
+        assert!(Filters::default().with("x", &[]).is_empty());
     }
 
     #[test]

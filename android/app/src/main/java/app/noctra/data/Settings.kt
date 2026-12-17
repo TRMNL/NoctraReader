@@ -129,6 +129,10 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
 
     private fun seriesModeKey(mangaId: Long) = "reader.mode.series.$mangaId"
 
+    // Browse
+    /** The language last picked in the plugin list; empty for all languages. */
+    val pluginLanguage = Pref("browse.plugin_language", "") { it }
+
     // Downloads
     val downloadOnlyOnWifi = boolPref("downloads.wifi_only", false)
     val deleteAfterReading = boolPref("downloads.delete_after_reading", false)

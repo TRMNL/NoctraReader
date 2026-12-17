@@ -32,7 +32,8 @@ pub use noctra_plugin_api as api;
 pub use scraper;
 
 pub use api::{
-    ChapterEntry, MangaDetails, MangaEntry, MangaPage, PageEntry, PluginError, PublishStatus, SiteConfig, SourceInfo,
+    ChapterEntry, Filter, FilterOption, FilterValue, Filters, MangaDetails, MangaEntry, MangaPage, PageEntry,
+    PluginError, PublishStatus, SiteConfig, SourceInfo,
 };
 
 pub type Result<T, E = PluginError> = std::result::Result<T, E>;
@@ -57,6 +58,20 @@ pub trait Source: Sized {
     fn search(&self, query: &str, page: u32) -> Result<MangaPage> {
         let _ = (query, page);
         Err(unsupported("search"))
+    }
+
+    /// The search filters this source offers (genres, status, sort order...). The user's
+    /// choices arrive in [`Source::filtered_search`]. None by default.
+    fn filters(&self) -> Result<Vec<Filter>> {
+        Ok(Vec::new())
+    }
+
+    /// A search with the user's filter choices. `query` may be empty: then it is a
+    /// filtered listing. Sources without filters keep the default, which runs
+    /// [`Source::search`] (or [`Source::popular`] for an empty query).
+    fn filtered_search(&self, query: &str, page: u32, filters: &Filters) -> Result<MangaPage> {
+        let _ = filters;
+        if query.trim().is_empty() { self.popular(page) } else { self.search(query, page) }
     }
 
     fn details(&self, key: &str) -> Result<MangaDetails> {
@@ -128,8 +143,8 @@ pub mod prelude {
     pub use crate::http::{self, Response};
     pub use crate::text::{absolute_url, parse_chapter_number, parse_relative_date};
     pub use crate::{
-        ChapterEntry, MangaDetails, MangaEntry, MangaPage, PageEntry, PluginError, PublishStatus, Result, SiteConfig,
-        Source, SourceInfo, export_source,
+        ChapterEntry, Filter, FilterOption, Filters, MangaDetails, MangaEntry, MangaPage, PageEntry, PluginError,
+        PublishStatus, Result, SiteConfig, Source, SourceInfo, export_source,
     };
     pub use scraper::{ElementRef, Html, Selector};
 }

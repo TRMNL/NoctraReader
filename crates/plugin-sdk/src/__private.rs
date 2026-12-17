@@ -49,7 +49,8 @@ pub fn dispatch<S: Source>(input: &[u8]) -> Vec<u8> {
         Request::Info => unreachable!(),
         Request::Popular { page } => encode(source.popular(page)),
         Request::Latest { page } => encode(source.latest(page)),
-        Request::Search { query, page } => encode(source.search(&query, page)),
+        Request::Search { query, page, filters } => encode(source.filtered_search(&query, page, &filters)),
+        Request::Filters => encode(source.filters()),
         Request::Details { key } => encode(source.details(&key)),
         Request::Chapters { key } => encode(source.chapters(&key)),
         Request::Pages { chapter_key } => encode(source.pages(&chapter_key)),
@@ -61,4 +62,81 @@ fn encode<T: Serialize>(result: Result<T, PluginError>) -> Vec<u8> {
         let fallback: CallResult<()> = CallResult::Err(PluginError::other(format!("encode: {e}")));
         serde_json::to_vec(&fallback).expect("fallback encodes")
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dispatch;
+    use crate::{Filter, FilterOption, Filters, MangaEntry, MangaPage, Result, Source, SourceInfo};
+
+    struct Plain;
+    impl Source for Plain {
+        fn info() -> SourceInfo {
+            SourceInfo {
+                id: "plain".into(),
+                name: "Plain".into(),
+                version: "1".into(),
+                base_url: String::new(),
+                lang: "en".into(),
+                nsfw: false,
+                supports_latest: false,
+            }
+        }
+        fn new() -> Self {
+            Self
+        }
+        fn popular(&self, _: u32) -> Result<MangaPage> {
+            Ok(page("popular"))
+        }
+        fn search(&self, query: &str, _: u32) -> Result<MangaPage> {
+            Ok(page(query))
+        }
+    }
+
+    struct Filtered;
+    impl Source for Filtered {
+        fn info() -> SourceInfo {
+            Plain::info()
+        }
+        fn new() -> Self {
+            Self
+        }
+        fn filters(&self) -> Result<Vec<Filter>> {
+            Ok(vec![Filter::Select {
+                id: "status".into(),
+                name: "Status".into(),
+                options: vec![FilterOption::new("ongoing", "Ongoing")],
+                default: None,
+            }])
+        }
+        fn filtered_search(&self, query: &str, _: u32, filters: &Filters) -> Result<MangaPage> {
+            Ok(page(&format!("{query}|{}", filters.get("status").unwrap_or("-"))))
+        }
+    }
+
+    fn page(key: &str) -> MangaPage {
+        MangaPage { items: vec![MangaEntry { key: key.into(), ..Default::default() }], has_next: false }
+    }
+
+    fn call<S: Source>(request: &str) -> String {
+        String::from_utf8(dispatch::<S>(request.as_bytes())).unwrap()
+    }
+
+    #[test]
+    fn sources_without_filters_keep_working() {
+        assert_eq!(call::<Plain>(r#"{"method":"filters"}"#), r#"{"ok":[]}"#);
+        let filtered =
+            r#"{"method":"search","params":{"query":"solo","page":1,"filters":{"status":{"values":["x"]}}}}"#;
+        assert!(call::<Plain>(filtered).contains(r#""key":"solo""#));
+        let browse = r#"{"method":"search","params":{"query":"","page":1,"filters":{"status":{"values":["x"]}}}}"#;
+        assert!(call::<Plain>(browse).contains(r#""key":"popular""#));
+    }
+
+    #[test]
+    fn filters_reach_the_source() {
+        assert!(call::<Filtered>(r#"{"method":"filters"}"#).contains(r#""type":"select","id":"status""#));
+        let req = r#"{"method":"search","params":{"query":"","page":1,"filters":{"status":{"values":["ongoing"]}}}}"#;
+        assert!(call::<Filtered>(req).contains(r#""key":"|ongoing""#));
+        assert!(call::<Filtered>(r#"{"method":"search","params":{"query":"a","page":1}}"#).contains(r#""key":"a|-""#));
+    }
 }

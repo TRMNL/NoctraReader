@@ -89,6 +89,22 @@ impl NoctraCore {
         self.run(move |app| async move { app.search(&source_id, &query, page).await }).await
     }
 
+    /// A search with filter choices; an empty query lists what the filters match.
+    pub async fn filtered_search(
+        &self,
+        source_id: String,
+        query: String,
+        filters: Vec<FilterSelection>,
+        page: u32,
+    ) -> Result<MangaCardPage> {
+        self.run(move |app| async move { app.filtered_search(&source_id, &query, &filters, page).await }).await
+    }
+
+    /// The search filters a source offers; empty when it has none.
+    pub async fn source_filters(&self, source_id: String) -> Result<Vec<SourceFilter>> {
+        self.run(move |app| async move { app.source_filters(&source_id).await }).await
+    }
+
     pub fn open_manga(&self, card: MangaCard) -> Result<Manga> {
         self.app.open_manga(&card)
     }
