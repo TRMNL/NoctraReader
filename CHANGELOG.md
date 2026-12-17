@@ -12,6 +12,14 @@ How to write an entry:
 - Group items under `### New`, `### Improved` and `### Fixed`.
 - Write each item for readers of the app, not for developers: say what changed for them.
 
+## Unreleased
+
+### New
+
+- Nightly builds. Turn on Settings > About > Nightly builds to get new features to try
+  before they reach a release. They may have bugs; turn the switch off to go back to
+  normal releases from the next one.
+
 ## 0.3.5 — 2026-12-17
 
 ### New
