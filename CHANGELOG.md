@@ -115,6 +115,9 @@ How to write an entry:
 
 ### Improved
 
+- Backups now include your reading stats. Your reading time, chapters finished, streaks and
+  top series come back when you restore a backup, including series you read without adding
+  them to your library. Restoring the same backup twice doesn't count anything twice.
 - New-chapter notifications are now one per series, with its cover and the new chapter
   titles, bundled together. "Read now" opens the first new chapter, and "Mark read"
   clears them without opening the app.

@@ -433,7 +433,7 @@ private fun StorageSettings() {
     SectionHeader("Backup")
     ListItem(
         headlineContent = { Text("Create backup") },
-        supportingContent = { Text("Library, reading progress, tracking, plugins, themes and settings. Account sign-ins are not included.") },
+        supportingContent = { Text("Library, reading progress, reading stats, tracking, plugins, themes and settings. Account sign-ins are not included.") },
         modifier = Modifier.clickable {
             val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
             createBackup.launch("noctra-backup-$date.json")
