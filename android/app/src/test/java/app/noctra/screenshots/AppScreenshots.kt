@@ -63,7 +63,7 @@ class AppScreenshots {
 
     @Test fun library() = shoot("app-library", theme = "noctra", waitFor = "The Moonlit Cartographer")
 
-    @Test fun series() = shoot("app-series", theme = "ember", waitFor = "Chapter 42: The Silver Coast") {
+    @Test fun series() = shoot("app-series", theme = "ember", waitFor = "The Map That Breathed") {
         it.navigate(Route.Details(1))
     }
 

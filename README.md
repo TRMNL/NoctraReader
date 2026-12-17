@@ -24,22 +24,33 @@
 ---
 
 <p align="center">
-  <img src="docs/images/screenshots/library.jpg" alt="Library with a Continue reading card, in the Ember theme" width="32%">
+  <img src="docs/images/screenshots/library.jpg" alt="Library with a Continue reading card, in the Ember theme" width="30%">
   &nbsp;
-  <img src="docs/images/screenshots/browse.jpg" alt="Browsing popular series from a source" width="32%">
+  <img src="docs/images/screenshots/browse.jpg" alt="Browsing popular series from a source" width="30%">
+  &nbsp;
+  <img src="docs/images/screenshots/app-stats.png" alt="Reading stats with a yearly recap" width="30%">
 </p>
-<p align="center"><sub>Your library with Continue reading (Ember theme) · Browsing a source</sub></p>
+<p align="center">
+  <img src="docs/images/screenshots/app-library.png" alt="Library with category tabs and new-chapter badges" width="30%">
+  &nbsp;
+  <img src="docs/images/screenshots/app-history.png" alt="Reading history by day, in the Sakura theme" width="30%">
+  &nbsp;
+  <img src="docs/images/screenshots/app-themes.png" alt="Theme picker with the Abyss theme applied" width="30%">
+</p>
+<p align="center"><sub>Top row: real screenshots. Bottom row and stats: drawn from the app's own screens with an invented sample library.</sub></p>
 
 ## Why Noctra
 
-📚 **A library that keeps up with you.** Follow your series, get new chapters checked in the
-background (every 6 hours up to weekly, Wi-Fi only if you want), and pick up right where you
-left off from the *Continue reading* card.
+📚 **A library that keeps up with you.** Sort series into your own categories, get new
+chapters checked in the background (every 6 hours up to weekly, Wi-Fi only if you want) with a
+notification for each series, and pick up right where you left off from the *Continue reading*
+card or the home screen widget. Noctra even predicts when the next chapter will come out.
 
 ⚡ **A reader that feels instant.** Pages are decoded and tiled by a native engine, so even
 long webtoon strips scroll smoothly. Noctra loads ahead and preloads the next chapter before
 you reach the end. Paged or webtoon, left-to-right or right-to-left, tap zones, volume keys
-and fit to width are all there.
+and fit to width are all there. Bookmark a page with a note to find it again, and on tablets
+and foldables, read two pages side by side.
 
 🧩 **Hundreds of sites, safely.** Sources are small plugins you install from inside the app.
 Add a Mihon or Tachiyomi extension list such as Keiyoushi's, and around 220 of its sites
@@ -48,15 +59,19 @@ fetch pages and nothing else.
 
 🎨 **Make it yours.** Pick a theme or download more from the theme store, with live previews.
 Themes can change the layout too, from a classic grid to a big spotlight cover. Pure black
-dark mode is one switch away.
+dark mode is one switch away, and each series page can take its colours from its cover.
 
 📥 **Read offline.** Download a chapter, the next five, or everything unread, with Wi-Fi only
-and delete-after-reading options.
+and delete-after-reading options. New chapters can download on their own. Already have files?
+Open your own CBZ, CBR, EPUB and image folders.
+
+📊 **See your reading.** Reading stats show chapters, time, streaks and your top series and
+genres, with a yearly recap.
 
 🔄 **Tracking built in.** Sync your progress to MyAnimeList and AniList as you read.
 
-🔒 **Private by design.** App lock with your fingerprint, content hidden from recents and
-screenshots, and backups that never include your account sign-ins.
+🔒 **Private by design.** Incognito mode, app lock with your fingerprint, content hidden from
+recents and screenshots, and automatic backups that never include your account sign-ins.
 
 🆕 **Always improving.** Noctra updates itself from GitHub and shows what's new after every
 update. Want features early? Turn on *Settings → About → Nightly builds*.
@@ -71,13 +86,6 @@ update. Want features early? Turn on *Settings → About → Nightly builds*.
 3. Search for a series, tap **Add to library**, and start reading.
 
 Noctra needs Android 8.0 or newer. Future updates install from inside the app.
-
-## Coming soon
-
-These are in testing in the nightly builds and will reach a release once they are ready:
-reading stats, a next-chapter forecast, series pages tinted by their cover, page bookmarks
-with notes, a home screen widget, library categories, new-chapter notifications, automatic
-backups, local files, and layouts for tablets and foldables.
 
 ## Make it better
 
