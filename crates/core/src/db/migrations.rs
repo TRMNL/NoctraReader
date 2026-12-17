@@ -113,6 +113,10 @@ const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE plugins ADD COLUMN site TEXT;
     "#,
+    // 4: chapters found by an update, shown as "new" until read
+    r#"
+    ALTER TABLE chapters ADD COLUMN is_new INTEGER NOT NULL DEFAULT 0;
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> Result<()> {

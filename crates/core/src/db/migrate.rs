@@ -109,10 +109,11 @@ fn migrate(tx: &Transaction<'_>, from: i64, to: i64, keep_old: bool) -> Result<M
         let mut apply = tx.prepare(
             "UPDATE chapters SET read = read OR ?2, bookmarked = bookmarked OR ?3,
                 last_page = CASE WHEN ?5 > 0 AND COALESCE(?4, 0) >= COALESCE(last_read_at, 0) THEN ?5 ELSE last_page END,
-                last_read_at = MAX(COALESCE(last_read_at, 0), COALESCE(?4, 0))
+                last_read_at = MAX(COALESCE(last_read_at, 0), COALESCE(?4, 0)),
+                is_new = CASE WHEN ?2 THEN 0 ELSE is_new END
              WHERE id = ?1",
         )?;
-        let mut mark_read = tx.prepare("UPDATE chapters SET read = 1 WHERE id = ?1 AND read = 0")?;
+        let mut mark_read = tx.prepare("UPDATE chapters SET read = 1, is_new = 0 WHERE id = ?1 AND read = 0")?;
         for (id, number, title) in targets {
             let state = match number {
                 Some(n) => by_number.get(&number_key(n)),
