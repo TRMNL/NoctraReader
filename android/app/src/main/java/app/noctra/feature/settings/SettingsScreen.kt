@@ -75,6 +75,7 @@ import app.noctra.core.TrackerAccount
 import app.noctra.data.BackupInterval
 import app.noctra.data.CoreImage
 import app.noctra.data.LibraryDisplay
+import app.noctra.data.DoublePages
 import app.noctra.data.ReaderBackground
 import app.noctra.data.ReaderMode
 import app.noctra.data.Settings
@@ -256,6 +257,8 @@ private fun ReaderSettings() {
     SectionHeader("Display")
     SwitchPref("Fullscreen", "Hide the status and navigation bars", settings.fullscreen)
     SwitchPref("Show page number", "Small counter at the bottom", settings.showPageNumber)
+    ChoicePref("Two-page spreads", settings.doublePages, DoublePages.entries) { it.label }
+    SwitchPref("Cover on its own", "In two-page mode, show the first page alone so the rest pair up like the book", settings.coverAlone)
     ChoicePref("Background color", settings.readerBackground, ReaderBackground.entries) { it.label }
     ChoicePref("Webtoon side padding", settings.webtoonSidePadding, listOf(0, 5, 10, 15, 20, 25)) {
         if (it == 0) "None" else "$it%"

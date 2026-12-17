@@ -6,6 +6,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -53,7 +63,8 @@ import app.noctra.feature.browse.SourceScreen
 import app.noctra.feature.browse.BrowseScreen
 import app.noctra.feature.details.DetailsScreen
 import app.noctra.feature.history.HistoryScreen
-import app.noctra.feature.library.LibraryScreen
+import app.noctra.ui.components.WidthClass
+import app.noctra.ui.components.windowWidthClass
 import app.noctra.feature.reader.ReaderScreen
 import app.noctra.ui.theme.CoverColors
 import app.noctra.feature.settings.SettingsScreen
@@ -86,17 +97,20 @@ fun NoctraApp(navController: NavHostController = rememberNavController()) {
     val destination = backStack?.destination
     val incognito by container.settings.incognito.flow.collectAsStateWithLifecycle()
     val showBar = TopLevel.entries.any { tab -> destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true }
+    // Wider windows (tablets, open foldables, phones on their side) get a rail at the side instead.
+    val rail = windowWidthClass() != WidthClass.Compact
+    val isSelected: (TopLevel) -> Boolean = { tab -> destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            AnimatedVisibility(showBar, enter = expandVertically(), exit = shrinkVertically()) {
+            AnimatedVisibility(showBar && !rail, enter = expandVertically(), exit = shrinkVertically()) {
                 Column {
                     IncognitoStrip(incognito)
                     NavigationBar {
                         TopLevel.entries.forEach { tab ->
-                            val selected = destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true
+                            val selected = isSelected(tab)
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = { navController.navigateTopLevel(tab.route) },
@@ -114,10 +128,38 @@ fun NoctraApp(navController: NavHostController = rememberNavController()) {
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding).consumeWindowInsets(padding)) {
-            NoctraNavHost(navController)
-            // After the NavHost, so its graph is set before the first navigate.
-            OpenPendingRoute(navController)
+        Row(Modifier.padding(padding).consumeWindowInsets(padding)) {
+            AnimatedVisibility(showBar && rail, enter = expandHorizontally(), exit = shrinkHorizontally()) {
+                NavigationRail(
+                    windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+                ) {
+                    Spacer(Modifier.weight(1f))
+                    TopLevel.entries.forEach { tab ->
+                        val selected = isSelected(tab)
+                        NavigationRailItem(
+                            selected = selected,
+                            onClick = { navController.navigateTopLevel(tab.route) },
+                            icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
+                            label = { Text(tab.label) },
+                            colors = NavigationRailItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            ),
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f)) {
+                    NoctraNavHost(navController)
+                    // After the NavHost, so its graph is set before the first navigate.
+                    OpenPendingRoute(navController)
+                }
+                if (rail) IncognitoStrip(incognito && showBar)
+            }
         }
     }
 
@@ -154,7 +196,7 @@ private fun IncognitoStrip(visible: Boolean) {
     }
 }
 
-private fun NavHostController.navigateTopLevel(route: Route) = navigate(route) {
+internal fun NavHostController.navigateTopLevel(route: Route) = navigate(route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
     launchSingleTop = true
     restoreState = true
@@ -172,7 +214,7 @@ private fun NoctraNavHost(nav: NavHostController) {
         popExitTransition = { fadeOut() + slideOutHorizontally { it / 12 } },
     ) {
         composable<Route.Library> {
-            LibraryScreen(onOpenManga = { nav.navigate(Route.Details(it)) }, onRead = { nav.navigate(Route.Reader(it)) }, onBrowse = { nav.navigateTopLevel(Route.Browse) })
+            LibraryRoute(nav)
         }
         composable<Route.History> {
             HistoryScreen(
