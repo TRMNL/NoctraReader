@@ -16,6 +16,8 @@ pub struct InstalledPlugin {
     pub icon_url: Option<String>,
     pub repo_url: String,
     pub sha256: String,
+    /// For a template plugin installed for one site: that site, as a JSON `SiteConfig`.
+    pub site: Option<String>,
 }
 
 impl Database {
@@ -50,7 +52,7 @@ impl Database {
     pub fn installed_plugins(&self) -> Result<Vec<InstalledPlugin>> {
         self.with(|c| {
             let mut stmt = c.prepare(
-                "SELECT id, name, version, lang, nsfw, base_url, supports_latest, icon_url, repo_url, sha256
+                "SELECT id, name, version, lang, nsfw, base_url, supports_latest, icon_url, repo_url, sha256, site
                  FROM plugins ORDER BY name COLLATE NOCASE",
             )?;
             let rows = stmt.query_map([], row_to_plugin)?.collect::<rusqlite::Result<_>>()?;
@@ -61,7 +63,7 @@ impl Database {
     pub fn installed_plugin(&self, id: &str) -> Result<Option<InstalledPlugin>> {
         self.with(|c| {
             Ok(c.query_row(
-                "SELECT id, name, version, lang, nsfw, base_url, supports_latest, icon_url, repo_url, sha256
+                "SELECT id, name, version, lang, nsfw, base_url, supports_latest, icon_url, repo_url, sha256, site
                  FROM plugins WHERE id = ?1",
                 [id],
                 row_to_plugin,
@@ -74,8 +76,8 @@ impl Database {
         self.with(|c| {
             c.execute(
                 "INSERT OR REPLACE INTO plugins
-                    (id, name, version, lang, nsfw, base_url, supports_latest, icon_url, repo_url, sha256, installed_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                    (id, name, version, lang, nsfw, base_url, supports_latest, icon_url, repo_url, sha256, installed_at, site)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                 params![
                     p.id,
                     p.name,
@@ -87,7 +89,8 @@ impl Database {
                     p.icon_url,
                     p.repo_url,
                     p.sha256,
-                    now()
+                    now(),
+                    p.site
                 ],
             )?;
             Ok(())
@@ -114,5 +117,6 @@ fn row_to_plugin(r: &rusqlite::Row<'_>) -> rusqlite::Result<InstalledPlugin> {
         icon_url: r.get(7)?,
         repo_url: r.get(8)?,
         sha256: r.get(9)?,
+        site: r.get(10)?,
     })
 }

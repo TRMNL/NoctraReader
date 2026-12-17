@@ -6,7 +6,9 @@
 //! neither hang the app nor exhaust its memory.
 
 use crate::net::Http;
-use noctra_plugin_api::{ABI_VERSION, CallResult, HOST_MODULE, HttpRequest, PluginError, Request, SourceInfo};
+use noctra_plugin_api::{
+    ABI_VERSION, CallResult, HOST_MODULE, HttpRequest, PluginError, Request, SiteConfig, SourceInfo,
+};
 use serde::de::DeserializeOwned;
 use std::sync::Arc;
 use tokio::runtime::Handle;
@@ -21,13 +23,16 @@ const MEMORY_LIMIT: usize = 256 * 1024 * 1024;
 pub struct LoadedPlugin {
     pub info: SourceInfo,
     module: Module,
+    /// The site a template plugin was installed for, as the JSON the `site` import returns.
+    site: Arc<Vec<u8>>,
 }
 
 struct HostState {
     http: Arc<Http>,
     rt: Handle,
     plugin: String,
-    /// Result of the last `http` import, waiting for `take`.
+    site: Arc<Vec<u8>>,
+    /// Result of the last `http` or `site` import, waiting for `take`.
     pending: Vec<u8>,
     limits: StoreLimits,
 }
@@ -49,6 +54,14 @@ impl PluginRuntime {
     /// Compiles and validates a plugin: checks the ABI version and asks it for its [`SourceInfo`].
     /// Blocking: call from a blocking context.
     pub fn load(&self, wasm: &[u8]) -> Result<LoadedPlugin, PluginError> {
+        self.load_site(wasm, None)
+    }
+
+    /// Like [`load`](Self::load), for a template plugin installed for one `site`: the
+    /// plugin reads the site through the `site` import, and the site's id, name,
+    /// address, language and adult flag replace the template's own.
+    pub fn load_site(&self, wasm: &[u8], site: Option<&SiteConfig>) -> Result<LoadedPlugin, PluginError> {
+        let site_json = serde_json::to_vec(&site).map_err(|e| PluginError::other(e.to_string()))?;
         let module = Module::new(&self.engine, wasm).map_err(|e| PluginError::other(format!("invalid wasm: {e}")))?;
         let mut loaded = LoadedPlugin {
             info: SourceInfo {
@@ -61,6 +74,7 @@ impl PluginRuntime {
                 supports_latest: false,
             },
             module,
+            site: Arc::new(site_json),
         };
         let abi = self.with_instance(&loaded, |store, instance| {
             let f = instance
@@ -74,6 +88,13 @@ impl PluginRuntime {
             )));
         }
         loaded.info = self.call(&loaded, &Request::Info)?;
+        if let Some(site) = site {
+            loaded.info.id = site.id.clone();
+            loaded.info.name = site.name.clone();
+            loaded.info.base_url = site.base_url.clone();
+            loaded.info.lang = site.lang.clone();
+            loaded.info.nsfw = site.nsfw;
+        }
         Ok(loaded)
     }
 
@@ -113,6 +134,7 @@ impl PluginRuntime {
             http: self.http.clone(),
             rt: self.rt.clone(),
             plugin: plugin.info.id.clone(),
+            site: plugin.site.clone(),
             pending: Vec::new(),
             limits: StoreLimitsBuilder::new().memory_size(MEMORY_LIMIT).instances(1).build(),
         };
@@ -181,6 +203,15 @@ impl PluginRuntime {
                     Ok(())
                 },
             )
+            .map_err(link_err)?;
+
+        linker
+            .func_wrap(HOST_MODULE, "site", |mut caller: Caller<'_, HostState>| -> u32 {
+                let site = caller.data().site.as_ref().clone();
+                let n = site.len() as u32;
+                caller.data_mut().pending = site;
+                n
+            })
             .map_err(link_err)?;
 
         linker

@@ -31,7 +31,9 @@ mod host;
 pub use noctra_plugin_api as api;
 pub use scraper;
 
-pub use api::{ChapterEntry, MangaDetails, MangaEntry, MangaPage, PageEntry, PluginError, PublishStatus, SourceInfo};
+pub use api::{
+    ChapterEntry, MangaDetails, MangaEntry, MangaPage, PageEntry, PluginError, PublishStatus, SiteConfig, SourceInfo,
+};
 
 pub type Result<T, E = PluginError> = std::result::Result<T, E>;
 
@@ -82,6 +84,13 @@ pub fn now() -> i64 {
     host::now()
 }
 
+/// The site this plugin was installed for, when it is a template plugin (one reader
+/// for every site built on a common theme). `None` for ordinary plugins, in unit
+/// tests, and in hosts that don't install templates.
+pub fn site() -> Option<SiteConfig> {
+    serde_json::from_slice(&host::site()).ok().flatten()
+}
+
 /// Logs a line to the host log (logcat on Android).
 pub fn log(message: impl AsRef<str>) {
     host::log(1, message.as_ref());
@@ -119,8 +128,8 @@ pub mod prelude {
     pub use crate::http::{self, Response};
     pub use crate::text::{absolute_url, parse_chapter_number, parse_relative_date};
     pub use crate::{
-        ChapterEntry, MangaDetails, MangaEntry, MangaPage, PageEntry, PluginError, PublishStatus, Result, Source,
-        SourceInfo, export_source,
+        ChapterEntry, MangaDetails, MangaEntry, MangaPage, PageEntry, PluginError, PublishStatus, Result, SiteConfig,
+        Source, SourceInfo, export_source,
     };
     pub use scraper::{ElementRef, Html, Selector};
 }
