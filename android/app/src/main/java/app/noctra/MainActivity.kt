@@ -21,6 +21,8 @@ import app.noctra.feature.reader.ReaderKeys
 import app.noctra.feature.security.AppLock
 import app.noctra.feature.security.LockScreen
 import app.noctra.feature.tracking.TrackerLogin
+import app.noctra.feature.widget.ReadingWidget
+import app.noctra.feature.widget.WidgetIntents
 import app.noctra.ui.navigation.NoctraApp
 import app.noctra.ui.theme.NoctraTheme
 import app.noctra.ui.theme.isDarkTheme
@@ -92,6 +94,8 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         backgroundedAt = SystemClock.elapsedRealtime()
+        // Whatever was read or updated just now shows on the home screen widget.
+        container.scope.launch { ReadingWidget.refresh(applicationContext) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -114,13 +118,24 @@ class MainActivity : FragmentActivity() {
         handleIntent(intent)
     }
 
-    /** Opens what a new-chapter notification points at, and completes OAuth logins that redirect back to `noctra://…`. */
+    /**
+     * Opens what a new-chapter notification or a widget tap points at, and completes OAuth
+     * logins that redirect back to `noctra://…`.
+     */
     private fun handleIntent(intent: Intent?) {
+        if (intent == null) return
         if (UpdateNotifications.handle(this, intent)) {
             setIntent(Intent(this, MainActivity::class.java))
             return
         }
-        val uri = intent?.data ?: return
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        WidgetIntents.route(intent)?.takeUnless { fromRecents }?.let { route ->
+            container.pendingRoute.value = route
+            // Not again when the activity is recreated.
+            setIntent(Intent(this, MainActivity::class.java))
+            return
+        }
+        val uri = intent.data ?: return
         if (uri.scheme == "noctra") {
             lifecycleScope.launch { TrackerLogin.complete(container, uri.toString()) }
             setIntent(Intent(intent).setData(null))

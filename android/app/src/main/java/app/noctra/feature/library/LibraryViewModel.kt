@@ -6,6 +6,7 @@ import app.noctra.AppContainer
 import app.noctra.core.Category
 import app.noctra.core.LibraryItem
 import app.noctra.core.LibrarySort
+import app.noctra.core.NoctraCore
 import app.noctra.data.Loadable
 import app.noctra.data.io
 import app.noctra.data.userMessage
@@ -116,7 +117,7 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
     fun reload() {
         reloads.value++
         loadCategories()
-        viewModelScope.launch { _continueReading.value = runCatching { io { loadContinueReading() } }.getOrNull() }
+        viewModelScope.launch { _continueReading.value = runCatching { io { core.continueReading() } }.getOrNull() }
     }
 
     private fun loadCategories() {
@@ -158,22 +159,6 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    /** The last series read: its open chapter, or the next one if that was finished. */
-    private fun loadContinueReading(): ContinueReading? {
-        val last = core.history(1u).firstOrNull() ?: return null
-        if (!last.chapterRead) {
-            return ContinueReading(
-                last.mangaId, last.sourceId, last.mangaTitle, last.coverUrl, last.chapterId, last.chapterTitle,
-                page = last.lastPage.toInt() + 1, pageCount = last.pageCount.toInt(),
-            )
-        }
-        val next = core.nextChapter(last.mangaId) ?: return null
-        return ContinueReading(
-            last.mangaId, last.sourceId, last.mangaTitle, last.coverUrl, next.id, next.title,
-            page = if (next.lastPage > 0u) next.lastPage.toInt() + 1 else 0, pageCount = next.pageCount.toInt(),
-        )
-    }
-
     /** Checks every library entry for new chapters. */
     fun updateLibrary() {
         if (_updating.value) return
@@ -200,4 +185,20 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
             reload()
         }
     }
+}
+
+/** The last series read: its open chapter, or the next one if that was finished. Blocking. */
+fun NoctraCore.continueReading(): ContinueReading? {
+    val last = history(1u).firstOrNull() ?: return null
+    if (!last.chapterRead) {
+        return ContinueReading(
+            last.mangaId, last.sourceId, last.mangaTitle, last.coverUrl, last.chapterId, last.chapterTitle,
+            page = last.lastPage.toInt() + 1, pageCount = last.pageCount.toInt(),
+        )
+    }
+    val next = nextChapter(last.mangaId) ?: return null
+    return ContinueReading(
+        last.mangaId, last.sourceId, last.mangaTitle, last.coverUrl, next.id, next.title,
+        page = if (next.lastPage > 0u) next.lastPage.toInt() + 1 else 0, pageCount = next.pageCount.toInt(),
+    )
 }

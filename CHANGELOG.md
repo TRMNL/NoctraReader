@@ -16,6 +16,11 @@ How to write an entry:
 
 ### New
 
+- Home screen widget. Add the Noctra widget to your home screen to see the series you're
+  reading, with your chapter and page, and the series in your library that have new
+  chapters. Tap the series you're reading to jump straight back into the chapter, or tap a
+  series with new chapters to open its page. If you use the app lock, the widget keeps
+  what you're reading hidden.
 - Tablet and foldable layouts. On a wide screen held sideways, paged mode shows two
   pages side by side like an open book (the cover stays on its own so the rest pair up
   the way they were printed, and double-page art gets the whole screen). Pick when it
