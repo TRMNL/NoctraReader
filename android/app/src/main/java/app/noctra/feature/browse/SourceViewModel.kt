@@ -8,6 +8,7 @@ import app.noctra.core.LibraryDuplicate
 import app.noctra.core.Listing
 import app.noctra.core.MangaCard
 import app.noctra.core.SourceFilter
+import app.noctra.data.LOCAL_SOURCE_ID
 import app.noctra.data.io
 import app.noctra.data.userMessage
 import app.noctra.ui.components.migratedMessage
@@ -35,6 +36,8 @@ data class BrowseState(
     val filters: List<SourceFilter> = emptyList(),
     /** A long-pressed series that is already in the library from another source. */
     val duplicate: PendingDuplicate? = null,
+    /** The site's address, for "Open site"; null until loaded and for Local files. */
+    val siteUrl: String? = null,
 )
 
 /** The series being added ([card], local id [mangaId]) and the library entry it matches. */
@@ -49,6 +52,16 @@ class SourceViewModel(private val container: AppContainer, private val sourceId:
     init {
         loadMore()
         loadFilters()
+        loadSiteUrl()
+    }
+
+    private fun loadSiteUrl() {
+        viewModelScope.launch {
+            val url = runCatching { io { core.sources() } }.getOrNull()
+                ?.firstOrNull { it.id == sourceId && it.id != LOCAL_SOURCE_ID }
+                ?.baseUrl?.takeIf { it.startsWith("http") }
+            _state.update { it.copy(siteUrl = url) }
+        }
     }
 
     private fun loadFilters() {

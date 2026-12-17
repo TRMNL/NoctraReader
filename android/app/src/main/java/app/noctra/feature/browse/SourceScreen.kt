@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -130,6 +131,9 @@ fun SourceScreen(
                         }) { Icon(Icons.Default.Close, "Close search") }
                     } else {
                         IconButton(onClick = { searchOpen = true }) { Icon(Icons.Default.Search, "Search") }
+                    }
+                    state.siteUrl?.let { url ->
+                        IconButton(onClick = { onOpenWebView(url) }) { Icon(Icons.Outlined.OpenInBrowser, "Open site") }
                     }
                 },
             )

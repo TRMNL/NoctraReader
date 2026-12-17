@@ -6,6 +6,7 @@ import app.noctra.AppContainer
 import app.noctra.core.PluginCatalog
 import app.noctra.core.PluginListing
 import app.noctra.core.PluginRepo
+import app.noctra.data.LOCAL_SOURCE_ID
 import app.noctra.data.Loadable
 import app.noctra.data.io
 import app.noctra.data.userMessage
@@ -30,12 +31,20 @@ class PluginsViewModel(private val container: AppContainer) : ViewModel() {
     private val _repos = MutableStateFlow<List<PluginRepo>>(emptyList())
     val repos = _repos.asStateFlow()
 
+    /** Ids of installed plugin sources (not Local files), for "Remove all plugins". */
+    private val _installed = MutableStateFlow<List<String>>(emptyList())
+    val installed = _installed.asStateFlow()
+
+    private val _removingAll = MutableStateFlow(false)
+    val removingAll = _removingAll.asStateFlow()
+
     init { refresh() }
 
     fun refresh() {
         viewModelScope.launch {
             _refreshing.value = true
             _repos.value = runCatching { io { core.pluginRepos() } }.getOrDefault(emptyList())
+            _installed.value = installedIds()
             val result = runCatching { core.pluginCatalog() }
             _catalog.value = result.fold({ Loadable.Ready(it) }, { Loadable.Failed(it) })
             _refreshing.value = false
@@ -51,6 +60,31 @@ class PluginsViewModel(private val container: AppContainer) : ViewModel() {
         io { core.uninstallPlugin(plugin.id) }
         container.messages.show("${plugin.name} removed")
     }
+
+    /** Uninstalls every plugin. Series in the library stay, as with removing one plugin. */
+    fun uninstallAll() {
+        if (_removingAll.value) return
+        viewModelScope.launch {
+            _removingAll.value = true
+            val ids = installedIds()
+            val failed = ids.count { id -> runCatching { io { core.uninstallPlugin(id) } }.isFailure }
+            val removed = ids.size - failed
+            container.messages.show(
+                when {
+                    failed > 0 -> "Removed $removed of ${ids.size} plugins"
+                    removed == 1 -> "Removed 1 plugin"
+                    else -> "Removed $removed plugins"
+                },
+            )
+            _removingAll.value = false
+            refresh()
+        }
+    }
+
+    private suspend fun installedIds(): List<String> =
+        runCatching { io { core.sources() } }.getOrDefault(emptyList())
+            .map { it.id }
+            .filter { it != LOCAL_SOURCE_ID }
 
     fun addRepo(input: String) {
         viewModelScope.launch {
