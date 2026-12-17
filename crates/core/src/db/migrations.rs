@@ -160,6 +160,17 @@ const MIGRATIONS: &[&str] = &[
     SELECT manga_id, key, last_read_at FROM chapters
     WHERE read = 1 AND page_count > 0 AND last_read_at IS NOT NULL;
     "#,
+    // 7: bookmarks on single pages, with an optional note
+    r#"
+    CREATE TABLE page_bookmarks (
+        id         INTEGER PRIMARY KEY,
+        chapter_id INTEGER NOT NULL REFERENCES chapters (id) ON DELETE CASCADE,
+        page       INTEGER NOT NULL,
+        note       TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        UNIQUE (chapter_id, page)
+    );
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> Result<()> {

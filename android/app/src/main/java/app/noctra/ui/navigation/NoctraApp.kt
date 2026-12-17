@@ -203,6 +203,7 @@ private fun NoctraNavHost(nav: NavHostController) {
                     mangaId = mangaId,
                     onBack = nav::popBackStack,
                     onRead = { nav.navigate(Route.Reader(it)) },
+                    onReadAt = { chapterId, page -> nav.navigate(Route.Reader(chapterId, page)) },
                     onOpenWebView = openWebView,
                     onMigrate = { id, title -> nav.navigate(Route.Migrate(id, title)) },
                 )
@@ -219,8 +220,10 @@ private fun NoctraNavHost(nav: NavHostController) {
             )
         }
         composable<Route.Reader> { entry ->
+            val route = entry.toRoute<Route.Reader>()
             ReaderScreen(
-                chapterId = entry.toRoute<Route.Reader>().chapterId,
+                chapterId = route.chapterId,
+                startAt = route.page,
                 onBack = nav::popBackStack,
                 onOpenChapter = { id ->
                     nav.navigate(Route.Reader(id)) { popUpTo<Route.Reader> { inclusive = true } }

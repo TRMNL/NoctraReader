@@ -16,6 +16,10 @@ How to write an entry:
 
 ### New
 
+- Page bookmarks with notes. In the reader, tap the new bookmark-plus button to
+  bookmark the page you're on and add a note if you like. Your bookmarked pages are listed
+  on the series page under "Page bookmarks"; tap one to jump straight back to that page.
+  They're saved in backups and follow a series when you migrate it.
 - Cover colors. Each series page, and the reader menu while you read it, takes its
   accent color from the series' cover, so every series feels a little different. It works
   with any theme, leaves black-and-white covers alone, and can be turned off in
