@@ -179,6 +179,29 @@ pub struct Chapter {
     pub fetched_at: i64,
 }
 
+/// How sure a release forecast is, from how regular past releases were.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ForecastConfidence {
+    High,
+    Medium,
+    Low,
+}
+
+/// When the next chapter of a series will probably come out.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ReleaseForecast {
+    /// Unix seconds.
+    pub expected_at: i64,
+    pub last_release_at: i64,
+    /// Typical days between releases, to one decimal.
+    pub interval_days: f64,
+    pub confidence: ForecastConfidence,
+    /// Later than usual.
+    pub overdue: bool,
+    /// So late that the series is probably on a break.
+    pub on_break: bool,
+}
+
 /// A bookmark on one page of a chapter, with an optional note.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct PageBookmark {

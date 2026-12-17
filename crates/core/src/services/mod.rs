@@ -5,6 +5,7 @@
 mod backup;
 mod browse;
 mod downloads;
+mod forecast;
 mod library;
 mod reader;
 mod themes;

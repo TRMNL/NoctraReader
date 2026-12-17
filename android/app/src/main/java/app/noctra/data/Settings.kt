@@ -84,6 +84,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     val themeId = Pref("ui.theme_id", "noctra") { it }
     val dynamicColor = boolPref("ui.dynamic_color", false)
     val pureBlack = boolPref("ui.pure_black", false)
+    /** Tint series pages and the reader menu with the cover's colour. */
+    val coverColors = boolPref("ui.cover_colors", true)
 
     // Library
     val libraryDisplay = enumPref("library.display", LibraryDisplay.ComfortableGrid)

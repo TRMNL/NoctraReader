@@ -200,6 +200,12 @@ impl NoctraCore {
         self.app.db.next_chapter(manga_id)
     }
 
+    /// When the next chapter will probably come out, or `None` when there is
+    /// no reasonable guess (finished series, too few dated chapters, no rhythm).
+    pub fn release_forecast(&self, manga_id: i64) -> Result<Option<ReleaseForecast>> {
+        self.app.release_forecast(manga_id)
+    }
+
     // -------------------------------------------------------- page bookmarks
 
     /// Bookmarks a page (0-based), or changes the note of the bookmark already on it.
@@ -242,6 +248,16 @@ impl NoctraCore {
     /// Margins to trim from an RGBA preview of a page (see [`crate::imaging::content_bounds`]).
     pub fn content_bounds(&self, rgba: Vec<u8>, width: u32, height: u32) -> Result<Option<PixelRect>> {
         imaging::content_bounds(&rgba, width, height)
+    }
+
+    /// The accent colour of a cover image (`0xAARRGGBB`), or `None` when the
+    /// cover has too little colour. Uses the cached image when there is one.
+    pub async fn cover_accent(&self, url: String, source_id: Option<String>) -> Result<Option<u32>> {
+        self.run(move |app| async move {
+            let bytes = app.image_bytes(&url, source_id.as_deref()).await?;
+            tokio::task::spawn_blocking(move || imaging::accent_color(&bytes)).await?
+        })
+        .await
     }
 
     pub async fn image_bytes(&self, url: String, source_id: Option<String>) -> Result<Vec<u8>> {
