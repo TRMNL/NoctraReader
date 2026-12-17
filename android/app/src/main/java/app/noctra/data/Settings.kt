@@ -143,6 +143,10 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     // Downloads
     val downloadOnlyOnWifi = boolPref("downloads.wifi_only", false)
     val deleteAfterReading = boolPref("downloads.delete_after_reading", false)
+    /** Download chapters a library update finds for series being read. */
+    val autoDownloadNew = boolPref("downloads.auto_new", false)
+    /** Auto-downloads wait for Wi-Fi even when [downloadOnlyOnWifi] is off. */
+    val autoDownloadOnlyOnWifi = boolPref("downloads.auto_new_wifi_only", true)
 
     // Automatic backups. These stay on this device: a restored backup doesn't bring them along.
     val autoBackup = enumPref("backup.auto_interval", BackupInterval.Off)

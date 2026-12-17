@@ -13,6 +13,7 @@ import androidx.work.workDataOf
 import app.noctra.NoctraApplication
 import app.noctra.core.Chapter
 import app.noctra.core.CoreException
+import app.noctra.core.LibraryUpdateResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -39,16 +40,17 @@ object Downloads {
     private fun chapterTag(id: Long) = "chapter:$id"
     private fun mangaTag(id: Long) = "manga:$id"
 
-    fun enqueue(context: Context, chapters: List<Chapter>) {
+    /** Queues [chapters]; with [wifiOnly] they wait for Wi-Fi whatever the global setting says. */
+    fun enqueue(context: Context, chapters: List<Chapter>, wifiOnly: Boolean = false) {
         val container = (context.applicationContext as NoctraApplication).container
-        val wifiOnly = container.settings.downloadOnlyOnWifi.value
+        val waitForWifi = wifiOnly || container.settings.downloadOnlyOnWifi.value
         val work = WorkManager.getInstance(context)
         for (chapter in chapters.filter { !it.downloaded }) {
             val request = OneTimeWorkRequestBuilder<DownloadWorker>()
                 .setInputData(workDataOf(KEY_CHAPTER to chapter.id))
                 .setConstraints(
                     Constraints.Builder()
-                        .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                        .setRequiredNetworkType(if (waitForWifi) NetworkType.UNMETERED else NetworkType.CONNECTED)
                         .setRequiresStorageNotLow(true)
                         .build(),
                 )
@@ -58,6 +60,18 @@ object Downloads {
                 .build()
             work.enqueueUniqueWork(QUEUE, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
         }
+    }
+
+    /**
+     * Queues the new chapters a library update found for series being read, when the
+     * user turned auto-download on. Returns how many were queued.
+     */
+    fun autoDownload(context: Context, result: LibraryUpdateResult): Int {
+        val settings = (context.applicationContext as NoctraApplication).container.settings
+        if (!settings.autoDownloadNew.value) return 0
+        val chapters = result.toDownload.filter { !it.downloaded }
+        if (chapters.isNotEmpty()) enqueue(context, chapters, wifiOnly = settings.autoDownloadOnlyOnWifi.value)
+        return chapters.size
     }
 
     /** Cancels every queued download of a series. */

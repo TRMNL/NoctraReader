@@ -20,6 +20,10 @@ How to write an entry:
   pick a folder (one synced to the cloud is a good choice). Noctra saves a backup there
   every day, or every 2 days or weekly if you prefer, and keeps the newest 5, or as many
   as you choose. "Back up now" writes one straight away.
+- Download new chapters automatically. Turn on Settings > Downloads > "Download new
+  chapters", and when a library update finds new chapters of a series you've started
+  reading, they download for offline reading. By default they wait for Wi-Fi; you can
+  allow mobile data too.
 - Library categories. Your library now has a tab for each category, starting with
   Reading, Plan to read and Completed. Long-press series to select them, then tap the
   folder button to put them in categories. A series can be in several. Add, rename,

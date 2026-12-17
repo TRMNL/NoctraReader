@@ -230,6 +230,9 @@ pub struct LibraryUpdateResult {
     pub skipped: u32,
     pub new_chapters: u32,
     pub failed: Vec<String>,
+    /// New chapters of series the user is reading (has read a chapter of), for
+    /// auto-download. Not yet read or downloaded.
+    pub to_download: Vec<Chapter>,
 }
 
 /// One page of a chapter, before download.
