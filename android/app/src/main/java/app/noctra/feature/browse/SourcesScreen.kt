@@ -149,7 +149,7 @@ private fun LocalFilesRow(folder: String?, onOpen: () -> Unit, onChangeFolder: (
     ListItem(
         headlineContent = { Text("Local files") },
         supportingContent = {
-            Text(if (folder != null) "Folder: $folder" else "Read CBZ, CBR, EPUB, PDF and image folders from your phone")
+            Text(if (folder != null) "Folder: $folder" else "Read CBZ, CBR, EPUB and image folders from your phone")
         },
         leadingContent = {
             Box(

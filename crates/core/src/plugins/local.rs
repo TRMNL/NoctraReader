@@ -4,7 +4,7 @@
 //! book file or folder of images inside a series is a chapter. A book file
 //! straight in the chosen folder is a series of one chapter, and so is a series
 //! folder that holds images directly. Book files are comic archives (`.cbz`,
-//! `.zip`, `.cbr`, `.rar`), EPUBs of pictures and PDFs.
+//! `.zip`, `.cbr`, `.rar`) and EPUBs of pictures.
 //!
 //! ```text
 //! Manga/
@@ -15,15 +15,13 @@
 //!     Chapter 2.cbr
 //!     Chapter 3/001.jpg …
 //!   Single Volume.epub
-//!   Artbook.pdf
 //! ```
 //!
 //! The app owns the folder (Android hands out access to it as a document tree),
 //! so the core sees it through [`LocalStorage`], with paths relative to the
 //! chosen folder. Keys are those relative paths, so picking the same folder
 //! again keeps the library. Page and cover URLs use the `local://` scheme and
-//! are read by [`LocalSource::read_image`]. Archives are read here; the app
-//! draws PDF pages, since Android has a PDF renderer built in.
+//! are read by [`LocalSource::read_image`].
 
 mod epub;
 mod rar;
@@ -70,12 +68,6 @@ pub trait LocalStorage: Send + Sync {
     /// Opens a file for reading and returns its file descriptor, which the core
     /// takes over and closes; a negative number when the file can't be opened.
     fn open(&self, path: String) -> i32;
-    /// How many pages the PDF at `path` has, or `None` when it can't be opened
-    /// (damaged, or locked with a password).
-    fn pdf_page_count(&self, path: String) -> Option<u32>;
-    /// Page `index` (from 0) of the PDF at `path`, drawn as a JPEG or PNG at a
-    /// size fit for reading, or `None` when it can't be drawn.
-    fn render_pdf_page(&self, path: String, index: u32) -> Option<Vec<u8>>;
 }
 
 #[derive(Default)]
@@ -273,9 +265,7 @@ impl LocalSource {
 
     fn pages(&self, key: &str) -> Result<Vec<PageEntry>> {
         check_path(key)?;
-        let urls: Vec<String> = if is_pdf(key) {
-            (0..self.pdf_page_count(key)?).map(|i| pdf_url(key, i)).collect()
-        } else if is_book(key) {
+        let urls: Vec<String> = if is_book(key) {
             self.book_pages(key)?.into_iter().map(|entry| page_url(key, &entry)).collect()
         } else {
             self.folder_images(key)?.iter().map(|name| file_url(&join(key, name))).collect()
@@ -334,13 +324,8 @@ impl LocalSource {
             pages.sort_by(|a, b| natural_cmp(a, b));
             return Ok(OpenBook { path: path.to_owned(), pages, kind: BookKind::Rar(Arc::new(rar)), epub: None });
         }
-        let mut zip = zip::ZipArchive::new(file).map_err(|e| CoreError::Source {
-            reason: if magic.starts_with(b"%PDF") {
-                format!("{name} is a PDF; rename it to end in .pdf")
-            } else {
-                format!("{name} isn't a readable archive: {e}")
-            },
-        })?;
+        let mut zip = zip::ZipArchive::new(file)
+            .map_err(|e| CoreError::Source { reason: format!("{name} isn't a readable archive: {e}") })?;
         let (pages, epub) = if is_epub_name(path) || epub::is_epub(&mut zip) {
             let mut book = epub::read(&mut zip, name)?;
             (std::mem::take(&mut book.pages), Some(book))
@@ -387,20 +372,6 @@ impl LocalSource {
         }
     }
 
-    fn pdf_page_count(&self, path: &str) -> Result<u32> {
-        check_path(path)?;
-        self.storage()?.pdf_page_count(path.to_owned()).ok_or_else(|| CoreError::Source {
-            reason: format!("{} can't be opened. It may be damaged or locked with a password.", file_name(path)),
-        })
-    }
-
-    fn pdf_page(&self, path: &str, index: u32) -> Result<Vec<u8>> {
-        check_path(path)?;
-        self.storage()?.render_pdf_page(path.to_owned(), index).ok_or_else(|| CoreError::Source {
-            reason: format!("couldn't draw page {} of {}", index + 1, file_name(path)),
-        })
-    }
-
     /// The image a `local://` URL points to, or `None` for any other URL.
     /// Blocking: run it off the async runtime.
     pub fn read_image(&self, url: &str) -> Option<Result<Vec<u8>>> {
@@ -410,10 +381,6 @@ impl LocalSource {
                 ["file", path] => self.read_file(&decode(path)?)?,
                 // `zip` is the address older versions gave archive pages.
                 ["page" | "zip", book, entry] => self.read_entry(&decode(book)?, &decode_entry(entry)?)?,
-                ["pdf", book, index] => {
-                    let index = index.parse().map_err(|_| CoreError::invalid(format!("bad local address {url}")))?;
-                    self.pdf_page(&decode(book)?, index)?
-                }
                 ["cover", series] => self.cover(&decode(series)?)?,
                 _ => return Err(CoreError::invalid(format!("bad local address {url}"))),
             };
@@ -437,9 +404,7 @@ impl LocalSource {
         let first =
             self.chapters(series)?.pop().ok_or_else(|| CoreError::not_found(format!("chapters of {series}")))?;
         let no_pages = || CoreError::not_found(format!("pages of {}", first.key));
-        if is_pdf(&first.key) {
-            self.pdf_page(&first.key, 0)
-        } else if is_book(&first.key) {
+        if is_book(&first.key) {
             let page = self.book_pages(&first.key)?.into_iter().next().ok_or_else(no_pages)?;
             self.read_entry(&first.key, &page)
         } else {
@@ -547,10 +512,6 @@ fn page_url(book: &str, entry: &str) -> String {
     format!("{LOCAL_SCHEME}page/{}/{}", encode(book), encode(entry))
 }
 
-fn pdf_url(book: &str, index: u32) -> String {
-    format!("{LOCAL_SCHEME}pdf/{}/{index}", encode(book))
-}
-
 fn cover_url(series: &str) -> String {
     format!("{LOCAL_SCHEME}cover/{}", encode(series))
 }
@@ -592,17 +553,13 @@ fn is_archive(name: &str) -> bool {
     extension(name).is_some_and(|e| ARCHIVES.contains(&e.as_str()))
 }
 
-fn is_pdf(name: &str) -> bool {
-    extension(name).is_some_and(|e| e == "pdf")
-}
-
 fn is_epub_name(name: &str) -> bool {
     extension(name).is_some_and(|e| e == "epub")
 }
 
-/// A file that is a chapter on its own: an archive, an EPUB or a PDF.
+/// A file that is a chapter on its own: an archive or an EPUB.
 fn is_book(name: &str) -> bool {
-    is_archive(name) || is_pdf(name)
+    is_archive(name)
 }
 
 fn is_image(name: &str) -> bool {
@@ -737,19 +694,6 @@ mod tests {
             use std::os::fd::IntoRawFd;
             File::open(self.0.join(path)).map_or(-1, |f| f.into_raw_fd())
         }
-        // A stand-in for Android's PDF renderer: a "PDF" here is "%PDF" and then one shade per line.
-        fn pdf_page_count(&self, path: String) -> Option<u32> {
-            Some(fake_pdf(&self.0.join(path))?.len() as u32)
-        }
-        fn render_pdf_page(&self, path: String, index: u32) -> Option<Vec<u8>> {
-            Some(png(*fake_pdf(&self.0.join(path))?.get(index as usize)?))
-        }
-    }
-
-    fn fake_pdf(path: &Path) -> Option<Vec<u8>> {
-        let text = std::fs::read_to_string(path).ok()?;
-        let mut lines = text.lines();
-        (lines.next()? == "%PDF").then(|| lines.map(|l| l.parse().unwrap()).collect())
     }
 
     fn write_cbr(path: &Path, pages: &[(&str, u8)], solid: bool) {
@@ -920,7 +864,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_cbr_epub_and_pdf() {
+    fn reads_cbr_and_epub() {
         let (dir, local) = source();
         let root = dir.path();
         let series = root.join("Night Train");
@@ -930,23 +874,20 @@ mod tests {
         // A .cbr that is really a ZIP, which happens a lot.
         write_cbz(&series.join("Chapter 3.cbr"), &[("1.png", 31)]);
         write_epub(&series.join("Chapter 4.epub"), &[("z.png", 41), ("a.png", 42)], false);
-        std::fs::write(series.join("Chapter 5.pdf"), "%PDF\n51\n52\n53\n").unwrap();
         write_epub(&root.join("Moon Book.epub"), &[("cover.png", 90), ("p1.png", 91)], false);
         write_epub(&root.join("Novel.epub"), &[("x.png", 1)], true);
-        std::fs::write(root.join("Art.pdf"), "%PDF\n70\n").unwrap();
 
         let page: MangaPage = call(&local, Request::Popular { page: 1 });
         let titles: Vec<&str> = page.items.iter().map(|m| m.title.as_str()).collect();
-        assert_eq!(titles, ["Art", "Blue Sky", "Loose Pages", "Moon Book", "Night Train", "Novel", "One Shot"]);
+        assert_eq!(titles, ["Blue Sky", "Loose Pages", "Moon Book", "Night Train", "Novel", "One Shot"]);
 
         let chapters: Vec<ChapterEntry> = call(&local, Request::Chapters { key: "Night Train".into() });
         let numbers: Vec<Option<f64>> = chapters.iter().map(|c| c.number).collect();
-        assert_eq!(numbers, [Some(5.0), Some(4.0), Some(3.0), Some(2.0), Some(1.0)]);
+        assert_eq!(numbers, [Some(4.0), Some(3.0), Some(2.0), Some(1.0)]);
 
         assert_eq!(page_shades(&local, "Night Train/Chapter 1.cbr"), [1, 2, 10]);
         assert_eq!(page_shades(&local, "Night Train/Chapter 3.cbr"), [31]);
         assert_eq!(page_shades(&local, "Night Train/Chapter 4.epub"), [41, 42], "spine order, not name order");
-        assert_eq!(page_shades(&local, "Night Train/Chapter 5.pdf"), [51, 52, 53]);
         // Solid archives decode page by page without a scratch folder, and unpack in one pass with one.
         assert_eq!(page_shades(&local, "Night Train/Chapter 2.cbr"), [21, 22]);
         let scratch = tempfile::tempdir().unwrap();
@@ -964,11 +905,11 @@ mod tests {
         assert_eq!(details.description.as_deref(), Some("A tale."));
         assert_eq!(details.genres, ["Fantasy"]);
 
-        let covers: Vec<u8> = ["Night Train", "Moon Book.epub", "Art.pdf"]
+        let covers: Vec<u8> = ["Night Train", "Moon Book.epub"]
             .iter()
             .map(|key| shade(&local.read_image(&cover_url(key)).unwrap().unwrap()))
             .collect();
-        assert_eq!(covers, [1, 90, 70]);
+        assert_eq!(covers, [1, 90]);
 
         let novel = local.handle(Request::Pages { chapter_key: "Novel.epub".into() }).unwrap_err();
         assert!(novel.to_string().contains("not text-only books"), "{novel}");

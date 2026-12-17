@@ -55,10 +55,9 @@ How to write an entry:
   chapters. A .cbz or .zip file on its own is a one-chapter series. A cover.jpg in a
   series folder becomes its cover, and a details.json (as Mihon writes it) fills in the
   description, authors and genres. Local series work in your library like any other.
-- Local files now read CBR, EPUB and PDF too, alongside CBZ, ZIP and folders of images.
-  EPUB pages follow the book's own page order, and a single EPUB shows its title, author
-  and description. Text-only EPUBs (novels) aren't supported, since Noctra shows pictures.
-  PDF pages are drawn sharp enough to zoom into.
+- Local files now read CBR and EPUB too, alongside CBZ, ZIP and folders of images. EPUB
+  pages follow the book's own page order, and a single EPUB shows its title, author and
+  description. Text-only EPUBs (novels) aren't supported, since Noctra shows pictures.
 - Automatic backups. In Settings > Data and storage, turn on "Automatic backups" and
   pick a folder (one synced to the cloud is a good choice). Noctra saves a backup there
   every day, or every 2 days or weekly if you prefer, and keeps the newest 5, or as many
