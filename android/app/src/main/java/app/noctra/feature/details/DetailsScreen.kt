@@ -87,6 +87,7 @@ import app.noctra.ui.components.LoadingState
 import app.noctra.ui.navigation.noctraViewModel
 import androidx.compose.ui.draw.blur
 import app.noctra.ui.components.MangaCover
+import app.noctra.ui.theme.CoverColors
 import app.noctra.ui.theme.LocalThemeLayout
 import coil3.compose.AsyncImage
 import java.text.DateFormat
@@ -112,90 +113,93 @@ fun DetailsScreen(
 
     val banner = LocalThemeLayout.current.bannerDetails
     val data = state.data
-    Scaffold(contentWindowInsets = WindowInsets(0)) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            when {
-                data == null && state.error != null ->
-                    ErrorState(state.error!!, onRetry = vm::refresh, onOpenWebView = onOpenWebView, modifier = Modifier.statusBarSpace().padding(top = 56.dp))
-                data == null -> LoadingState()
-                else -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
-                    val chapters = if (state.newestFirst) data.chapters else data.chapters.asReversed()
-                    LazyColumn(Modifier.fillMaxSize(), state = list) {
-                        item(key = "hero") { if (banner) Hero(data.manga) else ClassicHeader(data.manga) }
-                        item(key = "actions") {
-                            Actions(
-                                next = state.next,
-                                started = data.chapters.any { it.read || it.lastPage > 0u },
-                                onRead = onRead,
-                                onDownloadNext = vm::downloadNextUnread,
-                                onDownloadAll = { vm.download(data.chapters) },
-                                onTracking = { showTracking = true },
-                            )
-                        }
-                        state.error?.let { error ->
-                            item(key = "error") {
-                                ErrorState(error, onRetry = vm::refresh, onOpenWebView = onOpenWebView, modifier = Modifier.heightIn(min = 260.dp))
-                            }
-                        }
-                        item(key = "chapters-header") {
-                            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Chapters", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                Text(
-                                    "${data.chapters.size}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 8.dp).weight(1f),
+    // Accent colours follow the cover (Settings > Appearance > Cover colors).
+    CoverColors(data?.manga?.coverUrl, data?.manga?.sourceId) {
+        Scaffold(contentWindowInsets = WindowInsets(0)) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                when {
+                    data == null && state.error != null ->
+                        ErrorState(state.error!!, onRetry = vm::refresh, onOpenWebView = onOpenWebView, modifier = Modifier.statusBarSpace().padding(top = 56.dp))
+                    data == null -> LoadingState()
+                    else -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
+                        val chapters = if (state.newestFirst) data.chapters else data.chapters.asReversed()
+                        LazyColumn(Modifier.fillMaxSize(), state = list) {
+                            item(key = "hero") { if (banner) Hero(data.manga) else ClassicHeader(data.manga) }
+                            item(key = "actions") {
+                                Actions(
+                                    next = state.next,
+                                    started = data.chapters.any { it.read || it.lastPage > 0u },
+                                    onRead = onRead,
+                                    onDownloadNext = vm::downloadNextUnread,
+                                    onDownloadAll = { vm.download(data.chapters) },
+                                    onTracking = { showTracking = true },
                                 )
-                                IconButton(onClick = vm::toggleOrder) { Icon(Icons.Outlined.SwapVert, "Reverse order") }
                             }
+                            state.error?.let { error ->
+                                item(key = "error") {
+                                    ErrorState(error, onRetry = vm::refresh, onOpenWebView = onOpenWebView, modifier = Modifier.heightIn(min = 260.dp))
+                                }
+                            }
+                            item(key = "chapters-header") {
+                                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Chapters", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "${data.chapters.size}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(start = 8.dp).weight(1f),
+                                    )
+                                    IconButton(onClick = vm::toggleOrder) { Icon(Icons.Outlined.SwapVert, "Reverse order") }
+                                }
+                            }
+                            items(chapters, key = { it.id }) { chapter ->
+                                ChapterRow(
+                                    chapter = chapter,
+                                    download = downloads[chapter.id],
+                                    onClick = { onRead(chapter.id) },
+                                    onDownload = { vm.download(listOf(chapter)) },
+                                    onDeleteDownload = { vm.deleteDownloads(listOf(chapter)) },
+                                    onSetRead = { vm.setRead(listOf(chapter), it) },
+                                    onMarkPrevious = { vm.markPreviousRead(chapter) },
+                                    onBookmark = { vm.toggleBookmark(chapter) },
+                                )
+                            }
+                            item(key = "end-space") { Spacer(Modifier.height(32.dp)) }
                         }
-                        items(chapters, key = { it.id }) { chapter ->
-                            ChapterRow(
-                                chapter = chapter,
-                                download = downloads[chapter.id],
-                                onClick = { onRead(chapter.id) },
-                                onDownload = { vm.download(listOf(chapter)) },
-                                onDeleteDownload = { vm.deleteDownloads(listOf(chapter)) },
-                                onSetRead = { vm.setRead(listOf(chapter), it) },
-                                onMarkPrevious = { vm.markPreviousRead(chapter) },
-                                onBookmark = { vm.toggleBookmark(chapter) },
-                            )
-                        }
-                        item(key = "end-space") { Spacer(Modifier.height(32.dp)) }
                     }
                 }
+                TopButtons(
+                    manga = data?.manga,
+                    solid = scrolled,
+                    plain = !banner,
+                    onBack = onBack,
+                    onToggleLibrary = vm::toggleLibrary,
+                    onOpenWebView = onOpenWebView,
+                    onTracking = { showTracking = true },
+                    onCategories = { vm.showCategories(true) },
+                    onMigrate = { data?.manga?.let { onMigrate(it.id, it.title) } },
+                    hasDownloads = data?.chapters?.any { it.downloaded } == true,
+                    downloading = downloads.isNotEmpty(),
+                    onMarkAllRead = { data?.let { vm.setRead(it.chapters, true) } },
+                    onDeleteDownloads = { data?.let { vm.deleteDownloads(it.chapters) } },
+                    onCancelDownloads = vm::cancelDownloads,
+                )
             }
-            TopButtons(
-                manga = data?.manga,
-                solid = scrolled,
-                plain = !banner,
-                onBack = onBack,
-                onToggleLibrary = vm::toggleLibrary,
-                onOpenWebView = onOpenWebView,
-                onTracking = { showTracking = true },
-                onCategories = { vm.showCategories(true) },
-                onMigrate = { data?.manga?.let { onMigrate(it.id, it.title) } },
-                hasDownloads = data?.chapters?.any { it.downloaded } == true,
-                downloading = downloads.isNotEmpty(),
-                onMarkAllRead = { data?.let { vm.setRead(it.chapters, true) } },
-                onDeleteDownloads = { data?.let { vm.deleteDownloads(it.chapters) } },
-                onCancelDownloads = vm::cancelDownloads,
+        }
+
+        if (showTracking && data != null) {
+            TrackingSheet(manga = data.manga, onDismiss = { showTracking = false })
+        }
+        if (state.pickingCategories && data?.manga?.inLibrary == true) {
+            CategoryPickerDialog(
+                title = "Categories",
+                categories = state.categories,
+                initial = state.mangaCategories,
+                onConfirm = vm::setCategories,
+                onCreate = vm::createCategory,
+                onDismiss = { vm.showCategories(false) },
             )
         }
-    }
-
-    if (showTracking && data != null) {
-        TrackingSheet(manga = data.manga, onDismiss = { showTracking = false })
-    }
-    if (state.pickingCategories && data?.manga?.inLibrary == true) {
-        CategoryPickerDialog(
-            title = "Categories",
-            categories = state.categories,
-            initial = state.mangaCategories,
-            onConfirm = vm::setCategories,
-            onCreate = vm::createCategory,
-            onDismiss = { vm.showCategories(false) },
-        )
     }
 }
 

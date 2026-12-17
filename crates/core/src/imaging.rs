@@ -69,6 +69,80 @@ fn tile(mut img: RgbaImage, max_height: u32) -> Result<Vec<PageTile>> {
     Ok(tiles)
 }
 
+/// Side of the thumbnail a cover is shrunk to before its colours are counted.
+const ACCENT_SAMPLE: u32 = 48;
+/// Share of the thumbnail that must be colourful for a cover to get an accent.
+/// Below it (black-and-white covers) the app keeps its theme colours.
+const ACCENT_MIN_COLOURFUL: f64 = 0.04;
+
+/// The most prominent vivid colour of a cover, as `0xAARRGGBB`, or `None` for
+/// covers with too little colour. Shrinks the image with the C++ kernel, then
+/// buckets pixels by hue, weighting each by saturation and brightness so
+/// vivid colours win over large dull areas.
+pub fn accent_color(encoded: &[u8]) -> Result<Option<u32>> {
+    let decoded = image::load_from_memory(encoded)?.to_rgba8();
+    let (width, height) = decoded.dimensions();
+    if width == 0 || height == 0 {
+        return Ok(None);
+    }
+    let source = RgbaImage { width, height, pixels: decoded.into_raw() };
+    let scale = ACCENT_SAMPLE as f64 / width.max(height) as f64;
+    let small = if scale < 1.0 {
+        let (w, h) =
+            (((width as f64) * scale).round().max(1.0) as u32, ((height as f64) * scale).round().max(1.0) as u32);
+        source.view().resize(None, w, h)?
+    } else {
+        source
+    };
+    Ok(dominant_hue(&small.pixels))
+}
+
+fn dominant_hue(rgba: &[u8]) -> Option<u32> {
+    const BINS: usize = 24;
+    let mut weight = [0f64; BINS];
+    let mut sums = [[0f64; 3]; BINS];
+    let mut colourful = 0usize;
+    let total = rgba.len() / 4;
+    for px in rgba.chunks_exact(4) {
+        if px[3] < 128 {
+            continue;
+        }
+        let (r, g, b) = (px[0] as f64 / 255.0, px[1] as f64 / 255.0, px[2] as f64 / 255.0);
+        let max = r.max(g).max(b);
+        let min = r.min(g).min(b);
+        let chroma = max - min;
+        let saturation = if max > 0.0 { chroma / max } else { 0.0 };
+        if saturation < 0.3 || max < 0.25 || chroma < 0.12 {
+            continue;
+        }
+        colourful += 1;
+        let hue = if max == r {
+            ((g - b) / chroma).rem_euclid(6.0)
+        } else if max == g {
+            (b - r) / chroma + 2.0
+        } else {
+            (r - g) / chroma + 4.0
+        } / 6.0;
+        let bin = ((hue * BINS as f64) as usize).min(BINS - 1);
+        let w = saturation * saturation * max;
+        weight[bin] += w;
+        for (sum, c) in sums[bin].iter_mut().zip([r, g, b]) {
+            *sum += c * w;
+        }
+    }
+    if total == 0 || (colourful as f64) < total as f64 * ACCENT_MIN_COLOURFUL {
+        return None;
+    }
+    // Neighbouring bins belong to the same colour: score each bin with its neighbours.
+    let score = |i: usize| weight[(i + BINS - 1) % BINS] * 0.5 + weight[i] + weight[(i + 1) % BINS] * 0.5;
+    let best = (0..BINS).max_by(|&a, &b| score(a).total_cmp(&score(b)))?;
+    if weight[best] <= 0.0 {
+        return None;
+    }
+    let [r, g, b] = sums[best].map(|s| ((s / weight[best]) * 255.0).round().clamp(0.0, 255.0) as u32);
+    Some(0xFF00_0000 | (r << 16) | (g << 8) | b)
+}
+
 /// Rejects responses that are not images before they reach the decoder (for
 /// example an HTML error page served with status 200).
 pub fn sniff_image(bytes: &[u8]) -> Result<()> {
@@ -132,5 +206,32 @@ mod tests {
     fn rejects_non_images() {
         assert!(sniff_image(b"<html>").is_err());
         assert!(sniff_image(&png(1, 1, |_, _| Rgba([0; 4]))).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod accent_tests {
+    use super::*;
+
+    fn png(width: u32, height: u32, pixel: impl Fn(u32, u32) -> [u8; 4]) -> Vec<u8> {
+        let img = image::RgbaImage::from_fn(width, height, |x, y| image::Rgba(pixel(x, y)));
+        let mut out = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner()
+    }
+
+    #[test]
+    fn picks_the_vivid_colour_over_a_dull_background() {
+        // Mostly grey, with a red band covering a fifth of the cover.
+        let bytes = png(200, 300, |_, y| if y < 60 { [220, 30, 40, 255] } else { [120, 120, 125, 255] });
+        let argb = accent_color(&bytes).unwrap().unwrap();
+        let (r, g, b) = ((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF);
+        assert!(r > 180 && g < 80 && b < 80, "got {argb:08X}");
+    }
+
+    #[test]
+    fn black_and_white_covers_get_no_accent() {
+        let bytes = png(100, 150, |x, y| if (x + y) % 2 == 0 { [0, 0, 0, 255] } else { [250, 250, 250, 255] });
+        assert_eq!(accent_color(&bytes).unwrap(), None);
     }
 }

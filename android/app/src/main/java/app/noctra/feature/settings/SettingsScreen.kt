@@ -178,6 +178,7 @@ private fun AppearanceSettings(onOpenThemes: () -> Unit) {
         SwitchPref("Wallpaper colors", "Use Material You colors from your wallpaper", settings.dynamicColor)
     }
     SwitchPref("Pure black dark mode", "True black backgrounds, easier on OLED screens and battery", settings.pureBlack)
+    SwitchPref("Cover colors", "Series pages and the reader menu take their accent color from the cover", settings.coverColors)
 }
 
 @Composable

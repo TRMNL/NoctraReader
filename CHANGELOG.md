@@ -16,6 +16,10 @@ How to write an entry:
 
 ### New
 
+- Cover colors. Each series page, and the reader menu while you read it, takes its
+  accent color from the series' cover, so every series feels a little different. It works
+  with any theme, leaves black-and-white covers alone, and can be turned off in
+  Settings > Appearance > "Cover colors".
 - Incognito mode. Turn it on at the top of the More tab (or in Security and privacy) to
   read without leaving a trace: chapters you read aren't added to your history, your
   reading position isn't saved, and nothing is sent to MyAnimeList or AniList. A strip

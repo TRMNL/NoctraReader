@@ -1,5 +1,6 @@
 package app.noctra.feature.reader
 
+import app.noctra.ui.theme.CoverColors
 import app.noctra.ui.components.TopBarInsets
 import android.app.Activity
 import androidx.compose.foundation.clickable
@@ -215,26 +216,28 @@ fun ReaderScreen(
         if (nightFilter) NightFilter(dimPercent = filterDim, warmthPercent = filterWarmth)
 
         AnimatedVisibility(overlay, enter = fadeIn(), exit = fadeOut()) {
-            ReaderOverlay(
-                state = state,
-                mode = mode,
-                defaultMode = defaultMode,
-                scale = pageScale,
-                sidePadding = sidePadding,
-                autoScroll = autoScroll,
-                onAutoScroll = { on ->
-                    autoScroll = on
-                    // Close the menu so scrolling starts right away.
-                    if (on) overlay = false
-                },
-                onMode = vm::setSeriesMode,
-                onScale = settings.pageScale::set,
-                onSidePadding = settings.webtoonSidePadding::set,
-                onBookmark = vm::toggleBookmark,
-                onBack = onBack,
-                onOpenChapter = onOpenChapter,
-                onJump = vm::jumpTo,
-            )
+            CoverColors(state.coverUrl, state.sourceId) {
+                ReaderOverlay(
+                    state = state,
+                    mode = mode,
+                    defaultMode = defaultMode,
+                    scale = pageScale,
+                    sidePadding = sidePadding,
+                    autoScroll = autoScroll,
+                    onAutoScroll = { on ->
+                        autoScroll = on
+                        // Close the menu so scrolling starts right away.
+                        if (on) overlay = false
+                    },
+                    onMode = vm::setSeriesMode,
+                    onScale = settings.pageScale::set,
+                    onSidePadding = settings.webtoonSidePadding::set,
+                    onBookmark = vm::toggleBookmark,
+                    onBack = onBack,
+                    onOpenChapter = onOpenChapter,
+                    onJump = vm::jumpTo,
+                )
+            }
         }
     }
 }
