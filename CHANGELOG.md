@@ -9,7 +9,7 @@ How to write an entry:
 
 - Add a `## Unreleased` section at the top while you work, and rename it to
   `## X.Y.Z — YYYY-MM-DD` before you push the `vX.Y.Z` tag.
-- Group items under `### New`,- "Open site" on every source. When you browse a source, tap the globe button at the top
+- Group items under `### New`,- "Open site" on every source. When you browse a source, tap the open-in-browser button at the top
   to open the site itself in Noctra's browser, handy for logging in or passing a site check.
 - Remove all plugins. In Browse > Plugins, the menu at the top now has "Remove all
   plugins", which uninstalls every plugin at once after you confirm. Your library and
