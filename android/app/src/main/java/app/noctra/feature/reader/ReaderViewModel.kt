@@ -7,8 +7,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.noctra.AppContainer
 import app.noctra.core.Chapter
+import app.noctra.core.MangaWithChapters
 import app.noctra.core.PageRef
 import app.noctra.data.Loadable
+import app.noctra.data.ReaderMode
 import app.noctra.data.io
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +35,8 @@ data class ReaderState(
     val nextId: Long? = null,
     /** Page to open at, from saved progress. */
     val startPage: Int = 0,
+    /** Reading mode picked for this series; null uses the default from Settings. */
+    val seriesMode: ReaderMode? = null,
 )
 
 class ReaderViewModel(private val container: AppContainer, private val chapterId: Long) : ViewModel() {
@@ -71,9 +75,10 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
                 io {
                     val chapter = core.chapter(chapterId)
                     val manga = core.manga(chapter.mangaId)
-                    Triple(chapter, manga, manga.chapters.indexOfFirst { it.id == chapterId })
+                    val seriesMode = container.settings.seriesReaderMode(chapter.mangaId)
+                    Loaded(chapter, manga, manga.chapters.indexOfFirst { it.id == chapterId }, seriesMode)
                 }
-            }.onSuccess { (chapter, manga, i) ->
+            }.onSuccess { (chapter, manga, i, seriesMode) ->
                 // Chapters are stored newest first.
                 _state.update {
                     it.copy(
@@ -82,6 +87,8 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
                         nextId = manga.chapters.getOrNull(i - 1)?.id,
                         previousId = manga.chapters.getOrNull(i + 1)?.id,
                         startPage = if (chapter.read) 0 else chapter.lastPage.toInt(),
+                        current = if (chapter.read) 0 else chapter.lastPage.toInt(),
+                        seriesMode = seriesMode,
                     )
                 }
                 markedRead = chapter.read
@@ -174,6 +181,13 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
         }
     }
 
+    /** Sets the reading mode for this series only; null goes back to the default. */
+    fun setSeriesMode(mode: ReaderMode?) {
+        val mangaId = _state.value.chapter?.mangaId ?: return
+        _state.update { it.copy(seriesMode = mode) }
+        container.settings.setSeriesReaderMode(mangaId, mode)
+    }
+
     /** Bookmarks (or un-bookmarks) the open chapter. */
     fun toggleBookmark() {
         val chapter = _state.value.chapter ?: return
@@ -191,6 +205,8 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
             container.scope.launch(Dispatchers.IO) { runCatching { core.deleteDownloads(listOf(chapterId)) } }
         }
     }
+
+    private data class Loaded(val chapter: Chapter, val manga: MangaWithChapters, val index: Int, val seriesMode: ReaderMode?)
 
     private companion object {
         const val ENCODED_CACHE_BYTES = 48 * 1024 * 1024

@@ -12,6 +12,22 @@ How to write an entry:
 - Group items under `### New`, `### Improved` and `### Fixed`.
 - Write each item for readers of the app, not for developers: say what changed for them.
 
+## Unreleased
+
+### New
+
+- Each series remembers its own reading mode. Switch between webtoon and paged from the
+  reader's menu and that series opens the same way next time; the rest keep the default
+  from Settings > Reader. Pick "Default" in the reader's settings to undo it.
+- Auto-scroll for webtoons. Tap the middle of the page, then Auto-scroll; tap the middle
+  again to pause. Set the speed in the reader's settings or Settings > Reader.
+- Night filter for reading in the dark. Turn it on in the reader's settings, then set how
+  dim and how warm the pages look. It goes darker than your screen's lowest brightness.
+
+### Improved
+
+- Switching reading mode mid-chapter keeps your place instead of jumping back.
+
 ## 0.3.5 — 2026-12-17
 
 ### New
