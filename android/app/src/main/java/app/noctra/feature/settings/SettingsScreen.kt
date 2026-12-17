@@ -191,6 +191,7 @@ private fun LibrarySettings() {
         ChoicePref("Covers per row", settings.libraryColumns, listOf(0, 2, 3, 4, 5, 6)) { if (it == 0) "Automatic" else "$it" }
     }
     SwitchPref("Unread badges", "Show how many chapters are unread", settings.unreadBadges)
+    SwitchPref("New chapter badges", "Mark series with new chapters until you read them", settings.newBadges)
 
     SectionHeader("New chapters")
     ChoicePref(
@@ -207,6 +208,11 @@ private fun LibrarySettings() {
     val auto = interval != UpdateInterval.Off
     SwitchPref("Only on Wi-Fi", "Skip checks on mobile data", settings.updateOnlyOnWifi, enabled = auto) { reschedule() }
     SwitchPref("Only while charging", "Save battery", settings.updateOnlyWhileCharging, enabled = auto) { reschedule() }
+    SwitchPref(
+        "Skip completed series",
+        "Don't check series their source marks as completed",
+        settings.updateSkipCompleted,
+    )
 }
 
 @Composable

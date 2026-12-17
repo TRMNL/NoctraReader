@@ -14,6 +14,18 @@ How to write an entry:
 
 ## Unreleased
 
+### New
+
+- Series with chapters found by a library update get a "new" badge on their cover, and a
+  New tab in the library lists them. A chapter stops counting as new once you read it.
+  Turn the badge off under Settings > Library > New chapter badges.
+- "Skip completed series" under Settings > Library leaves series their source marks as
+  completed out of update checks, so checks finish faster.
+
+### Improved
+
+- After you check for new chapters and some arrive, the library switches to the New tab.
+
 ### Fixed
 
 - Screen titles and menus no longer sit under the clock, battery and camera at the top of the screen.
