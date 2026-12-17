@@ -218,7 +218,7 @@ tasks.withType<Test>().configureEach {
     systemProperty("noctra.screenshots", screenshots.toString())
     systemProperty("noctra.screenshotDir", rustRoot.resolve("docs/images/screenshots").absolutePath)
     systemProperty("roborazzi.test.record", "true")
-    if (screenshots) outputs.upToDateWhen { false }
+    if (screenshots) outputs.upToDateWhen { false } else filter { excludeTestsMatching("app.noctra.screenshots.*") }
 }
 
 dependencies {

@@ -50,7 +50,7 @@ class ScreenshotApplication : NoctraApplication() {
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = ScreenshotApplication::class, sdk = [35], qualifiers = "w360dp-h780dp-xhdpi-night")
+@Config(application = ScreenshotApplication::class, sdk = [35], qualifiers = "w360dp-h780dp-night-xhdpi")
 class AppScreenshots {
     @get:Rule val compose = createComposeRule()
 
