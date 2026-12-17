@@ -16,6 +16,13 @@ How to write an entry:
 
 ### New
 
+- Tablet and foldable layouts. On a wide screen held sideways, paged mode shows two
+  pages side by side like an open book (the cover stays on its own so the rest pair up
+  the way they were printed, and double-page art gets the whole screen). Pick when it
+  happens in Settings > Reader > "Two-page spreads". On tablets and open foldables the
+  library keeps your series list on the left and opens the picked series on the right,
+  series pages put their info beside the chapter list, and the tabs move to a rail at the
+  side.
 - Page bookmarks with notes. In the reader, tap the new bookmark-plus button to
   bookmark the page you're on and add a note if you like. Your bookmarked pages are listed
   on the series page under "Page bookmarks"; tap one to jump straight back to that page.
@@ -86,6 +93,9 @@ How to write an entry:
 
 ### Improved
 
+- New-chapter notifications are now one per series, with its cover and the new chapter
+  titles, bundled together. "Read now" opens the first new chapter, and "Mark read"
+  clears them without opening the app.
 - The reading-progress filters (In progress, Not started, Caught up) moved from the
   library tabs into the library menu, next to "Unread only".
 - After you check for new chapters and some arrive, the library switches to the New tab.

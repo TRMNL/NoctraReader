@@ -329,4 +329,24 @@ mod tests {
         db.sync_chapters(unread, &[ch("/2"), ch("/1")]).unwrap();
         assert!(db.new_chapters_to_download(unread, before).unwrap().is_empty(), "not started, so not downloaded");
     }
+
+    #[test]
+    fn new_unread_chapters_for_notifications() {
+        use noctra_plugin_api::ChapterEntry;
+        let db = Database::in_memory().unwrap();
+        let id = db.ensure_manga("src", &entry("/a")).unwrap();
+        let ch = |k: &str| ChapterEntry { key: k.into(), ..Default::default() };
+        let before = db.max_chapter_id(id).unwrap();
+        db.sync_chapters(id, &[ch("/1")]).unwrap();
+        assert!(db.new_unread_chapters(id, before).unwrap().is_empty(), "the first fetch is not news");
+
+        let before = db.max_chapter_id(id).unwrap();
+        db.sync_chapters(id, &[ch("/3"), ch("/2"), ch("/1")]).unwrap();
+        let fresh = db.new_unread_chapters(id, before).unwrap();
+        let keys: Vec<&str> = fresh.iter().map(|c| c.key.as_str()).collect();
+        assert_eq!(keys, ["/2", "/3"], "oldest new chapter first, even for unstarted series");
+        db.set_chapters_read(&[fresh[0].id], true).unwrap();
+        let keys: Vec<String> = db.new_unread_chapters(id, before).unwrap().into_iter().map(|c| c.key).collect();
+        assert_eq!(keys, ["/3"]);
+    }
 }

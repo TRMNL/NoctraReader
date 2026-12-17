@@ -44,6 +44,11 @@
             </intent-filter>
         </activity>
 
+        <!-- "Mark read" on new-chapter notifications. -->
+        <receiver
+            android:name=".feature.library.NotificationActionReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
