@@ -111,6 +111,31 @@ impl Database {
         })
     }
 
+    /// The highest chapter id of a series (0 when it has none). Chapters added
+    /// later get higher ids, so this marks where a sync starts.
+    pub fn max_chapter_id(&self, manga_id: i64) -> Result<i64> {
+        self.with(|c| {
+            Ok(c.query_row("SELECT COALESCE(MAX(id), 0) FROM chapters WHERE manga_id = ?1", [manga_id], |r| r.get(0))?)
+        })
+    }
+
+    /// Chapters added to a series after `after_id` that are new, unread and not yet
+    /// downloaded, newest last. Empty unless the user has read at least one chapter of
+    /// the series, so only series being read are auto-downloaded.
+    pub fn new_chapters_to_download(&self, manga_id: i64, after_id: i64) -> Result<Vec<Chapter>> {
+        self.with(|c| {
+            let mut stmt = c.prepare_cached(&format!(
+                "SELECT {CHAPTER_COLUMNS} FROM chapters
+                 WHERE manga_id = ?1 AND id > ?2 AND is_new = 1 AND read = 0 AND downloaded = 0
+                   AND EXISTS (SELECT 1 FROM chapters r WHERE r.manga_id = ?1 AND r.read = 1)
+                 ORDER BY source_order DESC"
+            ))?;
+            let rows =
+                stmt.query_map(params![manga_id, after_id], chapter_from_row)?.collect::<rusqlite::Result<_>>()?;
+            Ok(rows)
+        })
+    }
+
     pub fn set_chapters_read(&self, ids: &[i64], read: bool) -> Result<()> {
         self.set_chapters_read_with(ids, read, true)
     }

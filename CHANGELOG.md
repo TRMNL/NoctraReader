@@ -20,6 +20,10 @@ How to write an entry:
   read without leaving a trace: chapters you read aren't added to your history, your
   reading position isn't saved, and nothing is sent to MyAnimeList or AniList. A strip
   above the tabs reminds you while it's on.
+- Download new chapters automatically. Turn on Settings > Downloads > "Download new
+  chapters", and when a library update finds new chapters of a series you've started
+  reading, they download for offline reading. By default they wait for Wi-Fi; you can
+  allow mobile data too.
 - Library categories. Your library now has a tab for each category, starting with
   Reading, Plan to read and Completed. Long-press series to select them, then tap the
   folder button to put them in categories. A series can be in several. Add, rename,
