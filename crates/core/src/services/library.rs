@@ -4,6 +4,7 @@ use super::App;
 use crate::db::MigrationResult;
 use crate::error::Result;
 use crate::model::{LibraryUpdateResult, Manga, MangaCard};
+use crate::plugins::local::LOCAL_SOURCE_ID;
 use noctra_plugin_api::{ChapterEntry, Request};
 use std::sync::Arc;
 use tokio::sync::Semaphore;
@@ -44,8 +45,12 @@ impl App {
                     let chapters: Vec<ChapterEntry> = app.plugins.call(&source_id, Request::Chapters { key }).await?;
                     let before = app.db.max_chapter_id(manga_id)?;
                     let added = app.db.sync_chapters(manga_id, &chapters)?;
-                    let to_download =
-                        if added > 0 { app.db.new_chapters_to_download(manga_id, before)? } else { Vec::new() };
+                    // Local files are already on the phone: nothing to download.
+                    let to_download = if added > 0 && source_id != LOCAL_SOURCE_ID {
+                        app.db.new_chapters_to_download(manga_id, before)?
+                    } else {
+                        Vec::new()
+                    };
                     Ok::<_, crate::error::CoreError>((added, to_download))
                 }
                 .await;
