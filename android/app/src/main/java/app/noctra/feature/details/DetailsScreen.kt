@@ -18,9 +18,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import app.noctra.ui.components.DuplicateDialog
 import app.noctra.ui.components.statusBarSpace
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -48,6 +54,10 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -77,8 +87,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.noctra.core.Chapter
 import app.noctra.core.Manga
+import app.noctra.core.ForecastConfidence
 import app.noctra.core.MangaStatus
+import app.noctra.core.PageBookmark
+import app.noctra.core.ReleaseForecast
 import app.noctra.data.CoreImage
+import app.noctra.data.LOCAL_SOURCE_ID
 import app.noctra.feature.downloads.DownloadState
 import app.noctra.feature.library.CategoryPickerDialog
 import app.noctra.feature.tracking.TrackingSheet
@@ -98,6 +112,7 @@ fun DetailsScreen(
     mangaId: Long,
     onBack: () -> Unit,
     onRead: (Long) -> Unit,
+    onReadAt: (chapterId: Long, page: Int) -> Unit,
     onOpenWebView: (String) -> Unit,
     onMigrate: (mangaId: Long, title: String) -> Unit,
 ) {
@@ -105,6 +120,7 @@ fun DetailsScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val downloads by vm.downloads.collectAsStateWithLifecycle()
     var showTracking by rememberSaveable { mutableStateOf(false) }
+    var showPageBookmarks by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.loadLocal() }
     val list = rememberLazyListState()
     // The bar gets a background once the cover has scrolled away.
@@ -113,30 +129,37 @@ fun DetailsScreen(
     val banner = LocalThemeLayout.current.bannerDetails
     val data = state.data
     Scaffold(contentWindowInsets = WindowInsets(0)) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            // Tablets and open foldables: the series info on the left, its chapters on the right.
+            val wide = maxWidth >= TWO_COLUMN_WIDTH
             when {
                 data == null && state.error != null ->
                     ErrorState(state.error!!, onRetry = vm::refresh, onOpenWebView = onOpenWebView, modifier = Modifier.statusBarSpace().padding(top = 56.dp))
                 data == null -> LoadingState()
                 else -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
                     val chapters = if (state.newestFirst) data.chapters else data.chapters.asReversed()
-                    LazyColumn(Modifier.fillMaxSize(), state = list) {
-                        item(key = "hero") { if (banner) Hero(data.manga) else ClassicHeader(data.manga) }
-                        item(key = "actions") {
+                    // The series' info, above the chapters (or beside them on wide screens).
+                    val header: @Composable () -> Unit = {
+                        Column {
+                            if (banner) Hero(data.manga) else ClassicHeader(data.manga)
                             Actions(
                                 next = state.next,
                                 started = data.chapters.any { it.read || it.lastPage > 0u },
                                 onRead = onRead,
                                 onDownloadNext = vm::downloadNextUnread,
                                 onDownloadAll = { vm.download(data.chapters) },
+                                canDownload = data.manga.sourceId != LOCAL_SOURCE_ID,
                                 onTracking = { showTracking = true },
                             )
-                        }
-                        state.error?.let { error ->
-                            item(key = "error") {
+                            state.error?.let { error ->
                                 ErrorState(error, onRetry = vm::refresh, onOpenWebView = onOpenWebView, modifier = Modifier.heightIn(min = 260.dp))
                             }
+                            if (state.pageBookmarks.isNotEmpty()) {
+                                PageBookmarksRow(state.pageBookmarks, onClick = { showPageBookmarks = true })
+                            }
                         }
+                    }
+                    val chapterItems: LazyListScope.() -> Unit = {
                         item(key = "chapters-header") {
                             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("Chapters", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -149,10 +172,14 @@ fun DetailsScreen(
                                 IconButton(onClick = vm::toggleOrder) { Icon(Icons.Outlined.SwapVert, "Reverse order") }
                             }
                         }
+                        state.forecast?.let { forecast ->
+                            item(key = "forecast") { ForecastRow(forecast) }
+                        }
                         items(chapters, key = { it.id }) { chapter ->
                             ChapterRow(
                                 chapter = chapter,
                                 download = downloads[chapter.id],
+                                canDownload = data.manga.sourceId != LOCAL_SOURCE_ID,
                                 onClick = { onRead(chapter.id) },
                                 onDownload = { vm.download(listOf(chapter)) },
                                 onDeleteDownload = { vm.deleteDownloads(listOf(chapter)) },
@@ -163,11 +190,30 @@ fun DetailsScreen(
                         }
                         item(key = "end-space") { Spacer(Modifier.height(32.dp)) }
                     }
+                    if (wide) {
+                        Row(Modifier.fillMaxSize()) {
+                            Column(Modifier.weight(0.42f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                                header()
+                                Spacer(Modifier.height(32.dp))
+                            }
+                            LazyColumn(
+                                Modifier.weight(0.58f).fillMaxHeight().statusBarSpace().padding(top = 56.dp),
+                                state = list,
+                                content = chapterItems,
+                            )
+                        }
+                    } else {
+                        LazyColumn(Modifier.fillMaxSize(), state = list) {
+                            item(key = "header") { header() }
+                            chapterItems()
+                        }
+                    }
                 }
             }
             TopButtons(
                 manga = data?.manga,
-                solid = scrolled,
+                // Side by side, the chapters start below the bar, so it can stay clear.
+                solid = scrolled && !wide,
                 plain = !banner,
                 onBack = onBack,
                 onToggleLibrary = vm::toggleLibrary,
@@ -184,8 +230,24 @@ fun DetailsScreen(
         }
     }
 
+    if (showPageBookmarks && state.pageBookmarks.isNotEmpty()) {
+        PageBookmarksSheet(
+            bookmarks = state.pageBookmarks,
+            onOpen = { b -> showPageBookmarks = false; onReadAt(b.chapterId, b.page.toInt()) },
+            onDelete = vm::deletePageBookmark,
+            onDismiss = { showPageBookmarks = false },
+        )
+    }
     if (showTracking && data != null) {
         TrackingSheet(manga = data.manga, onDismiss = { showTracking = false })
+    }
+    state.duplicate?.let { existing ->
+        DuplicateDialog(
+            existing = existing,
+            onMigrate = vm::migrateHere,
+            onAddAnyway = vm::addToLibrary,
+            onDismiss = vm::dismissDuplicate,
+        )
     }
     if (state.pickingCategories && data?.manga?.inLibrary == true) {
         CategoryPickerDialog(
@@ -200,6 +262,9 @@ fun DetailsScreen(
 }
 
 /** Back, library and overflow buttons floating over the cover. */
+/** Wide enough for the series info and its chapters side by side. */
+private val TWO_COLUMN_WIDTH = 720.dp
+
 @Composable
 private fun TopButtons(
     manga: Manga?,
@@ -395,6 +460,7 @@ private fun Actions(
     onRead: (Long) -> Unit,
     onDownloadNext: (Int) -> Unit,
     onDownloadAll: () -> Unit,
+    canDownload: Boolean,
     onTracking: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -419,16 +485,19 @@ private fun Actions(
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
-        Spacer(Modifier.width(10.dp))
-        Box {
-            FilledTonalIconButton(onClick = { menu = true }, modifier = Modifier.size(52.dp), shape = MaterialTheme.shapes.medium) {
-                Icon(Icons.Outlined.Download, "Download")
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Next chapter") }, onClick = { menu = false; onDownloadNext(1) })
-                DropdownMenuItem(text = { Text("Next 5 chapters") }, onClick = { menu = false; onDownloadNext(5) })
-                DropdownMenuItem(text = { Text("All unread") }, onClick = { menu = false; onDownloadNext(Int.MAX_VALUE) })
-                DropdownMenuItem(text = { Text("Everything") }, onClick = { menu = false; onDownloadAll() })
+        // Local files are already on the phone: nothing to download.
+        if (canDownload) {
+            Spacer(Modifier.width(10.dp))
+            Box {
+                FilledTonalIconButton(onClick = { menu = true }, modifier = Modifier.size(52.dp), shape = MaterialTheme.shapes.medium) {
+                    Icon(Icons.Outlined.Download, "Download")
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Next chapter") }, onClick = { menu = false; onDownloadNext(1) })
+                    DropdownMenuItem(text = { Text("Next 5 chapters") }, onClick = { menu = false; onDownloadNext(5) })
+                    DropdownMenuItem(text = { Text("All unread") }, onClick = { menu = false; onDownloadNext(Int.MAX_VALUE) })
+                    DropdownMenuItem(text = { Text("Everything") }, onClick = { menu = false; onDownloadAll() })
+                }
             }
         }
         Spacer(Modifier.width(10.dp))
@@ -443,6 +512,7 @@ private fun Actions(
 private fun ChapterRow(
     chapter: Chapter,
     download: DownloadState?,
+    canDownload: Boolean,
     onClick: () -> Unit,
     onDownload: () -> Unit,
     onDeleteDownload: () -> Unit,
@@ -513,7 +583,7 @@ private fun ChapterRow(
                         download is DownloadState.Failed -> IconButton(onClick = onDownload) { Icon(Icons.Default.ErrorOutline, "Download failed, retry", tint = scheme.error) }
                         chapter.downloaded -> IconButton(onClick = { menu = true }) { Icon(Icons.Default.CheckCircle, "Downloaded", tint = scheme.primary) }
                         chapter.read -> Icon(Icons.Default.Check, "Read", tint = scheme.onSurfaceVariant)
-                        else -> IconButton(onClick = onDownload) { Icon(Icons.Outlined.Download, "Download", tint = scheme.onSurfaceVariant) }
+                        canDownload -> IconButton(onClick = onDownload) { Icon(Icons.Outlined.Download, "Download", tint = scheme.onSurfaceVariant) }
                     }
                 }
             }
@@ -525,7 +595,7 @@ private fun ChapterRow(
             DropdownMenuItem(text = { Text(if (chapter.bookmarked) "Remove bookmark" else "Bookmark") }, onClick = { onBookmark(); menu = false })
             if (chapter.downloaded) {
                 DropdownMenuItem(text = { Text("Delete download") }, onClick = { onDeleteDownload(); menu = false })
-            } else if (download == null) {
+            } else if (download == null && canDownload) {
                 DropdownMenuItem(text = { Text("Download") }, onClick = { onDownload(); menu = false })
             }
         }
@@ -538,4 +608,102 @@ private fun statusLabel(status: MangaStatus) = when (status) {
     MangaStatus.HIATUS -> "On hiatus"
     MangaStatus.CANCELLED -> "Cancelled"
     MangaStatus.UNKNOWN -> "Unknown status"
+}
+
+/** "Next chapter expected around …", from the series' release rhythm. */
+@Composable
+private fun ForecastRow(forecast: ReleaseForecast) {
+    val scheme = MaterialTheme.colorScheme
+    val day = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(forecast.expectedAt * 1000))
+    val every = forecast.intervalDays.let { d ->
+        when {
+            d < 1.5 -> "daily"
+            d in 6.5..7.5 -> "weekly"
+            d in 13.0..15.0 -> "every two weeks"
+            d in 27.0..32.0 -> "monthly"
+            d == Math.rint(d) -> "every ${d.toInt()} days"
+            else -> "every %.1f days".format(d)
+        }
+    }
+    val (title, detail) = when {
+        forecast.onBreak -> {
+            val weeks = ((System.currentTimeMillis() / 1000 - forecast.lastReleaseAt) / (7 * 86_400)).coerceAtLeast(1)
+            "Probably on a break" to "No new chapter for $weeks ${if (weeks == 1L) "week" else "weeks"}. It used to come out $every."
+        }
+        forecast.overdue -> "Next chapter is running late" to "It was due around $day. Chapters usually come out $every."
+        else -> {
+            val hedge = if (forecast.confidence == ForecastConfidence.LOW) "Roughly expected" else "Next chapter expected"
+            "$hedge around $day" to "Chapters usually come out $every."
+        }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(scheme.surfaceContainerHigh)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Schedule, null, tint = if (forecast.overdue) scheme.tertiary else scheme.primary)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** "Page bookmarks · 3", with the newest note as a preview. */
+@Composable
+private fun PageBookmarksRow(bookmarks: List<PageBookmark>, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val latest = bookmarks.maxBy { it.createdAt }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(scheme.surfaceContainerHigh)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.BookmarkAdded, null, tint = scheme.primary)
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text("Page bookmarks  ·  ${bookmarks.size}", style = MaterialTheme.typography.titleSmall)
+            Text(
+                latest.note.ifBlank { "${latest.chapterTitle}, page ${latest.page.toInt() + 1}" },
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PageBookmarksSheet(
+    bookmarks: List<PageBookmark>,
+    onOpen: (PageBookmark) -> Unit,
+    onDelete: (PageBookmark) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text("Page bookmarks", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
+        LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            items(bookmarks, key = { it.id }) { b ->
+                ListItem(
+                    headlineContent = { Text("${b.chapterTitle}  ·  page ${b.page.toInt() + 1}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = b.note.takeIf { it.isNotBlank() }?.let { note -> { Text(note, maxLines = 3, overflow = TextOverflow.Ellipsis) } },
+                    trailingContent = {
+                        IconButton(onClick = { onDelete(b) }) { Icon(Icons.Outlined.Delete, "Remove bookmark", tint = scheme.onSurfaceVariant) }
+                    },
+                    modifier = Modifier.clickable { onOpen(b) },
+                )
+            }
+        }
+    }
 }

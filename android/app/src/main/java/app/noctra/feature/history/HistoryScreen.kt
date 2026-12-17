@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -50,7 +51,7 @@ import kotlinx.coroutines.launch
 /** Recently read series, newest first, grouped by day. Tapping one resumes reading. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HistoryScreen(onOpenManga: (Long) -> Unit, onRead: (chapterId: Long) -> Unit) {
+fun HistoryScreen(onOpenManga: (Long) -> Unit, onRead: (chapterId: Long) -> Unit, onOpenStats: () -> Unit) {
     val core = appContainer().core
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -82,6 +83,7 @@ fun HistoryScreen(onOpenManga: (Long) -> Unit, onRead: (chapterId: Long) -> Unit
                 windowInsets = TopBarInsets,
                 title = { Text("History") },
                 actions = {
+                    IconButton(onClick = onOpenStats) { Icon(Icons.Outlined.Insights, "Reading stats") }
                     if ((items as? Loadable.Ready)?.value?.isNotEmpty() == true) {
                         IconButton(onClick = { confirmClear = true }) { Icon(Icons.Outlined.DeleteSweep, "Clear history") }
                     }

@@ -1,5 +1,6 @@
 package app.noctra.feature.browse
 
+import app.noctra.data.LOCAL_SOURCE_ID
 import app.noctra.ui.components.TopBarInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,7 @@ import app.noctra.core.FilterSelection
 import app.noctra.core.Listing
 import app.noctra.data.userMessage
 import app.noctra.ui.components.CoverGrid
+import app.noctra.ui.components.DuplicateDialog
 import app.noctra.ui.components.EmptyState
 import app.noctra.ui.components.ErrorState
 import app.noctra.ui.components.LoadingState
@@ -137,7 +139,8 @@ fun SourceScreen(
             if (!searchOpen || state.filters.isNotEmpty()) {
                 Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                     if (!searchOpen) {
-                        listOf(Listing.POPULAR to "Popular", Listing.LATEST to "Latest").forEach { (listing, label) ->
+                        val labels = if (sourceId == LOCAL_SOURCE_ID) "A–Z" to "Recently changed" else "Popular" to "Latest"
+                        listOf(Listing.POPULAR to labels.first, Listing.LATEST to labels.second).forEach { (listing, label) ->
                             FilterChip(
                                 selected = state.mode == BrowseMode.List(listing),
                                 onClick = { vm.setMode(BrowseMode.List(listing)) },
@@ -178,6 +181,8 @@ fun SourceScreen(
                     when {
                         appliedFilters.isNotEmpty() -> "Try other filters."
                         state.mode is BrowseMode.Search -> "Try a different title."
+                        sourceId == LOCAL_SOURCE_ID ->
+                            "Put each series in its own folder inside the chosen folder, with .cbz or .zip files or folders of images as chapters."
                         else -> "This source returned no titles."
                     },
                 )
@@ -210,5 +215,14 @@ fun SourceScreen(
                 }
             }
         }
+    }
+
+    state.duplicate?.let { pending ->
+        DuplicateDialog(
+            existing = pending.existing,
+            onMigrate = vm::migrateDuplicate,
+            onAddAnyway = vm::addDuplicateAnyway,
+            onDismiss = vm::dismissDuplicate,
+        )
     }
 }

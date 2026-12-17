@@ -42,7 +42,8 @@ impl ChapterState {
 }
 
 /// Chapters are matched by number when both sides have one, else by title.
-fn title_key(title: &str) -> String {
+/// Also used to spot the same series in the library under another source.
+pub(super) fn title_key(title: &str) -> String {
     title.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
@@ -133,6 +134,19 @@ fn migrate(tx: &Transaction<'_>, from: i64, to: i64, keep_old: bool) -> Result<M
         tx.execute("UPDATE chapters SET last_read_at = NULL WHERE manga_id = ?1 AND last_read_at = 0", [to])?;
     }
 
+    // Page bookmarks follow their chapter, matched the same way (number, else title).
+    tx.execute(
+        "INSERT OR IGNORE INTO page_bookmarks (chapter_id, page, note, created_at)
+         SELECT n.id, b.page, b.note, b.created_at
+         FROM page_bookmarks b
+         JOIN chapters o ON o.id = b.chapter_id
+         JOIN chapters n ON n.manga_id = ?2 AND (
+             (o.number IS NOT NULL AND n.number = o.number)
+             OR (o.number IS NULL AND n.number IS NULL AND lower(trim(n.title)) = lower(trim(o.title))))
+         WHERE o.manga_id = ?1",
+        params![from, to],
+    )?;
+
     // Tracker links. A link the new entry already has wins.
     out.tracks_moved = if keep_old {
         tx.execute(
@@ -162,6 +176,7 @@ fn migrate(tx: &Transaction<'_>, from: i64, to: i64, keep_old: bool) -> Result<M
         tx.execute("UPDATE manga SET in_library = 0, added_at = NULL WHERE id = ?1", [from])?;
         tx.execute("DELETE FROM manga_categories WHERE manga_id = ?1", [from])?;
         tx.execute("UPDATE chapters SET last_read_at = NULL WHERE manga_id = ?1", [from])?;
+        Database::move_stats(tx, from, to)?;
     }
     Ok(out)
 }
@@ -212,6 +227,7 @@ mod tests {
         db.set_progress(chapters[1].id, 7).unwrap();
         db.set_progress(chapters[0].id, 2).unwrap();
         db.set_bookmarked(chapters[3].id, true).unwrap();
+        db.save_page_bookmark(chapters[1].id, 4, "fight").unwrap();
         db.set_in_library(old, true).unwrap();
         db.save_track(&track(old, "anilist", 42)).unwrap();
 
@@ -247,6 +263,12 @@ mod tests {
         assert!(by_key["/n15"].read, "chapters before the last one read count as read");
         assert!(by_key["/n2"].read);
         assert!(!by_key["/n3"].read && by_key["/n3"].last_page == 7, "page position carried over");
+        let marks = db.page_bookmarks(new).unwrap();
+        assert_eq!(
+            (marks.len(), marks[0].chapter_id, marks[0].page),
+            (1, by_key["/n3"].id, 4),
+            "page bookmarks follow"
+        );
         assert!(!by_key["/n4"].read && by_key["/n4"].last_page == 0);
         assert_eq!(by_key["/nx"].last_page, 2, "unnumbered chapters match by title");
         assert_eq!(db.next_chapter(new).unwrap().unwrap().key, "/nx", "continue where the old source left off");

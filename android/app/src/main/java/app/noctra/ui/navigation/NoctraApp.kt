@@ -6,6 +6,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -53,9 +63,13 @@ import app.noctra.feature.browse.SourceScreen
 import app.noctra.feature.browse.BrowseScreen
 import app.noctra.feature.details.DetailsScreen
 import app.noctra.feature.history.HistoryScreen
-import app.noctra.feature.library.LibraryScreen
+import app.noctra.feature.library.UpdateNotifications
+import app.noctra.ui.components.WidthClass
+import app.noctra.ui.components.windowWidthClass
 import app.noctra.feature.reader.ReaderScreen
+import app.noctra.ui.theme.CoverColors
 import app.noctra.feature.settings.SettingsScreen
+import app.noctra.feature.stats.StatsScreen
 import app.noctra.feature.themes.ThemesScreen
 import app.noctra.feature.update.UpdatePrompt
 import app.noctra.feature.webview.WebViewScreen
@@ -84,17 +98,20 @@ fun NoctraApp(navController: NavHostController = rememberNavController()) {
     val destination = backStack?.destination
     val incognito by container.settings.incognito.flow.collectAsStateWithLifecycle()
     val showBar = TopLevel.entries.any { tab -> destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true }
+    // Wider windows (tablets, open foldables, phones on their side) get a rail at the side instead.
+    val rail = windowWidthClass() != WidthClass.Compact
+    val isSelected: (TopLevel) -> Boolean = { tab -> destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            AnimatedVisibility(showBar, enter = expandVertically(), exit = shrinkVertically()) {
+            AnimatedVisibility(showBar && !rail, enter = expandVertically(), exit = shrinkVertically()) {
                 Column {
                     IncognitoStrip(incognito)
                     NavigationBar {
                         TopLevel.entries.forEach { tab ->
-                            val selected = destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true
+                            val selected = isSelected(tab)
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = { navController.navigateTopLevel(tab.route) },
@@ -112,14 +129,72 @@ fun NoctraApp(navController: NavHostController = rememberNavController()) {
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding).consumeWindowInsets(padding)) {
-            NoctraNavHost(navController)
+        Row(Modifier.padding(padding).consumeWindowInsets(padding)) {
+            AnimatedVisibility(showBar && rail, enter = expandHorizontally(), exit = shrinkHorizontally()) {
+                NavigationRail(
+                    windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+                ) {
+                    Spacer(Modifier.weight(1f))
+                    TopLevel.entries.forEach { tab ->
+                        val selected = isSelected(tab)
+                        NavigationRailItem(
+                            selected = selected,
+                            onClick = { navController.navigateTopLevel(tab.route) },
+                            icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
+                            label = { Text(tab.label) },
+                            colors = NavigationRailItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            ),
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f)) {
+                    NoctraNavHost(navController)
+                    // After the NavHost, so its graph is set before the first navigate.
+                    OpenPendingRoute(navController)
+                }
+                if (rail) IncognitoStrip(incognito && showBar)
+            }
         }
     }
 
     // "What's new" after an update first; the update check waits until it is closed.
+    // A tap on a new-chapter notification opens the series, or its new chapter on top of it.
+    val notificationTarget by UpdateNotifications.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(notificationTarget) {
+        val target = notificationTarget ?: return@LaunchedEffect
+        UpdateNotifications.consume()
+        when (target) {
+            is UpdateNotifications.Target.Series -> navController.navigate(Route.Details(target.mangaId))
+            is UpdateNotifications.Target.Read -> {
+                navController.navigate(Route.Details(target.mangaId))
+                navController.navigate(Route.Reader(target.chapterId))
+            }
+        }
+    }
+
     val showingWhatsNew = WhatsNewPrompt(onOpenLog = { navController.navigate(Route.Changelog) })
     if (!showingWhatsNew) UpdatePrompt()
+}
+
+/** Opens the series or chapter a widget tap asked for, on top of the current screen. */
+@Composable
+private fun OpenPendingRoute(nav: NavHostController) {
+    val container = appContainer()
+    LaunchedEffect(Unit) {
+        container.pendingRoute.collect { route ->
+            if (route != null) {
+                container.pendingRoute.value = null
+                nav.navigate(route)
+            }
+        }
+    }
 }
 
 /** A slim reminder above the tabs while incognito mode is on. */
@@ -136,7 +211,7 @@ private fun IncognitoStrip(visible: Boolean) {
     }
 }
 
-private fun NavHostController.navigateTopLevel(route: Route) = navigate(route) {
+internal fun NavHostController.navigateTopLevel(route: Route) = navigate(route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
     launchSingleTop = true
     restoreState = true
@@ -154,10 +229,14 @@ private fun NoctraNavHost(nav: NavHostController) {
         popExitTransition = { fadeOut() + slideOutHorizontally { it / 12 } },
     ) {
         composable<Route.Library> {
-            LibraryScreen(onOpenManga = { nav.navigate(Route.Details(it)) }, onRead = { nav.navigate(Route.Reader(it)) }, onBrowse = { nav.navigateTopLevel(Route.Browse) })
+            LibraryRoute(nav)
         }
         composable<Route.History> {
-            HistoryScreen(onOpenManga = { nav.navigate(Route.Details(it)) }, onRead = { nav.navigate(Route.Reader(it)) })
+            HistoryScreen(
+                onOpenManga = { nav.navigate(Route.Details(it)) },
+                onRead = { nav.navigate(Route.Reader(it)) },
+                onOpenStats = { nav.navigate(Route.Stats) },
+            )
         }
         composable<Route.Browse> {
             BrowseScreen(
@@ -169,10 +248,15 @@ private fun NoctraNavHost(nav: NavHostController) {
             GlobalSearchScreen(onBack = nav::popBackStack, onOpenManga = { nav.navigate(Route.Details(it)) })
         }
         composable<Route.Settings> {
-            SettingsScreen(onOpenThemes = { nav.navigate(Route.Themes) }, onOpenChangelog = { nav.navigate(Route.Changelog) })
+            SettingsScreen(
+                onOpenThemes = { nav.navigate(Route.Themes) },
+                onOpenChangelog = { nav.navigate(Route.Changelog) },
+                onOpenStats = { nav.navigate(Route.Stats) },
+            )
         }
         composable<Route.Themes> { ThemesScreen(onBack = nav::popBackStack) }
         composable<Route.Changelog> { ChangelogScreen(onBack = nav::popBackStack) }
+        composable<Route.Stats> { StatsScreen(onBack = nav::popBackStack, onOpenManga = { nav.navigate(Route.Details(it)) }) }
 
         composable<Route.Source> { entry ->
             val route = entry.toRoute<Route.Source>()
@@ -185,13 +269,18 @@ private fun NoctraNavHost(nav: NavHostController) {
             )
         }
         composable<Route.Details> { entry ->
-            DetailsScreen(
-                mangaId = entry.toRoute<Route.Details>().mangaId,
-                onBack = nav::popBackStack,
-                onRead = { nav.navigate(Route.Reader(it)) },
-                onOpenWebView = openWebView,
-                onMigrate = { id, title -> nav.navigate(Route.Migrate(id, title)) },
-            )
+            val mangaId = entry.toRoute<Route.Details>().mangaId
+            // Accent colours follow the cover (Settings > Appearance > Cover colors).
+            CoverColors(mangaId) {
+                DetailsScreen(
+                    mangaId = mangaId,
+                    onBack = nav::popBackStack,
+                    onRead = { nav.navigate(Route.Reader(it)) },
+                    onReadAt = { chapterId, page -> nav.navigate(Route.Reader(chapterId, page)) },
+                    onOpenWebView = openWebView,
+                    onMigrate = { id, title -> nav.navigate(Route.Migrate(id, title)) },
+                )
+            }
         }
         composable<Route.Migrate> { entry ->
             val route = entry.toRoute<Route.Migrate>()
@@ -204,8 +293,10 @@ private fun NoctraNavHost(nav: NavHostController) {
             )
         }
         composable<Route.Reader> { entry ->
+            val route = entry.toRoute<Route.Reader>()
             ReaderScreen(
-                chapterId = entry.toRoute<Route.Reader>().chapterId,
+                chapterId = route.chapterId,
+                startAt = route.page,
                 onBack = nav::popBackStack,
                 onOpenChapter = { id ->
                     nav.navigate(Route.Reader(id)) { popUpTo<Route.Reader> { inclusive = true } }

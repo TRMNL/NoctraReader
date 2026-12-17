@@ -9,6 +9,7 @@ use crate::db::MigrationResult;
 use crate::error::Result;
 use crate::imaging;
 use crate::model::*;
+use crate::plugins::local::LocalStorage;
 use crate::services::{App, MangaWithChapters};
 use std::future::Future;
 use std::path::PathBuf;
@@ -127,6 +128,23 @@ impl NoctraCore {
         self.app.set_in_library(manga_id, in_library)
     }
 
+    /// Library entries that look like the same series as `manga_id` (same
+    /// title, usually from another source). Checked before adding it.
+    pub fn library_duplicates(&self, manga_id: i64) -> Result<Vec<LibraryDuplicate>> {
+        self.app.library_duplicates(manga_id)
+    }
+
+    /// Moves `from_manga_id` to `to_manga_id`, a series already opened (e.g.
+    /// the one whose page is showing), like `migrate_manga`.
+    pub async fn migrate_manga_into(
+        &self,
+        from_manga_id: i64,
+        to_manga_id: i64,
+        keep_old: bool,
+    ) -> Result<MigrationResult> {
+        self.run(move |app| async move { app.migrate_manga_into(from_manga_id, to_manga_id, keep_old).await }).await
+    }
+
     /// Library categories in the user's order.
     pub fn categories(&self) -> Result<Vec<Category>> {
         self.app.db.categories()
@@ -182,6 +200,32 @@ impl NoctraCore {
         self.app.db.next_chapter(manga_id)
     }
 
+    /// When the next chapter will probably come out, or `None` when there is
+    /// no reasonable guess (finished series, too few dated chapters, no rhythm).
+    pub fn release_forecast(&self, manga_id: i64) -> Result<Option<ReleaseForecast>> {
+        self.app.release_forecast(manga_id)
+    }
+
+    // -------------------------------------------------------- page bookmarks
+
+    /// Bookmarks a page (0-based), or changes the note of the bookmark already on it.
+    pub fn save_page_bookmark(&self, chapter_id: i64, page: u32, note: String) -> Result<PageBookmark> {
+        self.app.db.save_page_bookmark(chapter_id, page, &note)
+    }
+
+    pub fn delete_page_bookmark(&self, bookmark_id: i64) -> Result<()> {
+        self.app.db.delete_page_bookmark(bookmark_id)
+    }
+
+    /// A series' page bookmarks in reading order.
+    pub fn page_bookmarks(&self, manga_id: i64) -> Result<Vec<PageBookmark>> {
+        self.app.db.page_bookmarks(manga_id)
+    }
+
+    pub fn chapter_page_bookmarks(&self, chapter_id: i64) -> Result<Vec<PageBookmark>> {
+        self.app.db.chapter_page_bookmarks(chapter_id)
+    }
+
     // ---------------------------------------------------------------- reader
 
     pub fn chapter(&self, chapter_id: i64) -> Result<Chapter> {
@@ -204,6 +248,16 @@ impl NoctraCore {
     /// Margins to trim from an RGBA preview of a page (see [`crate::imaging::content_bounds`]).
     pub fn content_bounds(&self, rgba: Vec<u8>, width: u32, height: u32) -> Result<Option<PixelRect>> {
         imaging::content_bounds(&rgba, width, height)
+    }
+
+    /// The accent colour of a cover image (`0xAARRGGBB`), or `None` when the
+    /// cover has too little colour. Uses the cached image when there is one.
+    pub async fn cover_accent(&self, url: String, source_id: Option<String>) -> Result<Option<u32>> {
+        self.run(move |app| async move {
+            let bytes = app.image_bytes(&url, source_id.as_deref()).await?;
+            tokio::task::spawn_blocking(move || imaging::accent_color(&bytes)).await?
+        })
+        .await
     }
 
     pub async fn image_bytes(&self, url: String, source_id: Option<String>) -> Result<Vec<u8>> {
@@ -288,6 +342,22 @@ impl NoctraCore {
     /// Removes one series (or all, with None) from the history.
     pub fn clear_history(&self, manga_id: Option<i64>) -> Result<()> {
         self.app.db.clear_history(manga_id)
+    }
+
+    /// Records time spent in the reader on a chapter (capped per call), and
+    /// whether it was finished. Feeds the reading stats.
+    /// Nothing is recorded in incognito mode.
+    pub fn record_reading(&self, chapter_id: i64, seconds: u32, pages: u32, finished: bool) -> Result<()> {
+        if self.app.incognito() {
+            return Ok(());
+        }
+        self.app.db.record_reading(chapter_id, seconds, pages, finished)
+    }
+
+    /// Reading stats for `[from, to)` in Unix seconds; days are counted
+    /// `utc_offset_seconds` from UTC (the device's time zone).
+    pub fn reading_stats(&self, from: i64, to: i64, utc_offset_seconds: i32) -> Result<ReadingStats> {
+        self.app.db.reading_stats(from, to, utc_offset_seconds)
     }
 
     pub fn set_progress(&self, chapter_id: i64, page: u32) -> Result<()> {
@@ -388,6 +458,11 @@ impl NoctraCore {
     }
 
     /// Hands cookies from the WebView to the core (after an anti-bot check).
+    /// Gives the core the folder the user chose for the Local files source.
+    pub fn set_local_storage(&self, storage: Arc<dyn LocalStorage>) {
+        self.app.plugins.local.set_storage(storage);
+    }
+
     pub fn set_cookies(&self, url: String, cookie_header: String) -> Result<()> {
         self.app.set_cookies(&url, &cookie_header)
     }

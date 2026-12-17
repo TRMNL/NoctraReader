@@ -2,7 +2,6 @@ package app.noctra.data
 
 import app.noctra.core.NoctraCore
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +41,13 @@ enum class BackupInterval(val hours: Long, val label: String) {
 
 /** How a page fits the screen in paged mode. */
 enum class PageScale(val label: String) { FitScreen("Fit screen"), FitWidth("Fit width") }
+
+/** When paged mode shows two pages side by side. */
+enum class DoublePages(val label: String) {
+    Auto("On wide screens"),
+    On("Always"),
+    Off("Never"),
+}
 
 enum class ReaderBackground(val label: String) { Black("Black"), Gray("Gray"), White("White") }
 
@@ -95,7 +101,7 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
 
         fun set(value: T) {
             state.value = value
-            scope.launch(Dispatchers.IO) { runCatching { core.setSetting(key, value.toString()) } }
+            scope.launch(ioDispatcher) { runCatching { core.setSetting(key, value.toString()) } }
         }
     }
 
@@ -112,6 +118,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     val themeId = Pref("ui.theme_id", "noctra") { it }
     val dynamicColor = boolPref("ui.dynamic_color", false)
     val pureBlack = boolPref("ui.pure_black", false)
+    /** Tint series pages and the reader menu with the cover's colour. */
+    val coverColors = boolPref("ui.cover_colors", true)
 
     // Library
     val libraryDisplay = enumPref("library.display", LibraryDisplay.ComfortableGrid)
@@ -132,6 +140,10 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     // Reader
     val readerMode = enumPref("reader.mode", ReaderMode.Webtoon)
     val pageScale = enumPref("reader.page_scale", PageScale.FitScreen)
+    /** Two pages side by side in paged mode; Auto does it when the window is wide and in landscape. */
+    val doublePages = enumPref("reader.double_pages", DoublePages.Auto)
+    /** Shows the first page (the cover) on its own in two-page mode, so the pages after it pair up like the printed book. */
+    val coverAlone = boolPref("reader.cover_alone", true)
     val trimBorders = boolPref("reader.trim_borders", true)
     val keepScreenOn = boolPref("reader.keep_screen_on", true)
     val fullscreen = boolPref("reader.fullscreen", true)
@@ -159,7 +171,7 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     /** Remembers [mode] for one series; null goes back to the default mode. */
     fun setSeriesReaderMode(mangaId: Long, mode: ReaderMode?) {
         // An empty value means "use the default" (the core has no delete for settings).
-        scope.launch(Dispatchers.IO) { runCatching { core.setSetting(seriesModeKey(mangaId), mode?.name.orEmpty()) } }
+        scope.launch(ioDispatcher) { runCatching { core.setSetting(seriesModeKey(mangaId), mode?.name.orEmpty()) } }
     }
 
     private fun seriesModeKey(mangaId: Long) = "reader.mode.series.$mangaId"

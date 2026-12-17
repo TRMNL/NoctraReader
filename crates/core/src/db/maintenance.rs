@@ -19,7 +19,11 @@ impl Database {
                                      AND (ch.read = 1 OR ch.last_read_at IS NOT NULL OR ch.last_page > 0
                                           OR ch.downloaded = 1 OR ch.bookmarked = 1))
                    AND NOT EXISTS (SELECT 1 FROM tracks t WHERE t.manga_id = manga.id)
-                   AND NOT EXISTS (SELECT 1 FROM manga_categories mc WHERE mc.manga_id = manga.id)",
+                   AND NOT EXISTS (SELECT 1 FROM manga_categories mc WHERE mc.manga_id = manga.id)
+                   AND NOT EXISTS (SELECT 1 FROM reading_sessions rs WHERE rs.manga_id = manga.id)
+                   AND NOT EXISTS (SELECT 1 FROM chapter_reads cr WHERE cr.manga_id = manga.id)
+                   AND NOT EXISTS (SELECT 1 FROM page_bookmarks pb JOIN chapters ch ON ch.id = pb.chapter_id
+                                   WHERE ch.manga_id = manga.id)",
                 [],
             )?;
             // Reading modes kept for series that no longer exist.
@@ -58,10 +62,15 @@ mod tests {
                    (2, 's', 'lib', 'In library', 1),
                    (3, 's', 'read', 'Read once', 0),
                    (4, 's', 'tracked', 'Tracked', 0),
-                   (5, 's', 'dl', 'Downloaded', 0);
+                   (5, 's', 'dl', 'Downloaded', 0),
+                   (6, 's', 'pin', 'Page bookmark', 0),
+                   (7, 's', 'stats', 'Reading time', 0);
                  INSERT INTO chapters (manga_id, key, title, fetched_at) VALUES (1, 'c', 'c', 0), (2, 'c', 'c', 0);
                  INSERT INTO chapters (manga_id, key, title, fetched_at, last_read_at) VALUES (3, 'c', 'c', 0, 5);
                  INSERT INTO chapters (manga_id, key, title, fetched_at, downloaded) VALUES (5, 'c', 'c', 0, 1);
+                 INSERT INTO chapters (id, manga_id, key, title, fetched_at) VALUES (60, 6, 'c', 'c', 0);
+                 INSERT INTO page_bookmarks (chapter_id, page, created_at) VALUES (60, 3, 0);
+                 INSERT INTO reading_sessions (manga_id, started_at, seconds) VALUES (7, 0, 60);
                  INSERT INTO tracks (manga_id, service, remote_id, title, status) VALUES (4, 'mal', 1, 't', 'reading');
                  INSERT INTO kv (key, value) VALUES
                    ('reader.mode.series.1', 'Webtoon'), ('reader.mode.series.2', 'PagedLtr'), ('reader.mode', 'Webtoon');",
@@ -84,7 +93,7 @@ mod tests {
     fn clean_up_removes_only_series_that_were_just_browsed() {
         let db = seeded();
         assert_eq!(db.remove_unused_manga().unwrap(), 1);
-        assert_eq!(ids(&db), vec![2, 3, 4, 5]);
+        assert_eq!(ids(&db), vec![2, 3, 4, 5, 6, 7]);
         assert_eq!(db.get_setting("reader.mode.series.1").unwrap(), None);
         assert_eq!(db.get_setting("reader.mode.series.2").unwrap().as_deref(), Some("PagedLtr"));
         db.vacuum().unwrap();

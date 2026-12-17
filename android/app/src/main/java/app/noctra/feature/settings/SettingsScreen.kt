@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.DataSaverOn
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Storage
@@ -76,6 +77,7 @@ import app.noctra.core.TrackerAccount
 import app.noctra.data.BackupInterval
 import app.noctra.data.CoreImage
 import app.noctra.data.LibraryDisplay
+import app.noctra.data.DoublePages
 import app.noctra.data.ReaderBackground
 import app.noctra.data.ReaderMode
 import app.noctra.data.Settings
@@ -109,12 +111,12 @@ private enum class SettingsPage(val title: String, val summary: String, val icon
 
 /** The "More" tab: settings grouped into pages. */
 @Composable
-fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit) {
+fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit, onOpenStats: () -> Unit) {
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     BackHandler(enabled = page != null) { page = null }
     AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "settings") { current ->
         if (current == null) {
-            SettingsHome(onOpen = { page = it })
+            SettingsHome(onOpen = { page = it }, onOpenStats = onOpenStats)
         } else {
             SettingsPageScaffold(current.title, onBack = { page = null }) {
                 when (current) {
@@ -135,11 +137,17 @@ fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
+private fun SettingsHome(onOpen: (SettingsPage) -> Unit, onOpenStats: () -> Unit) {
     Scaffold(topBar = { TopAppBar(windowInsets = TopBarInsets, title = { Text("More") }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             IncognitoPref(icon = true)
             HorizontalDivider()
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.Insights, null, tint = MaterialTheme.colorScheme.primary) },
+                headlineContent = { Text("Reading stats") },
+                supportingContent = { Text("Chapters read, time spent, top series and your yearly recap") },
+                modifier = Modifier.clickable(onClick = onOpenStats),
+            )
             SettingsPage.entries.forEach { page ->
                 ListItem(
                     leadingContent = { Icon(page.icon, null, tint = MaterialTheme.colorScheme.primary) },
@@ -186,6 +194,7 @@ private fun AppearanceSettings(onOpenThemes: () -> Unit) {
         SwitchPref("Wallpaper colors", "Use Material You colors from your wallpaper", settings.dynamicColor)
     }
     SwitchPref("Pure black dark mode", "True black backgrounds, easier on OLED screens and battery", settings.pureBlack)
+    SwitchPref("Cover colors", "Series pages and the reader menu take their accent color from the cover", settings.coverColors)
 }
 
 @Composable
@@ -254,6 +263,8 @@ private fun ReaderSettings() {
     SectionHeader("Display")
     SwitchPref("Fullscreen", "Hide the status and navigation bars", settings.fullscreen)
     SwitchPref("Show page number", "Small counter at the bottom", settings.showPageNumber)
+    ChoicePref("Two-page spreads", settings.doublePages, DoublePages.entries) { it.label }
+    SwitchPref("Cover on its own", "In two-page mode, show the first page alone so the rest pair up like the book", settings.coverAlone)
     ChoicePref("Background color", settings.readerBackground, ReaderBackground.entries) { it.label }
     ChoicePref("Webtoon side padding", settings.webtoonSidePadding, listOf(0, 5, 10, 15, 20, 25)) {
         if (it == 0) "None" else "$it%"

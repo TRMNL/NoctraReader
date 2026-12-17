@@ -22,11 +22,13 @@ sealed interface Route {
     @Serializable data object GlobalSearch : Route
     @Serializable data object Themes : Route
     @Serializable data object Changelog : Route
+    @Serializable data object Stats : Route
     @Serializable data class Source(val sourceId: String, val name: String) : Route
     @Serializable data class Details(val mangaId: Long) : Route
     /** Picks another source for a series and moves it there. */
     @Serializable data class Migrate(val mangaId: Long, val title: String) : Route
-    @Serializable data class Reader(val chapterId: Long) : Route
+    /** [page] (0-based) opens at that page instead of the saved position; -1 resumes. */
+    @Serializable data class Reader(val chapterId: Long, val page: Int = -1) : Route
     @Serializable data class WebView(val url: String) : Route
 }
 

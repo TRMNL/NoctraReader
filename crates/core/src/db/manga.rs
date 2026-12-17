@@ -120,6 +120,23 @@ impl Database {
         })
     }
 
+    /// Other library entries that look like the same series as `manga_id`:
+    /// the same title, ignoring case, spaces and punctuation. Usually the
+    /// series added earlier from another source.
+    pub fn library_duplicates(&self, manga_id: i64) -> Result<Vec<Manga>> {
+        let key = super::migrate::title_key(&self.manga(manga_id)?.title);
+        if key.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.with(|c| {
+            let mut stmt = c.prepare_cached(&format!(
+                "SELECT {MANGA_COLUMNS} FROM manga WHERE in_library = 1 AND id != ?1 ORDER BY added_at, id"
+            ))?;
+            let all = stmt.query_map([manga_id], manga_from_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(all.into_iter().filter(|m| super::migrate::title_key(&m.title) == key).collect())
+        })
+    }
+
     /// Keys of library manga for `source_id`, for marking listing items.
     pub fn library_keys(&self, source_id: &str) -> Result<std::collections::HashSet<String>> {
         self.with(|c| {
@@ -197,6 +214,25 @@ impl Database {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn library_duplicates_match_title_across_sources() {
+        let db = Database::in_memory().unwrap();
+        let add = |src: &str, key: &str, title: &str| {
+            db.ensure_manga(src, &MangaEntry { key: key.into(), title: title.into(), cover_url: None }).unwrap()
+        };
+        let old = add("a", "/x", "Solo Leveling");
+        let other = add("a", "/y", "Something Else");
+        add("c", "/x", "solo leveling"); // same title, not in the library
+        let new = add("b", "/x", "Solo-Leveling ");
+        db.set_in_library(old, true).unwrap();
+        db.set_in_library(other, true).unwrap();
+
+        let dups: Vec<i64> = db.library_duplicates(new).unwrap().into_iter().map(|m| m.id).collect();
+        assert_eq!(dups, vec![old]);
+        // The entry itself is never its own duplicate.
+        assert!(db.library_duplicates(old).unwrap().is_empty());
+    }
 
     fn entry(key: &str) -> MangaEntry {
         MangaEntry { key: key.into(), title: format!("Title {key}"), cover_url: None }
@@ -292,5 +328,25 @@ mod tests {
         let before = db.max_chapter_id(unread).unwrap();
         db.sync_chapters(unread, &[ch("/2"), ch("/1")]).unwrap();
         assert!(db.new_chapters_to_download(unread, before).unwrap().is_empty(), "not started, so not downloaded");
+    }
+
+    #[test]
+    fn new_unread_chapters_for_notifications() {
+        use noctra_plugin_api::ChapterEntry;
+        let db = Database::in_memory().unwrap();
+        let id = db.ensure_manga("src", &entry("/a")).unwrap();
+        let ch = |k: &str| ChapterEntry { key: k.into(), ..Default::default() };
+        let before = db.max_chapter_id(id).unwrap();
+        db.sync_chapters(id, &[ch("/1")]).unwrap();
+        assert!(db.new_unread_chapters(id, before).unwrap().is_empty(), "the first fetch is not news");
+
+        let before = db.max_chapter_id(id).unwrap();
+        db.sync_chapters(id, &[ch("/3"), ch("/2"), ch("/1")]).unwrap();
+        let fresh = db.new_unread_chapters(id, before).unwrap();
+        let keys: Vec<&str> = fresh.iter().map(|c| c.key.as_str()).collect();
+        assert_eq!(keys, ["/2", "/3"], "oldest new chapter first, even for unstarted series");
+        db.set_chapters_read(&[fresh[0].id], true).unwrap();
+        let keys: Vec<String> = db.new_unread_chapters(id, before).unwrap().into_iter().map(|c| c.key).collect();
+        assert_eq!(keys, ["/3"]);
     }
 }

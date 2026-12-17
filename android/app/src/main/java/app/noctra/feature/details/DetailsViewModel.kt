@@ -5,10 +5,14 @@ import androidx.lifecycle.viewModelScope
 import app.noctra.AppContainer
 import app.noctra.core.Category
 import app.noctra.core.Chapter
+import app.noctra.core.LibraryDuplicate
 import app.noctra.core.MangaWithChapters
+import app.noctra.core.PageBookmark
+import app.noctra.core.ReleaseForecast
 import app.noctra.data.io
 import app.noctra.data.userMessage
 import app.noctra.feature.downloads.Downloads
+import app.noctra.ui.components.migratedMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -29,6 +33,12 @@ data class DetailsState(
     val mangaCategories: Set<Long> = emptySet(),
     /** Show the category picker (after adding to the library, or from the menu). */
     val pickingCategories: Boolean = false,
+    /** When the next chapter will probably come out, if there's a pattern to go on. */
+    val forecast: ReleaseForecast? = null,
+    /** Bookmarked pages, in reading order. */
+    val pageBookmarks: List<PageBookmark> = emptyList(),
+    /** The same series already in the library from another source, found when adding this one. */
+    val duplicate: LibraryDuplicate? = null,
 )
 
 class DetailsViewModel(private val container: AppContainer, val mangaId: Long) : ViewModel() {
@@ -53,6 +63,9 @@ class DetailsViewModel(private val container: AppContainer, val mangaId: Long) :
                 .onFailure { e -> _state.update { it.copy(error = e) } }
             runCatching { io { core.categories() to core.mangaCategories(mangaId).toSet() } }
                 .onSuccess { (all, mine) -> _state.update { it.copy(categories = all, mangaCategories = mine) } }
+            runCatching { io { core.pageBookmarks(mangaId) } }
+                .onSuccess { list -> _state.update { it.copy(pageBookmarks = list) } }
+            loadForecast()
         }
     }
 
@@ -64,17 +77,52 @@ class DetailsViewModel(private val container: AppContainer, val mangaId: Long) :
                 .onSuccess { data ->
                     val next = io { core.nextChapter(mangaId) }
                     _state.update { it.copy(data = data, next = next, refreshing = false) }
+                    loadForecast()
                 }
                 .onFailure { e -> _state.update { it.copy(refreshing = false, error = e) } }
         }
     }
 
-    fun toggleLibrary() = mutate {
-        val inLibrary = _state.value.data?.manga?.inLibrary ?: return@mutate
-        core.setInLibrary(mangaId, !inLibrary)
-        container.messages.show(if (inLibrary) "Removed from library" else "Added to library")
+    private suspend fun loadForecast() {
+        runCatching { io { core.releaseForecast(mangaId) } }
+            .onSuccess { forecast -> _state.update { it.copy(forecast = forecast) } }
+    }
+
+    fun toggleLibrary() {
+        val inLibrary = _state.value.data?.manga?.inLibrary ?: return
+        if (inLibrary) {
+            mutate {
+                core.setInLibrary(mangaId, false)
+                container.messages.show("Removed from library")
+            }
+            return
+        }
+        // Already in the library from another source? Offer to migrate instead.
+        viewModelScope.launch {
+            val duplicate = runCatching { io { core.libraryDuplicates(mangaId) } }.getOrNull()?.firstOrNull()
+            if (duplicate != null) _state.update { it.copy(duplicate = duplicate) } else addToLibrary()
+        }
+    }
+
+    /** Adds this series, even if it is in the library from another source. */
+    fun addToLibrary() = mutate {
+        _state.update { it.copy(duplicate = null) }
+        core.setInLibrary(mangaId, true)
+        container.messages.show("Added to library")
         // Newly added: offer to put it on a shelf straight away.
-        if (!inLibrary && core.categories().isNotEmpty()) _state.update { it.copy(pickingCategories = true) }
+        if (core.categories().isNotEmpty()) _state.update { it.copy(pickingCategories = true) }
+    }
+
+    fun dismissDuplicate() = _state.update { it.copy(duplicate = null) }
+
+    /** Moves the library entry found by [toggleLibrary] to this series. */
+    suspend fun migrateHere() {
+        val from = _state.value.duplicate ?: return
+        runCatching { core.migrateMangaInto(from.manga.id, mangaId, false) }
+            .onSuccess { container.messages.show(migratedMessage(it)) }
+            .onFailure { container.messages.show(it.userMessage()) }
+        _state.update { it.copy(duplicate = null) }
+        loadLocal()
     }
 
     fun showCategories(show: Boolean) = _state.update { it.copy(pickingCategories = show) }
@@ -123,6 +171,7 @@ class DetailsViewModel(private val container: AppContainer, val mangaId: Long) :
     fun setRead(chapters: List<Chapter>, read: Boolean) = mutate { core.setChaptersRead(chapters.map { it.id }, read) }
     fun markPreviousRead(chapter: Chapter) = mutate { core.markPreviousRead(chapter.id) }
     fun toggleBookmark(chapter: Chapter) = mutate { core.setBookmarked(chapter.id, !chapter.bookmarked) }
+    fun deletePageBookmark(bookmark: PageBookmark) = mutate { core.deletePageBookmark(bookmark.id) }
     fun toggleOrder() = _state.update { it.copy(newestFirst = !it.newestFirst) }
 
     /** Runs a local (database-only) change off the main thread, then re-reads state. */

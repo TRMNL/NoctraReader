@@ -16,6 +16,40 @@ How to write an entry:
 
 ### New
 
+- Home screen widget. Add the Noctra widget to your home screen to see the series you're
+  reading, with your chapter and page, and the series in your library that have new
+  chapters. Tap the series you're reading to jump straight back into the chapter, or tap a
+  series with new chapters to open its page. If you use the app lock, the widget keeps
+  what you're reading hidden.
+- Tablet and foldable layouts. On a wide screen held sideways, paged mode shows two
+  pages side by side like an open book (the cover stays on its own so the rest pair up
+  the way they were printed, and double-page art gets the whole screen). Pick when it
+  happens in Settings > Reader > "Two-page spreads". On tablets and open foldables the
+  library keeps your series list on the left and opens the picked series on the right,
+  series pages put their info beside the chapter list, and the tabs move to a rail at the
+  side.
+- Page bookmarks with notes. In the reader, tap the new bookmark-plus button to
+  bookmark the page you're on and add a note if you like. Your bookmarked pages are listed
+  on the series page under "Page bookmarks"; tap one to jump straight back to that page.
+  They're saved in backups and follow a series when you migrate it.
+- Cover colors. Each series page, and the reader menu while you read it, takes its
+  accent color from the series' cover, so every series feels a little different. It works
+  with any theme, leaves black-and-white covers alone, and can be turned off in
+  Settings > Appearance > "Cover colors".
+- Next chapter forecast. A series page now guesses when the next chapter will come out
+  ("Next chapter expected around 20 Dec 2026"), from how often chapters have come out
+  lately. It tells you when a chapter is running late, or when a series looks like it's
+  on a break.
+- Reading stats. See how many chapters you've read, how long you've spent reading, your
+  reading streaks and your most read series, for each year or for all time. Each year
+  gets a recap with your busiest month and top genres. Open it from the chart button in
+  History, or from More > Reading stats. Chapters you finished before this update count
+  too; reading time is counted from now on. Reading in incognito mode isn't counted.
+- Read manga stored on your phone. In Browse, tap Local files and choose a folder. Each
+  folder inside it is a series, and its .cbz or .zip files or folders of images are the
+  chapters. A .cbz or .zip file on its own is a one-chapter series. A cover.jpg in a
+  series folder becomes its cover, and a details.json (as Mihon writes it) fills in the
+  description, authors and genres. Local series work in your library like any other.
 - Automatic backups. In Settings > Data and storage, turn on "Automatic backups" and
   pick a folder (one synced to the cloud is a good choice). Noctra saves a backup there
   every day, or every 2 days or weekly if you prefer, and keeps the newest 5, or as many
@@ -38,6 +72,9 @@ How to write an entry:
 - Move a series to another source: open it, tap ⋮ > Migrate to another source and pick
   it from the search results. Your read chapters, reading position, history, tracking and categories
   come along, and you can keep the old one in your library too.
+- Adding a series that is already in your library from another source now warns you,
+  and offers to migrate it to the new source instead, keeping your read chapters,
+  history, tracking and categories. You can still add both if you want.
 - Series with chapters found by a library update get a "new" badge on their cover, and a
   New tab in the library lists them. A chapter stops counting as new once you read it.
   Turn the badge off under Settings > Library > New chapter badges.
@@ -73,6 +110,9 @@ How to write an entry:
 
 ### Improved
 
+- New-chapter notifications are now one per series, with its cover and the new chapter
+  titles, bundled together. "Read now" opens the first new chapter, and "Mark read"
+  clears them without opening the app.
 - The reading-progress filters (In progress, Not started, Caught up) moved from the
   library tabs into the library menu, next to "Unread only".
 - After you check for new chapters and some arrive, the library switches to the New tab.

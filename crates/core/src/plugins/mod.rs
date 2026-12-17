@@ -1,5 +1,7 @@
-//! Source plugins: WebAssembly modules fetched from repositories.
+//! Source plugins: WebAssembly modules fetched from repositories, plus the
+//! built-in source for manga files on the device.
 
+pub mod local;
 mod manager;
 pub mod mihon;
 pub mod repository;

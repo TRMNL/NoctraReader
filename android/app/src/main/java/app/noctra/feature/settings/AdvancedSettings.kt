@@ -245,8 +245,8 @@ internal fun AdvancedSettings() {
             title = { Text("Clean up database?") },
             text = {
                 Text(
-                    "Series you opened while browsing but never added, read, downloaded, tracked or put in a " +
-                        "category are removed. Your library and history are kept.",
+                    "Series you opened while browsing but never added, read, downloaded, tracked, bookmarked or put in a " +
+                        "category are removed. Your library, history and reading stats are kept.",
                 )
             },
             confirmButton = {

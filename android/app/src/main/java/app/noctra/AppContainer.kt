@@ -6,12 +6,15 @@ import android.webkit.WebView
 import app.noctra.core.CoreConfig
 import app.noctra.core.NoctraCore
 import app.noctra.data.DataSaver
+import app.noctra.data.LocalFolder
 import app.noctra.data.Settings
 import app.noctra.data.ThemeStore
 import app.noctra.data.UserMessages
 import app.noctra.data.WebViewFetcher
+import app.noctra.ui.navigation.Route
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Manual dependency container. Everything the UI needs hangs off this object,
@@ -31,6 +34,9 @@ class AppContainer(context: Context) {
      */
     private val userAgent: String = webViewUserAgent(context)
 
+    /** The folder chosen for the Local files source. */
+    val localFolder = LocalFolder(context)
+
     /** The Rust core. First access opens the database, so do it off the main thread. */
     val core: NoctraCore by lazy {
         NoctraCore(
@@ -48,7 +54,10 @@ class AppContainer(context: Context) {
                 // A custom one from Settings > Advanced replaces it in both.
                 userAgent = userAgent,
             ),
-        ).also { core -> core.setBrowserFetcher(WebViewFetcher(context) { core.userAgent() }) }
+        ).also { core ->
+            core.setBrowserFetcher(WebViewFetcher(context) { core.userAgent() })
+            core.setLocalStorage(localFolder)
+        }
     }
 
     val settings: Settings by lazy { Settings(core, scope) }
@@ -61,6 +70,9 @@ class AppContainer(context: Context) {
 
     /** App-wide snackbar messages. */
     val messages = UserMessages()
+
+    /** A screen to open once the app is showing (from a widget tap); cleared when opened. */
+    val pendingRoute = MutableStateFlow<Route?>(null)
 }
 
 /**
