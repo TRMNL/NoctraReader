@@ -16,6 +16,11 @@ How to write an entry:
 
 ### New
 
+- Read manga stored on your phone. In Browse, tap Local files and choose a folder. Each
+  folder inside it is a series, and its .cbz or .zip files or folders of images are the
+  chapters. A .cbz or .zip file on its own is a one-chapter series. A cover.jpg in a
+  series folder becomes its cover, and a details.json (as Mihon writes it) fills in the
+  description, authors and genres. Local series work in your library like any other.
 - Library categories. Your library now has a tab for each category, starting with
   Reading, Plan to read and Completed. Long-press series to select them, then tap the
   folder button to put them in categories. A series can be in several. Add, rename,
