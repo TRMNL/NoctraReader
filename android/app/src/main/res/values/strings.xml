@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Noctra</string>
     <string name="notification_channel_updates">Library updates</string>
+    <string name="widget_description">Continue reading and series with new chapters</string>
 </resources>
