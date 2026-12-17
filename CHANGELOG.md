@@ -20,6 +20,10 @@ How to write an entry:
   ("Next chapter expected around 20 Dec 2026"), from how often chapters have come out
   lately. It tells you when a chapter is running late, or when a series looks like it's
   on a break.
+- Automatic backups. In Settings > Data and storage, turn on "Automatic backups" and
+  pick a folder (one synced to the cloud is a good choice). Noctra saves a backup there
+  every day, or every 2 days or weekly if you prefer, and keeps the newest 5, or as many
+  as you choose. "Back up now" writes one straight away.
 - Incognito mode. Turn it on at the top of the More tab (or in Security and privacy) to
   read without leaving a trace: chapters you read aren't added to your history, your
   reading position isn't saved, and nothing is sent to MyAnimeList or AniList. A strip
