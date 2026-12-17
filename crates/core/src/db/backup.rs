@@ -278,14 +278,23 @@ impl Database {
 }
 
 /// Tracker tokens and one-time markers stay on the device they belong to.
+/// Settings that belong in a backup. Account data, one-time markers and the automatic
+/// backup settings (a folder only this device can open) stay where they are.
 pub fn is_portable_setting(key: &str) -> bool {
-    !(key.starts_with("mal.") || key.ends_with("_seeded"))
+    !(key.starts_with("mal.") || key.ends_with("_seeded") || key.starts_with("backup."))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use noctra_plugin_api::{ChapterEntry, MangaEntry};
+
+    #[test]
+    fn auto_backup_settings_stay_on_the_device() {
+        assert!(!is_portable_setting("backup.folder"));
+        assert!(!is_portable_setting("backup.auto_interval"));
+        assert!(is_portable_setting("reader.mode"));
+    }
 
     #[test]
     fn backup_round_trip_merges_without_losing_progress() {
