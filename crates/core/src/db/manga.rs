@@ -120,6 +120,23 @@ impl Database {
         })
     }
 
+    /// Other library entries that look like the same series as `manga_id`:
+    /// the same title, ignoring case, spaces and punctuation. Usually the
+    /// series added earlier from another source.
+    pub fn library_duplicates(&self, manga_id: i64) -> Result<Vec<Manga>> {
+        let key = super::migrate::title_key(&self.manga(manga_id)?.title);
+        if key.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.with(|c| {
+            let mut stmt = c.prepare_cached(&format!(
+                "SELECT {MANGA_COLUMNS} FROM manga WHERE in_library = 1 AND id != ?1 ORDER BY added_at, id"
+            ))?;
+            let all = stmt.query_map([manga_id], manga_from_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(all.into_iter().filter(|m| super::migrate::title_key(&m.title) == key).collect())
+        })
+    }
+
     /// Keys of library manga for `source_id`, for marking listing items.
     pub fn library_keys(&self, source_id: &str) -> Result<std::collections::HashSet<String>> {
         self.with(|c| {
@@ -197,6 +214,25 @@ impl Database {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn library_duplicates_match_title_across_sources() {
+        let db = Database::in_memory().unwrap();
+        let add = |src: &str, key: &str, title: &str| {
+            db.ensure_manga(src, &MangaEntry { key: key.into(), title: title.into(), cover_url: None }).unwrap()
+        };
+        let old = add("a", "/x", "Solo Leveling");
+        let other = add("a", "/y", "Something Else");
+        add("c", "/x", "solo leveling"); // same title, not in the library
+        let new = add("b", "/x", "Solo-Leveling ");
+        db.set_in_library(old, true).unwrap();
+        db.set_in_library(other, true).unwrap();
+
+        let dups: Vec<i64> = db.library_duplicates(new).unwrap().into_iter().map(|m| m.id).collect();
+        assert_eq!(dups, vec![old]);
+        // The entry itself is never its own duplicate.
+        assert!(db.library_duplicates(old).unwrap().is_empty());
+    }
 
     fn entry(key: &str) -> MangaEntry {
         MangaEntry { key: key.into(), title: format!("Title {key}"), cover_url: None }

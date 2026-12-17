@@ -48,6 +48,7 @@ import app.noctra.core.FilterSelection
 import app.noctra.core.Listing
 import app.noctra.data.userMessage
 import app.noctra.ui.components.CoverGrid
+import app.noctra.ui.components.DuplicateDialog
 import app.noctra.ui.components.EmptyState
 import app.noctra.ui.components.ErrorState
 import app.noctra.ui.components.LoadingState
@@ -210,5 +211,14 @@ fun SourceScreen(
                 }
             }
         }
+    }
+
+    state.duplicate?.let { pending ->
+        DuplicateDialog(
+            existing = pending.existing,
+            onMigrate = vm::migrateDuplicate,
+            onAddAnyway = vm::addDuplicateAnyway,
+            onDismiss = vm::dismissDuplicate,
+        )
     }
 }
