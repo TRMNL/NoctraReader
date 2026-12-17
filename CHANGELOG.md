@@ -16,6 +16,9 @@ How to write an entry:
 
 ### New
 
+- Move a series to another source: open it, tap ⋮ > Migrate to another source and pick
+  it from the search results. Your read chapters, reading position, history and tracking
+  come along, and you can keep the old one in your library too.
 - Series with chapters found by a library update get a "new" badge on their cover, and a
   New tab in the library lists them. A chapter stops counting as new once you read it.
   Turn the badge off under Settings > Library > New chapter badges.
