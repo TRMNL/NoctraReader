@@ -42,6 +42,9 @@ How to write an entry:
 - Move a series to another source: open it, tap ⋮ > Migrate to another source and pick
   it from the search results. Your read chapters, reading position, history, tracking and categories
   come along, and you can keep the old one in your library too.
+- Adding a series that is already in your library from another source now warns you,
+  and offers to migrate it to the new source instead, keeping your read chapters,
+  history, tracking and categories. You can still add both if you want.
 - Series with chapters found by a library update get a "new" badge on their cover, and a
   New tab in the library lists them. A chapter stops counting as new once you read it.
   Turn the badge off under Settings > Library > New chapter badges.
