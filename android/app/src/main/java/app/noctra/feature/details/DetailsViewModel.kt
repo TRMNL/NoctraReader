@@ -6,6 +6,7 @@ import app.noctra.AppContainer
 import app.noctra.core.Category
 import app.noctra.core.Chapter
 import app.noctra.core.MangaWithChapters
+import app.noctra.core.ReleaseForecast
 import app.noctra.data.io
 import app.noctra.data.userMessage
 import app.noctra.feature.downloads.Downloads
@@ -29,6 +30,8 @@ data class DetailsState(
     val mangaCategories: Set<Long> = emptySet(),
     /** Show the category picker (after adding to the library, or from the menu). */
     val pickingCategories: Boolean = false,
+    /** When the next chapter will probably come out, if there's a pattern to go on. */
+    val forecast: ReleaseForecast? = null,
 )
 
 class DetailsViewModel(private val container: AppContainer, val mangaId: Long) : ViewModel() {
@@ -53,6 +56,7 @@ class DetailsViewModel(private val container: AppContainer, val mangaId: Long) :
                 .onFailure { e -> _state.update { it.copy(error = e) } }
             runCatching { io { core.categories() to core.mangaCategories(mangaId).toSet() } }
                 .onSuccess { (all, mine) -> _state.update { it.copy(categories = all, mangaCategories = mine) } }
+            loadForecast()
         }
     }
 
@@ -64,9 +68,15 @@ class DetailsViewModel(private val container: AppContainer, val mangaId: Long) :
                 .onSuccess { data ->
                     val next = io { core.nextChapter(mangaId) }
                     _state.update { it.copy(data = data, next = next, refreshing = false) }
+                    loadForecast()
                 }
                 .onFailure { e -> _state.update { it.copy(refreshing = false, error = e) } }
         }
+    }
+
+    private suspend fun loadForecast() {
+        runCatching { io { core.releaseForecast(mangaId) } }
+            .onSuccess { forecast -> _state.update { it.copy(forecast = forecast) } }
     }
 
     fun toggleLibrary() = mutate {

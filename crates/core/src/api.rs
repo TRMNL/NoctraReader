@@ -182,6 +182,12 @@ impl NoctraCore {
         self.app.db.next_chapter(manga_id)
     }
 
+    /// When the next chapter will probably come out, or `None` when there is
+    /// no reasonable guess (finished series, too few dated chapters, no rhythm).
+    pub fn release_forecast(&self, manga_id: i64) -> Result<Option<ReleaseForecast>> {
+        self.app.release_forecast(manga_id)
+    }
+
     // ---------------------------------------------------------------- reader
 
     pub fn chapter(&self, chapter_id: i64) -> Result<Chapter> {

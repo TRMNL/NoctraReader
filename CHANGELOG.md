@@ -16,6 +16,10 @@ How to write an entry:
 
 ### New
 
+- Next chapter forecast. A series page now guesses when the next chapter will come out
+  ("Next chapter expected around 20 Dec 2026"), from how often chapters have come out
+  lately. It tells you when a chapter is running late, or when a series looks like it's
+  on a break.
 - Incognito mode. Turn it on at the top of the More tab (or in Security and privacy) to
   read without leaving a trace: chapters you read aren't added to your history, your
   reading position isn't saved, and nothing is sent to MyAnimeList or AniList. A strip
