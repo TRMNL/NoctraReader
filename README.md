@@ -1,172 +1,98 @@
-# Noctra
+<p align="center">
+  <img src="docs/images/banner.jpg" alt="Noctra, a fast, free manga reader for Android" width="100%">
+</p>
 
-A manga reader for Android, written mostly in Rust and C++. Sources are plugins that
-you install from a GitHub-hosted plugin repository. It also has a library with update
-checks, a fast tiled page renderer, MyAnimeList and AniList tracking, and an in-app updater that
-installs new GitHub releases.
+<p align="center">
+  <a href="https://github.com/TRMNL/NoctraReader/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/TRMNL/NoctraReader?style=flat-square&color=9B7BFF&label=download"></a>
+  <img alt="Android 8.0 or newer" src="https://img.shields.io/badge/Android-8.0%2B-7FD6C9?style=flat-square&logo=android&logoColor=white">
+  <img alt="Built with Rust and Kotlin" src="https://img.shields.io/badge/built%20with-Rust%20%2B%20Kotlin-C9BEFF?style=flat-square">
+</p>
 
-This repository is the app. The source plugins, such as Asura Scans, live in
-[TRMNL/NoctraReaderPlugins](https://github.com/TRMNL/NoctraReaderPlugins), which downloads `crates/plugin-sdk` from here as a
-git dependency. Keep this repository public so that works.
+<p align="center">
+  <b>Your manga library, beautifully dark.</b><br>
+  Read from hundreds of sites, keep your place everywhere, and make the app look the way you like.
+</p>
 
-## Architecture
+<p align="center">
+  <a href="https://github.com/TRMNL/NoctraReader/releases/latest"><b>⬇ Download the latest APK</b></a>
+  &nbsp;·&nbsp;
+  <a href="CHANGELOG.md">What's new</a>
+  &nbsp;·&nbsp;
+  <a href="docs/DEVELOPING.md">For developers</a>
+</p>
 
-```
-┌──────────────────────── Android app (Kotlin, Jetpack Compose) ────────────────────────┐
-│  Screens + ViewModels only: draws UI, hands work to the core, shows WebView/CustomTabs│
-└───────────────────────────────────────┬───────────────────────────────────────────────┘
-                                        │ UniFFI (generated Kotlin, suspend functions)
-┌───────────────────────────────────────▼───────────────────────────────────────────────┐
-│ noctra-core (Rust)                                                                     │
-│  services/   browse · library · reader       ← use cases, one file each               │
-│  plugins/    repository · manager · runtime  ← GitHub repos, install, wasmi sandbox   │
-│  tracker/    MyAnimeList (OAuth2 PKCE), AniList (implicit grant), auto-sync           │
-│  updater     GitHub Releases → APK download                                           │
-│  net/        HTTP client, cookies (Cloudflare hand-off), disk image cache             │
-│  db/         SQLite with versioned migrations                                         │
-│  imaging     decode → trim → resize → tile, using ▼                                   │
-└───────────────┬────────────────────────────────────────────┬──────────────────────────┘
-                │                                            │
-   ┌────────────▼────────────┐                  ┌────────────▼─────────────┐
-   │ imgproc (C++17 kernels) │                  │ plugins (.wasm, sandboxed)│
-   │ margin detection, box/  │                  │ built with plugin-sdk,    │
-   │ bilinear resize, alpha  │                  │ (NoctraReaderPlugins)     │
-   └─────────────────────────┘                  └───────────────────────────┘
-```
+---
 
-| Path | What it is |
-|---|---|
-| `crates/plugin-api` | Data types and JSON ABI shared by the app and plugins. |
-| `crates/plugin-sdk` | What plugin authors use: the `Source` trait, an HTTP client, and HTML and text helpers. |
-| `crates/imgproc` | C++ image kernels behind a small, safe Rust API. |
-| `crates/core` | Everything the app does, exposed to Kotlin through `api.rs`. |
-| `crates/uniffi-bindgen` | Generates the Kotlin bindings. |
-| `android/` | The Kotlin UI. Gradle builds the Rust core with cargo-ndk. |
+<p align="center">
+  <img src="docs/images/screenshots/library.jpg" alt="Library with a Continue reading card, in the Ember theme" width="30%">
+  &nbsp;
+  <img src="docs/images/screenshots/browse.jpg" alt="Browsing popular series from a source" width="30%">
+  &nbsp;
+  <img src="docs/images/screenshots/app-stats.png" alt="Reading stats with a yearly recap" width="30%">
+</p>
+<p align="center">
+  <img src="docs/images/screenshots/app-library.png" alt="Library with category tabs and new-chapter badges" width="30%">
+  &nbsp;
+  <img src="docs/images/screenshots/app-history.png" alt="Reading history by day, in the Sakura theme" width="30%">
+  &nbsp;
+  <img src="docs/images/screenshots/app-themes.png" alt="Theme picker with the Abyss theme applied" width="30%">
+</p>
+<p align="center"><sub>Top row: real screenshots. Bottom row and stats: drawn from the app's own screens with an invented sample library.</sub></p>
 
-Plugins run in a WebAssembly interpreter with a fuel budget and a memory cap. They can
-only make HTTP requests through the host. Plugins ship as `.wasm`, not native code, so
-one build runs on every device and every ABI.
+## Why Noctra
 
-## First-time setup
+📚 **A library that keeps up with you.** Sort series into your own categories, get new
+chapters checked in the background (every 6 hours up to weekly, Wi-Fi only if you want) with a
+notification for each series, and pick up right where you left off from the *Continue reading*
+card or the home screen widget. Noctra even predicts when the next chapter will come out.
 
-1. **GitHub account.** `android/gradle.properties` points at `TRMNL/NoctraReader` (app updates)
-   and `TRMNL/NoctraReaderPlugins` (plugins). If you fork the project, change these to your
-   own account. Release builds in CI fill both in from the account that owns the
-   repository anyway, so only local builds read them.
-2. **MyAnimeList (optional).** Create a client at <https://myanimelist.net/apiconfig>.
-   Choose the *Android* app type and set the redirect URL to `noctra://mal-auth`.
-   Save the Client ID as the `MAL_CLIENT_ID` repository secret, or put it in
-   `noctra.malClientId` for local builds.
-   **AniList (optional)** works the same way: create a client at
-   <https://anilist.co/settings/developer> with the redirect URL `noctra://anilist-auth`,
-   and save its numeric Client ID as `ANILIST_CLIENT_ID` or `noctra.anilistClientId`.
-3. **Signing key for releases.** The updater can only install a new version if it is
-   signed with the same key as the installed one, so create the key once and keep it safe:
-   ```
-   keytool -genkeypair -v -keystore noctra.jks -keyalg RSA -keysize 4096 -validity 36500 -alias noctra
-   ```
-   Then add these repository secrets: `NOCTRA_KEYSTORE_BASE64` (the output of
-   `base64 -w0 noctra.jks`), `NOCTRA_KEYSTORE_PASSWORD`, `NOCTRA_KEY_ALIAS`, and
-   `NOCTRA_KEY_PASSWORD`.
+⚡ **A reader that feels instant.** Pages are decoded and tiled by a native engine, so even
+long webtoon strips scroll smoothly. Noctra loads ahead and preloads the next chapter before
+you reach the end. Paged or webtoon, left-to-right or right-to-left, tap zones, volume keys
+and fit to width are all there. Bookmark a page with a note to find it again, and on tablets
+and foldables, read two pages side by side.
 
-## Building
+🧩 **Hundreds of sites, safely.** Sources are small plugins you install from inside the app.
+Add a Mihon or Tachiyomi extension list such as Keiyoushi's, and around 220 of its sites
+install and read right in Noctra. Plugins run in a locked-down sandbox, so a source can
+fetch pages and nothing else.
 
-Rust only (core and C++ kernels):
+🎨 **Make it yours.** Pick a theme or download more from the theme store, with live previews.
+Themes can change the layout too, from a classic grid to a big spotlight cover. Pure black
+dark mode is one switch away, and each series page can take its colours from its cover.
 
-```
-cargo test --workspace
-```
+📥 **Read offline.** Download a chapter, the next five, or everything unread, with Wi-Fi only
+and delete-after-reading options. New chapters can download on their own. Already have files?
+Open your own CBZ, CBR, EPUB and image folders.
 
-The plugins are built and tested in NoctraReaderPlugins.
+📊 **See your reading.** Reading stats show chapters, time, streaks and your top series and
+genres, with a yearly recap.
 
-The Android app needs the Android SDK, an NDK, and JDK 17:
+🔄 **Tracking built in.** Sync your progress to MyAnimeList and AniList as you read.
 
-```
-rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-cargo install cargo-ndk
-cd android && gradle :app:assembleDebug        # or open android/ in Android Studio
-```
+🔒 **Private by design.** Incognito mode, app lock with your fingerprint, content hidden from
+recents and screenshots, and automatic backups that never include your account sign-ins.
 
-Gradle runs `cargo ndk` and the UniFFI generator on its own, so a change to the Rust code
-is picked up by the next Gradle build.
+🆕 **Always improving.** Noctra updates itself from GitHub and shows what's new after every
+update. Want features early? Turn on *Settings → About → Nightly builds*.
 
-Kotlin unit tests (view models, settings, the update log) run on the JVM, with the Rust
-core replaced by `FakeCore` in `app/src/test/.../testing`:
+## Get started
 
-```
-cd android && gradle :app:testDebugUnitTest
-```
+1. Download the `universal` APK (for example `noctra-0.3.5-universal.apk`) from the
+   [latest release](https://github.com/TRMNL/NoctraReader/releases/latest) and open it on
+   your phone. Android may ask you to allow installs from your browser or file manager.
+2. Open **Browse → Plugins** and install the sources you like. To add a Mihon extension
+   list, tap the repositories button at the top and paste its link, for example `github.com/keiyoushi/extensions`.
+3. Search for a series, tap **Add to library**, and start reading.
 
-To test a view model, build it with `TestApp(scope = backgroundScope)` inside `runTest`,
-and add the core calls it makes to `FakeCore`. `MainDispatcherRule` runs the main thread
-and background core calls on the test's dispatcher, so `advanceUntilIdle()` waits for both.
+Noctra needs Android 8.0 or newer. Future updates install from inside the app.
 
-## CI and releases
+## Make it better
 
-| Workflow | Trigger | Does |
-|---|---|---|
-| `ci.yml` | Push or PR | Update log entry; fmt, clippy, and Rust tests; debug APK; Kotlin unit tests |
-| `release.yml` | A `vX.Y.Z` tag | Signed release APKs (per ABI plus universal) on a GitHub Release, with notes from `CHANGELOG.md` |
-| `nightly.yml` | Nightly, and every push to `nightly` | Merges `main` into the `nightly` branch and publishes it as a prerelease `vX.Y.Z-nightly.N` |
+- **Write a source plugin:** see [NoctraReaderPlugins](https://github.com/TRMNL/NoctraReaderPlugins).
+- **Design a theme:** see [Noctra-Themes](https://github.com/TRMNL/Noctra-Themes).
+- **Build the app or change it:** see [docs/DEVELOPING.md](docs/DEVELOPING.md) for the
+  architecture, setup (including MyAnimeList and AniList client IDs), building and releases.
+- **Found a bug?** [Open an issue](https://github.com/TRMNL/NoctraReader/issues/new).
 
-**To ship a version**:
-
-1. Add a `## X.Y.Z — YYYY-MM-DD` section to [`CHANGELOG.md`](CHANGELOG.md) with what's
-   new, improved or fixed, and set `noctra.version` in `android/gradle.properties` to
-   the same version. The app shows that section as "What's new" after it updates, and
-   lists every version under *More → About → Update log*. CI fails if the version in
-   `gradle.properties` has no section, and the release workflow refuses a tag without one.
-2. Push a tag. The app's version comes from the tag:
-
-```
-git tag v0.2.0 && git push origin v0.2.0
-```
-
-Installed apps check the Releases page at launch (at most every 12 hours) or from
-Settings. They download the `universal` APK and hand it to the system installer.
-
-**Nightly builds.** New features go to the `nightly` branch first: open the feature's
-PR against `nightly`, with its `## Unreleased` lines in `CHANGELOG.md` as usual. Every
-merge there, and a run each night at 02:00 Perth time when something changed, publishes a
-signed prerelease named one patch above the newest release (`0.3.6-nightly.12`). The
-build's "What's new" is the branch's `## Unreleased` section. Apps with *Settings →
-About → Nightly builds* turned on update to these; nobody else sees them. When a feature
-works, open a second PR from the same feature branch to `main`. Nightly users move back
-to normal releases when they turn the switch off and the next release ships. Only the
-five newest nightlies are kept.
-
-**Plugin repository.** Out of the box the app adds
-`https://raw.githubusercontent.com/TRMNL/NoctraReaderPlugins/repo/index.json`, which
-NoctraReaderPlugins publishes. Users can add any other repository from
-*Browse → Plugins → Repositories*, either with a full URL or with `owner/repo` shorthand.
-To write a plugin, see `PLUGINS.md` in NoctraReaderPlugins.
-
-**Mihon extension lists.** The same dialog accepts a Mihon or Tachiyomi extension list,
-such as `github.com/keiyoushi/extensions` (Keiyoushi's `index.json`, or a classic
-`index.min.json`). Noctra never runs those extensions: they are Android code outside the
-sandbox. It lists every site on them, and a site built on a theme that a *template plugin*
-reads (Madara, MangaThemesia) installs as a copy of that template, which gets the site's
-address and settings from the host (`noctra_plugin_sdk::site()`). NoctraReaderPlugins
-publishes the templates under `templates` in its index, and `sites/keiyoushi.json` says
-which Keiyoushi extensions they read. Every other site opens in the browser.
-
-**SDK changes.** After you push a change to `crates/plugin-sdk` or `crates/plugin-api`,
-run `cargo update` in NoctraReaderPlugins and push there. Plugins are then rebuilt and
-checked against the new SDK.
-
-## Where to change things
-
-- **Add a screen:** add a route in `ui/navigation/Routes.kt` and a `feature/<name>/`
-  package with a ViewModel and a Screen.
-- **Add a theme:** themes live in [TRMNL/Noctra-Themes](https://github.com/TRMNL/Noctra-Themes)
-  (format in its README). Bundled themes are in `android/app/src/main/assets/themes/`; a core
-  test checks them against the same rules as downloaded ones.
-- **Add a setting:** add a `Pref` in `android/.../data/Settings.kt` and a row on its page in
-  `feature/settings/SettingsScreen.kt`; read it with `settings.<name>.flow` where it applies.
-- **Add a core feature:** add a use case in `crates/core/src/services/`, then a thin method
-  in `api.rs`. The Kotlin binding is regenerated on the next build.
-- **Change the database schema:** add a migration at the end of
-  `crates/core/src/db/migrations.rs`. Never edit a migration that has already shipped.
-- **Add a tracker:** implement it next to `tracker/mal.rs` and register it in `tracker/mod.rs`.
-- **Change the plugin ABI in a breaking way:** bump `ABI_VERSION` in `plugin-api`. The app
-  refuses plugins built for a different ABI, and the catalog hides them.
+<sub>Noctra doesn't host any content. What you read comes from the sources you choose to install.</sub>

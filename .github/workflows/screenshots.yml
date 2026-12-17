@@ -1,0 +1,70 @@
+name: Screenshots
+
+# Draws the README's app screenshots (real screens, sample library) and commits them to
+# the pull request's branch. Runs when the screenshot tests change, or by hand.
+on:
+  pull_request:
+    paths:
+      - android/app/src/test/java/app/noctra/screenshots/**
+      - .github/workflows/screenshots.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: screenshots-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    name: Draw screenshots
+    runs-on: ubuntu-latest
+    # Only pull requests from this repository: forks can't push back.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - uses: ./.github/actions/setup-android-rust
+      - name: Draw
+        id: draw
+        working-directory: android
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          set -o pipefail
+          gradle :app:testDebugUnitTest --tests 'app.noctra.screenshots.*' -Pnoctra.screenshots=true \
+            --console=plain 2>&1 | tee "$RUNNER_TEMP/test.log"
+      - name: Show failures on the run page
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          shown = 0
+          for path in sorted(glob.glob("android/app/build/test-results/**/*.xml", recursive=True)):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  problem = case.find("failure")
+                  if problem is None:
+                      problem = case.find("error")
+                  if problem is None or shown >= 10:
+                      continue
+                  shown += 1
+                  text = (problem.get("message") or "") + "\n" + "\n".join((problem.text or "").splitlines()[:25])
+                  text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+                  print(f"::error title={case.get('name')}::{text}")
+          if not shown:
+              log = open(os.environ["RUNNER_TEMP"] + "/test.log", errors="replace").read().splitlines()
+              lines = [l for l in log if l.startswith("e: ") or "What went wrong" in l or "Could not" in l][:30] or log[-40:]
+              text = "%0A".join(l.replace("%", "%25").replace("file://" + os.environ["GITHUB_WORKSPACE"] + "/", "") for l in lines)
+              print(f"::error title=Screenshots::{text}")
+          PY
+      - name: Commit the screenshots
+        if: always() && steps.draw.outcome != 'skipped'
+        run: |
+          git add docs/images/screenshots/app-*.png 2>/dev/null || true
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update README screenshots"
+          git push
