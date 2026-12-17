@@ -5,6 +5,7 @@
 //! Synchronous methods only touch the local database: they are fast, but
 //! the app still calls them off the main thread.
 
+use crate::db::MigrationResult;
 use crate::error::Result;
 use crate::imaging;
 use crate::model::*;
@@ -88,6 +89,22 @@ impl NoctraCore {
         self.run(move |app| async move { app.search(&source_id, &query, page).await }).await
     }
 
+    /// A search with filter choices; an empty query lists what the filters match.
+    pub async fn filtered_search(
+        &self,
+        source_id: String,
+        query: String,
+        filters: Vec<FilterSelection>,
+        page: u32,
+    ) -> Result<MangaCardPage> {
+        self.run(move |app| async move { app.filtered_search(&source_id, &query, &filters, page).await }).await
+    }
+
+    /// The search filters a source offers; empty when it has none.
+    pub async fn source_filters(&self, source_id: String) -> Result<Vec<SourceFilter>> {
+        self.run(move |app| async move { app.source_filters(&source_id).await }).await
+    }
+
     pub fn open_manga(&self, card: MangaCard) -> Result<Manga> {
         self.app.open_manga(&card)
     }
@@ -141,6 +158,17 @@ impl NoctraCore {
     /// Puts each series in exactly these categories (none when empty).
     pub fn set_manga_categories(&self, manga_ids: Vec<i64>, category_ids: Vec<i64>) -> Result<()> {
         self.app.db.set_manga_categories(&manga_ids, &category_ids)
+    }
+
+    /// Moves a series to `target` on another source, keeping reading progress,
+    /// history and tracking. `keep_old` leaves the old entry in the library.
+    pub async fn migrate_manga(
+        &self,
+        from_manga_id: i64,
+        target: MangaCard,
+        keep_old: bool,
+    ) -> Result<MigrationResult> {
+        self.run(move |app| async move { app.migrate_manga(from_manga_id, &target, keep_old).await }).await
     }
 
     /// Checks the library for new chapters. With `skip_completed`, series their source
@@ -331,9 +359,10 @@ impl NoctraCore {
 
     // ---------------------------------------------------------------- app updates
 
-    pub async fn check_for_update(&self) -> Result<Option<UpdateInfo>> {
-        self.run(|app| async move {
-            crate::updater::check(&app.http, &app.config.update_repo, &app.config.app_version).await
+    /// `nightly`: also offer nightly builds (prereleases), from Settings > About.
+    pub async fn check_for_update(&self, nightly: bool) -> Result<Option<UpdateInfo>> {
+        self.run(move |app| async move {
+            crate::updater::check(&app.http, &app.config.update_repo, &app.config.app_version, nightly).await
         })
         .await
     }

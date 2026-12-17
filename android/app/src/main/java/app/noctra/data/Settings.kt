@@ -129,6 +129,10 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
 
     private fun seriesModeKey(mangaId: Long) = "reader.mode.series.$mangaId"
 
+    // Browse
+    /** The language last picked in the plugin list; empty for all languages. */
+    val pluginLanguage = Pref("browse.plugin_language", "") { it }
+
     // Downloads
     val downloadOnlyOnWifi = boolPref("downloads.wifi_only", false)
     val deleteAfterReading = boolPref("downloads.delete_after_reading", false)
@@ -139,6 +143,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
 
     // App
     val checkAppUpdates = boolPref("app.check_updates", true)
+    /** Also offer nightly builds (features being tried before they reach a release). */
+    val nightlyBuilds = boolPref("app.nightly_builds", false)
     /** The newest version whose "What's new" the user has seen; empty before the first launch that records it. */
     val lastSeenVersion = Pref("app.last_seen_version", "") { it }
 }

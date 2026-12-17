@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.noctra.core.FilterSelection
 import app.noctra.core.Listing
 import app.noctra.data.userMessage
 import app.noctra.ui.components.CoverGrid
@@ -69,6 +71,15 @@ fun SourceScreen(
     val scope = rememberCoroutineScope()
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var filtersOpen by remember { mutableStateOf(false) }
+    val appliedFilters = (state.mode as? BrowseMode.Search)?.filters.orEmpty()
+    // Filters and text search combine; with neither, the source's popular list shows.
+    fun runSearch(text: String, filters: List<FilterSelection>) {
+        vm.setMode(
+            if (text.isBlank() && filters.isEmpty()) BrowseMode.List(Listing.POPULAR)
+            else BrowseMode.Search(text.trim(), filters),
+        )
+    }
     val grid = rememberLazyGridState()
 
     // Infinite scroll: fetch the next page when the last rows come into view.
@@ -94,7 +105,7 @@ fun SourceScreen(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = {
-                                if (query.isNotBlank()) vm.setMode(BrowseMode.Search(query.trim()))
+                                if (query.isNotBlank() || appliedFilters.isNotEmpty()) runSearch(query, appliedFilters)
                             }),
                             colors = TextFieldDefaults.colors(
                                 focusedContainerColor = Color.Transparent,
@@ -123,16 +134,37 @@ fun SourceScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (!searchOpen) {
+            if (!searchOpen || state.filters.isNotEmpty()) {
                 Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                    listOf(Listing.POPULAR to "Popular", Listing.LATEST to "Latest").forEach { (listing, label) ->
+                    if (!searchOpen) {
+                        listOf(Listing.POPULAR to "Popular", Listing.LATEST to "Latest").forEach { (listing, label) ->
+                            FilterChip(
+                                selected = state.mode == BrowseMode.List(listing),
+                                onClick = { vm.setMode(BrowseMode.List(listing)) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    if (state.filters.isNotEmpty()) {
                         FilterChip(
-                            selected = state.mode == BrowseMode.List(listing),
-                            onClick = { vm.setMode(BrowseMode.List(listing)) },
-                            label = { Text(label) },
+                            selected = appliedFilters.isNotEmpty(),
+                            onClick = { filtersOpen = true },
+                            leadingIcon = { Icon(Icons.Default.Tune, null) },
+                            label = { Text(if (appliedFilters.isEmpty()) "Filters" else "Filters · ${appliedFilters.size}") },
                         )
                     }
                 }
+            }
+            if (filtersOpen) {
+                SourceFilterSheet(
+                    filters = state.filters,
+                    applied = appliedFilters,
+                    onApply = { chosen ->
+                        filtersOpen = false
+                        runSearch(if (searchOpen) query else "", chosen)
+                    },
+                    onDismiss = { filtersOpen = false },
+                )
             }
 
             val error = state.error
@@ -143,7 +175,11 @@ fun SourceScreen(
                 state.items.isEmpty() && !state.hasNext -> EmptyState(
                     Icons.Outlined.SearchOff,
                     "Nothing found",
-                    if (state.mode is BrowseMode.Search) "Try a different title." else "This source returned no titles.",
+                    when {
+                        appliedFilters.isNotEmpty() -> "Try other filters."
+                        state.mode is BrowseMode.Search -> "Try a different title."
+                        else -> "This source returned no titles."
+                    },
                 )
                 else -> CoverGrid(state = grid) {
                     items(state.items, key = { it.key }) { card ->

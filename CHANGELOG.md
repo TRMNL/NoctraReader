@@ -23,6 +23,9 @@ How to write an entry:
 - When you add a series to your library, Noctra asks which categories to put it in. You
   can change them later from the series' menu under "Categories".
 - Backups include your categories.
+- Move a series to another source: open it, tap ⋮ > Migrate to another source and pick
+  it from the search results. Your read chapters, reading position, history, tracking and categories
+  come along, and you can keep the old one in your library too.
 - Series with chapters found by a library update get a "new" badge on their cover, and a
   New tab in the library lists them. A chapter stops counting as new once you read it.
   Turn the badge off under Settings > Library > New chapter badges.
@@ -35,6 +38,14 @@ How to write an entry:
   again to pause. Set the speed in the reader's settings or Settings > Reader.
 - Night filter for reading in the dark. Turn it on in the reader's settings, then set how
   dim and how warm the pages look. It goes darker than your screen's lowest brightness.
+- Search filters. Sources that offer them get a Filters button: pick genres, status,
+  type and sort order, on their own or together with a title search. Madara and
+  MangaThemesia sites have them, with each site's own genre list.
+- About 40 more of Keiyoushi's sites read in Noctra: sites built on ZeistManga, Keyoapp,
+  MangaHub and WPComics now install as sources, like the Madara and MangaThemesia ones.
+- Nightly builds. Turn on Settings > About > Nightly builds to get new features to try
+  before they reach a release. They may have bugs; turn the switch off to go back to
+  normal releases from the next one.
 
 ### Improved
 
@@ -42,6 +53,8 @@ How to write an entry:
   library tabs into the library menu, next to "Unread only".
 - After you check for new chapters and some arrive, the library switches to the New tab.
 - Switching reading mode mid-chapter keeps your place instead of jumping back.
+- The language picker in Browse > Plugins lists English first and remembers the language
+  you picked last.
 
 ### Fixed
 

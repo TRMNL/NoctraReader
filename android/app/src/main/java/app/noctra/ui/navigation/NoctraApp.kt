@@ -166,6 +166,17 @@ private fun NoctraNavHost(nav: NavHostController) {
                 onBack = nav::popBackStack,
                 onRead = { nav.navigate(Route.Reader(it)) },
                 onOpenWebView = openWebView,
+                onMigrate = { id, title -> nav.navigate(Route.Migrate(id, title)) },
+            )
+        }
+        composable<Route.Migrate> { entry ->
+            val route = entry.toRoute<Route.Migrate>()
+            GlobalSearchScreen(
+                onBack = nav::popBackStack,
+                // The old series' page is replaced by the new one.
+                onOpenManga = { id -> nav.navigate(Route.Details(id)) { popUpTo<Route.Details> { inclusive = true } } },
+                migrateFrom = route.mangaId,
+                initialQuery = route.title,
             )
         }
         composable<Route.Reader> { entry ->

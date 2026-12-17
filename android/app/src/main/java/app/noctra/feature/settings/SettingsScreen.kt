@@ -467,6 +467,13 @@ private fun AboutSettings(onOpenChangelog: () -> Unit) {
         modifier = Modifier.clickable(enabled = updateState == UpdateState.Idle) { updates.checkNow() },
     )
     SwitchPref("Check automatically", "Look for a new version when the app starts", settings.checkAppUpdates)
+    SwitchPref(
+        "Nightly builds",
+        "Get new features to try before they reach a release. They may have bugs. " +
+            "Turn off to go back to the next release.",
+        settings.nightlyBuilds,
+        onChanged = { on -> if (on) updates.checkNow() },
+    )
     ListItem(
         headlineContent = { Text("Source code") },
         supportingContent = { Text("github.com/${BuildConfig.GITHUB_REPO}") },

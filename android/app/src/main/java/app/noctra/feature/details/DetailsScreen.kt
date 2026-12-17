@@ -99,6 +99,7 @@ fun DetailsScreen(
     onBack: () -> Unit,
     onRead: (Long) -> Unit,
     onOpenWebView: (String) -> Unit,
+    onMigrate: (mangaId: Long, title: String) -> Unit,
 ) {
     val vm = noctraViewModel(key = "details:$mangaId") { DetailsViewModel(it, mangaId) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -173,6 +174,7 @@ fun DetailsScreen(
                 onOpenWebView = onOpenWebView,
                 onTracking = { showTracking = true },
                 onCategories = { vm.showCategories(true) },
+                onMigrate = { data?.manga?.let { onMigrate(it.id, it.title) } },
                 hasDownloads = data?.chapters?.any { it.downloaded } == true,
                 downloading = downloads.isNotEmpty(),
                 onMarkAllRead = { data?.let { vm.setRead(it.chapters, true) } },
@@ -209,6 +211,7 @@ private fun TopButtons(
     onOpenWebView: (String) -> Unit,
     onTracking: () -> Unit,
     onCategories: () -> Unit,
+    onMigrate: () -> Unit,
     hasDownloads: Boolean,
     downloading: Boolean,
     onMarkAllRead: () -> Unit,
@@ -251,6 +254,7 @@ private fun TopButtons(
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     if (manga.inLibrary) DropdownMenuItem(text = { Text("Categories") }, onClick = { menu = false; onCategories() })
                     DropdownMenuItem(text = { Text("Tracking") }, onClick = { menu = false; onTracking() })
+                    DropdownMenuItem(text = { Text("Migrate to another source") }, onClick = { menu = false; onMigrate() })
                     manga.url?.let { url ->
                         DropdownMenuItem(text = { Text("Open in browser") }, onClick = { menu = false; onOpenWebView(url) })
                     }
