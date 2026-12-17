@@ -304,7 +304,7 @@ mod tests {
         // Restore into a fresh database.
         let fresh = Database::in_memory().unwrap();
         assert_eq!(fresh.restore_manga(&backup[0]).unwrap(), 3);
-        let (restored_id, _, _) = fresh.library_ids().unwrap()[0].clone();
+        let (restored_id, _, _) = fresh.library_ids(false).unwrap()[0].clone();
         let restored = fresh.chapters(restored_id).unwrap();
         assert!(restored[2].read);
         assert_eq!(restored[0].last_page, 7);

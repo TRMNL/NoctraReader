@@ -30,7 +30,7 @@ class LibraryUpdateWorker(context: Context, params: WorkerParameters) : Coroutin
 
     override suspend fun doWork(): Result {
         val container = (applicationContext as NoctraApplication).container
-        val result = runCatching { container.core.updateLibrary() }.getOrElse { return Result.retry() }
+        val result = runCatching { container.core.updateLibrary(container.settings.updateSkipCompleted.value) }.getOrElse { return Result.retry() }
         if (result.newChapters > 0u) notify(result.newChapters.toInt())
         return Result.success()
     }
