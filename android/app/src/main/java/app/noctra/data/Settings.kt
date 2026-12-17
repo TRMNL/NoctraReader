@@ -2,7 +2,6 @@ package app.noctra.data
 
 import app.noctra.core.NoctraCore
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -74,7 +73,7 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
 
         fun set(value: T) {
             state.value = value
-            scope.launch(Dispatchers.IO) { runCatching { core.setSetting(key, value.toString()) } }
+            scope.launch(ioDispatcher) { runCatching { core.setSetting(key, value.toString()) } }
         }
     }
 
@@ -144,7 +143,7 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     /** Remembers [mode] for one series; null goes back to the default mode. */
     fun setSeriesReaderMode(mangaId: Long, mode: ReaderMode?) {
         // An empty value means "use the default" (the core has no delete for settings).
-        scope.launch(Dispatchers.IO) { runCatching { core.setSetting(seriesModeKey(mangaId), mode?.name.orEmpty()) } }
+        scope.launch(ioDispatcher) { runCatching { core.setSetting(seriesModeKey(mangaId), mode?.name.orEmpty()) } }
     }
 
     private fun seriesModeKey(mangaId: Long) = "reader.mode.series.$mangaId"
