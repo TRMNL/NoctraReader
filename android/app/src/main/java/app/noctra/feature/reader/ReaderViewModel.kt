@@ -7,11 +7,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.noctra.AppContainer
 import app.noctra.core.Chapter
+import app.noctra.core.PageBookmark
 import app.noctra.core.MangaWithChapters
 import app.noctra.core.PageRef
 import app.noctra.data.Loadable
 import app.noctra.data.ReaderMode
 import app.noctra.data.io
+import app.noctra.data.userMessage
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,9 +39,12 @@ data class ReaderState(
     val startPage: Int = 0,
     /** Reading mode picked for this series; null uses the default from Settings. */
     val seriesMode: ReaderMode? = null,
+    /** Bookmarked pages of this chapter. */
+    val pageBookmarks: List<PageBookmark> = emptyList(),
 )
 
-class ReaderViewModel(private val container: AppContainer, private val chapterId: Long) : ViewModel() {
+/** @param startAt page to open at (0-based), or -1 to resume where the reader left off. */
+class ReaderViewModel(private val container: AppContainer, private val chapterId: Long, private val startAt: Int = -1) : ViewModel() {
     private val core get() = container.core
     private val _state = MutableStateFlow(ReaderState())
     val state = _state.asStateFlow()
@@ -79,6 +84,11 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
                     Loaded(chapter, manga, manga.chapters.indexOfFirst { it.id == chapterId }, seriesMode)
                 }
             }.onSuccess { (chapter, manga, i, seriesMode) ->
+                val start = when {
+                    startAt >= 0 -> startAt
+                    chapter.read -> 0
+                    else -> chapter.lastPage.toInt()
+                }
                 // Chapters are stored newest first.
                 _state.update {
                     it.copy(
@@ -86,13 +96,14 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
                         mangaTitle = manga.manga.title,
                         nextId = manga.chapters.getOrNull(i - 1)?.id,
                         previousId = manga.chapters.getOrNull(i + 1)?.id,
-                        startPage = if (chapter.read) 0 else chapter.lastPage.toInt(),
-                        current = if (chapter.read) 0 else chapter.lastPage.toInt(),
+                        startPage = start,
+                        current = start,
                         seriesMode = seriesMode,
                     )
                 }
                 markedRead = chapter.read
                 loadPages()
+                loadPageBookmarks()
             }.onFailure { e -> _state.update { it.copy(pages = Loadable.Failed(e)) } }
         }
     }
@@ -196,6 +207,32 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
         _state.update { it.copy(chapter = chapter.copy(bookmarked = bookmarked)) }
         viewModelScope.launch { runCatching { io { core.setBookmarked(chapterId, bookmarked) } } }
         container.messages.show(if (bookmarked) "Chapter bookmarked" else "Bookmark removed")
+    }
+
+    private fun loadPageBookmarks() {
+        viewModelScope.launch {
+            runCatching { io { core.chapterPageBookmarks(chapterId) } }
+                .onSuccess { list -> _state.update { it.copy(pageBookmarks = list) } }
+        }
+    }
+
+    /** Bookmarks [page], or changes the note of its bookmark. */
+    fun savePageBookmark(page: Int, note: String) {
+        val existed = _state.value.pageBookmarks.any { it.page.toInt() == page }
+        viewModelScope.launch {
+            runCatching { io { core.savePageBookmark(chapterId, page.toUInt(), note) } }
+                .onSuccess { container.messages.show(if (existed) "Note saved" else "Page ${page + 1} bookmarked") }
+                .onFailure { container.messages.show(it.userMessage()) }
+            loadPageBookmarks()
+        }
+    }
+
+    fun deletePageBookmark(bookmark: PageBookmark) {
+        viewModelScope.launch {
+            runCatching { io { core.deletePageBookmark(bookmark.id) } }
+            container.messages.show("Page bookmark removed")
+            loadPageBookmarks()
+        }
     }
 
     override fun onCleared() {

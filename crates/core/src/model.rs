@@ -171,6 +171,21 @@ pub struct Chapter {
     pub fetched_at: i64,
 }
 
+/// A bookmark on one page of a chapter, with an optional note.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PageBookmark {
+    pub id: i64,
+    pub manga_id: i64,
+    pub chapter_id: i64,
+    pub chapter_title: String,
+    pub chapter_number: Option<f64>,
+    /// 0-based.
+    pub page: u32,
+    /// Empty when there is no note.
+    pub note: String,
+    pub created_at: i64,
+}
+
 /// The last chapter read of a series, for the history screen.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct HistoryItem {

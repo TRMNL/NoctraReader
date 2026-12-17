@@ -60,6 +60,17 @@ pub struct BackupChapter {
     pub page_count: u32,
     #[serde(default)]
     pub last_read_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub page_bookmarks: Vec<BackupPageBookmark>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BackupPageBookmark {
+    pub page: u32,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub created_at: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -91,6 +102,10 @@ impl Database {
             let mut track_stmt = c.prepare(
                 "SELECT service, remote_id, title, status, score, chapters_read, total_chapters
                  FROM tracks WHERE manga_id = ?1",
+            )?;
+            let mut page_bookmark_stmt = c.prepare(
+                "SELECT b.page, b.note, b.created_at FROM page_bookmarks b JOIN chapters ch ON ch.id = b.chapter_id
+                 WHERE ch.manga_id = ?1 AND ch.key = ?2 ORDER BY b.page",
             )?;
             let mut category_stmt = c.prepare(
                 "SELECT cat.name FROM manga_categories mc JOIN categories cat ON cat.id = mc.category_id
@@ -135,9 +150,17 @@ impl Database {
                             last_page: r.get(8)?,
                             page_count: r.get(9)?,
                             last_read_at: r.get(10)?,
+                            page_bookmarks: Vec::new(),
                         })
                     })?
                     .collect::<rusqlite::Result<_>>()?;
+                for ch in &mut manga.chapters {
+                    ch.page_bookmarks = page_bookmark_stmt
+                        .query_map(params![id, ch.key], |r| {
+                            Ok(BackupPageBookmark { page: r.get(0)?, note: r.get(1)?, created_at: r.get(2)? })
+                        })?
+                        .collect::<rusqlite::Result<_>>()?;
+                }
                 manga.tracks = track_stmt
                     .query_map([id], |r| {
                         Ok(BackupTrack {
@@ -220,6 +243,17 @@ impl Database {
                         ch.last_read_at,
                         fetched_at,
                     ])?;
+                }
+                // Page bookmarks already here win: a restore never overwrites a note.
+                let mut page_bookmark = tx.prepare_cached(
+                    "INSERT OR IGNORE INTO page_bookmarks (chapter_id, page, note, created_at)
+                     SELECT id, ?3, ?4, ?5 FROM chapters WHERE manga_id = ?1 AND key = ?2",
+                )?;
+                for ch in &m.chapters {
+                    for b in &ch.page_bookmarks {
+                        let created_at = if b.created_at > 0 { b.created_at } else { fetched_at };
+                        page_bookmark.execute(params![manga_id, ch.key, b.page, b.note, created_at])?;
+                    }
                 }
                 // MAX(.., 0) above turns "never read" into 0; put NULL back.
                 tx.execute("UPDATE chapters SET last_read_at = NULL WHERE manga_id = ?1 AND last_read_at = 0", [manga_id])?;
@@ -304,6 +338,7 @@ mod tests {
         db.set_setting("mal.tokens", "secret").unwrap();
         let webtoons = db.create_category("Webtoons").unwrap();
         db.set_manga_categories(&[id], &[webtoons.id]).unwrap();
+        db.save_page_bookmark(chapters[1].id, 5, "the reveal").unwrap();
 
         let backup = db.backup_library().unwrap();
         assert_eq!(backup.len(), 1);
@@ -321,10 +356,15 @@ mod tests {
         assert!(restored[2].read);
         assert_eq!(restored[0].last_page, 7);
         assert!(fresh.chapter_last_read_at(restored_id, "/2").unwrap().is_none(), "never-read stays unset");
+        let marks = fresh.page_bookmarks(restored_id).unwrap();
+        assert_eq!(marks.len(), 1);
+        assert_eq!((marks[0].chapter_id, marks[0].page, marks[0].note.as_str()), (restored[1].id, 5, "the reveal"));
 
         // Restoring onto a library with newer progress keeps the newer progress.
         db.set_progress(chapters[0].id, 12).unwrap();
+        db.save_page_bookmark(chapters[1].id, 5, "edited").unwrap();
         db.restore_manga(&backup[0]).unwrap();
         assert_eq!(db.chapters(id).unwrap()[0].last_page, 12);
+        assert_eq!(db.page_bookmarks(id).unwrap()[0].note, "edited", "restores don't overwrite notes");
     }
 }

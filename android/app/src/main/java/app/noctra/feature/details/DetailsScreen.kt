@@ -48,6 +48,10 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -78,6 +82,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.noctra.core.Chapter
 import app.noctra.core.Manga
 import app.noctra.core.MangaStatus
+import app.noctra.core.PageBookmark
 import app.noctra.data.CoreImage
 import app.noctra.feature.downloads.DownloadState
 import app.noctra.feature.library.CategoryPickerDialog
@@ -98,6 +103,7 @@ fun DetailsScreen(
     mangaId: Long,
     onBack: () -> Unit,
     onRead: (Long) -> Unit,
+    onReadAt: (chapterId: Long, page: Int) -> Unit,
     onOpenWebView: (String) -> Unit,
     onMigrate: (mangaId: Long, title: String) -> Unit,
 ) {
@@ -105,6 +111,7 @@ fun DetailsScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val downloads by vm.downloads.collectAsStateWithLifecycle()
     var showTracking by rememberSaveable { mutableStateOf(false) }
+    var showPageBookmarks by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.loadLocal() }
     val list = rememberLazyListState()
     // The bar gets a background once the cover has scrolled away.
@@ -135,6 +142,11 @@ fun DetailsScreen(
                         state.error?.let { error ->
                             item(key = "error") {
                                 ErrorState(error, onRetry = vm::refresh, onOpenWebView = onOpenWebView, modifier = Modifier.heightIn(min = 260.dp))
+                            }
+                        }
+                        if (state.pageBookmarks.isNotEmpty()) {
+                            item(key = "page-bookmarks") {
+                                PageBookmarksRow(state.pageBookmarks, onClick = { showPageBookmarks = true })
                             }
                         }
                         item(key = "chapters-header") {
@@ -184,6 +196,14 @@ fun DetailsScreen(
         }
     }
 
+    if (showPageBookmarks && state.pageBookmarks.isNotEmpty()) {
+        PageBookmarksSheet(
+            bookmarks = state.pageBookmarks,
+            onOpen = { b -> showPageBookmarks = false; onReadAt(b.chapterId, b.page.toInt()) },
+            onDelete = vm::deletePageBookmark,
+            onDismiss = { showPageBookmarks = false },
+        )
+    }
     if (showTracking && data != null) {
         TrackingSheet(manga = data.manga, onDismiss = { showTracking = false })
     }
@@ -538,4 +558,59 @@ private fun statusLabel(status: MangaStatus) = when (status) {
     MangaStatus.HIATUS -> "On hiatus"
     MangaStatus.CANCELLED -> "Cancelled"
     MangaStatus.UNKNOWN -> "Unknown status"
+}
+
+/** "Page bookmarks · 3", with the newest note as a preview. */
+@Composable
+private fun PageBookmarksRow(bookmarks: List<PageBookmark>, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val latest = bookmarks.maxBy { it.createdAt }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(scheme.surfaceContainerHigh)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.BookmarkAdded, null, tint = scheme.primary)
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text("Page bookmarks  ·  ${bookmarks.size}", style = MaterialTheme.typography.titleSmall)
+            Text(
+                latest.note.ifBlank { "${latest.chapterTitle}, page ${latest.page.toInt() + 1}" },
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PageBookmarksSheet(
+    bookmarks: List<PageBookmark>,
+    onOpen: (PageBookmark) -> Unit,
+    onDelete: (PageBookmark) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text("Page bookmarks", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
+        LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            items(bookmarks, key = { it.id }) { b ->
+                ListItem(
+                    headlineContent = { Text("${b.chapterTitle}  ·  page ${b.page.toInt() + 1}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = b.note.takeIf { it.isNotBlank() }?.let { note -> { Text(note, maxLines = 3, overflow = TextOverflow.Ellipsis) } },
+                    trailingContent = {
+                        IconButton(onClick = { onDelete(b) }) { Icon(Icons.Outlined.Delete, "Remove bookmark", tint = scheme.onSurfaceVariant) }
+                    },
+                    modifier = Modifier.clickable { onOpen(b) },
+                )
+            }
+        }
+    }
 }

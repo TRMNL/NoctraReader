@@ -16,6 +16,10 @@ How to write an entry:
 
 ### New
 
+- Page bookmarks with notes. In the reader, tap the new bookmark-plus button to
+  bookmark the page you're on and add a note if you like. Your bookmarked pages are listed
+  on the series page under "Page bookmarks"; tap one to jump straight back to that page.
+  They're saved in backups and follow a series when you migrate it.
 - Incognito mode. Turn it on at the top of the More tab (or in Security and privacy) to
   read without leaving a trace: chapters you read aren't added to your history, your
   reading position isn't saved, and nothing is sent to MyAnimeList or AniList. A strip

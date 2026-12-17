@@ -134,6 +134,17 @@ const MIGRATIONS: &[&str] = &[
 
     INSERT INTO categories (name, position) VALUES ('Reading', 0), ('Plan to read', 1), ('Completed', 2);
     "#,
+    // 6: bookmarks on single pages, with an optional note
+    r#"
+    CREATE TABLE page_bookmarks (
+        id         INTEGER PRIMARY KEY,
+        chapter_id INTEGER NOT NULL REFERENCES chapters (id) ON DELETE CASCADE,
+        page       INTEGER NOT NULL,
+        note       TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        UNIQUE (chapter_id, page)
+    );
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> Result<()> {

@@ -6,6 +6,7 @@ import app.noctra.AppContainer
 import app.noctra.core.Category
 import app.noctra.core.Chapter
 import app.noctra.core.MangaWithChapters
+import app.noctra.core.PageBookmark
 import app.noctra.data.io
 import app.noctra.data.userMessage
 import app.noctra.feature.downloads.Downloads
@@ -29,6 +30,8 @@ data class DetailsState(
     val mangaCategories: Set<Long> = emptySet(),
     /** Show the category picker (after adding to the library, or from the menu). */
     val pickingCategories: Boolean = false,
+    /** Bookmarked pages, in reading order. */
+    val pageBookmarks: List<PageBookmark> = emptyList(),
 )
 
 class DetailsViewModel(private val container: AppContainer, val mangaId: Long) : ViewModel() {
@@ -53,6 +56,8 @@ class DetailsViewModel(private val container: AppContainer, val mangaId: Long) :
                 .onFailure { e -> _state.update { it.copy(error = e) } }
             runCatching { io { core.categories() to core.mangaCategories(mangaId).toSet() } }
                 .onSuccess { (all, mine) -> _state.update { it.copy(categories = all, mangaCategories = mine) } }
+            runCatching { io { core.pageBookmarks(mangaId) } }
+                .onSuccess { list -> _state.update { it.copy(pageBookmarks = list) } }
         }
     }
 
@@ -123,6 +128,7 @@ class DetailsViewModel(private val container: AppContainer, val mangaId: Long) :
     fun setRead(chapters: List<Chapter>, read: Boolean) = mutate { core.setChaptersRead(chapters.map { it.id }, read) }
     fun markPreviousRead(chapter: Chapter) = mutate { core.markPreviousRead(chapter.id) }
     fun toggleBookmark(chapter: Chapter) = mutate { core.setBookmarked(chapter.id, !chapter.bookmarked) }
+    fun deletePageBookmark(bookmark: PageBookmark) = mutate { core.deletePageBookmark(bookmark.id) }
     fun toggleOrder() = _state.update { it.copy(newestFirst = !it.newestFirst) }
 
     /** Runs a local (database-only) change off the main thread, then re-reads state. */

@@ -31,6 +31,11 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.filled.BookmarkAdded
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import app.noctra.core.PageBookmark
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -124,11 +129,12 @@ import kotlin.math.roundToInt
 @Composable
 fun ReaderScreen(
     chapterId: Long,
+    startAt: Int = -1,
     onBack: () -> Unit,
     onOpenChapter: (Long) -> Unit,
     onOpenWebView: (String) -> Unit,
 ) {
-    val vm = noctraViewModel(key = "reader:$chapterId") { ReaderViewModel(it, chapterId) }
+    val vm = noctraViewModel(key = "reader:$chapterId:$startAt") { ReaderViewModel(it, chapterId, startAt) }
     val state by vm.state.collectAsStateWithLifecycle()
     val settings = appContainer().settings
     val defaultMode by settings.readerMode.flow.collectAsStateWithLifecycle()
@@ -146,6 +152,7 @@ fun ReaderScreen(
     val filterWarmth by settings.filterWarmth.flow.collectAsStateWithLifecycle()
     var overlay by rememberSaveable { mutableStateOf(false) }
     var autoScroll by rememberSaveable { mutableStateOf(false) }
+    var editingPageBookmark by rememberSaveable { mutableStateOf(false) }
     val containerWidth = LocalWindowInfo.current.containerSize.width
     val pageColor = when (background) {
         ReaderBackground.Black -> Color.Black
@@ -236,6 +243,17 @@ fun ReaderScreen(
                 onJump = vm::jumpTo,
             )
         }
+    }
+
+    if (editingPageBookmark) {
+        val page = state.current
+        PageBookmarkDialog(
+            page = page,
+            existing = state.pageBookmarks.firstOrNull { it.page.toInt() == page },
+            onSave = { note -> vm.savePageBookmark(page, note); editingPageBookmark = false },
+            onDelete = { b -> vm.deletePageBookmark(b); editingPageBookmark = false },
+            onDismiss = { editingPageBookmark = false },
+        )
     }
 }
 
@@ -483,6 +501,7 @@ private fun ReaderOverlay(
     onScale: (PageScale) -> Unit,
     onSidePadding: (Int) -> Unit,
     onBookmark: () -> Unit,
+    onPageBookmark: () -> Unit,
     onBack: () -> Unit,
     onOpenChapter: (Long) -> Unit,
     onJump: (Int) -> Unit,
@@ -502,6 +521,14 @@ private fun ReaderOverlay(
                 }
             },
             actions = {
+                val pageMarked = state.pageBookmarks.any { it.page.toInt() == state.current }
+                IconButton(onClick = onPageBookmark) {
+                    Icon(
+                        if (pageMarked) Icons.Filled.BookmarkAdded else Icons.Outlined.BookmarkAdd,
+                        if (pageMarked) "Edit page bookmark" else "Bookmark this page",
+                        tint = if (pageMarked) scheme.primary else LocalContentColor.current,
+                    )
+                }
                 val bookmarked = state.chapter?.bookmarked == true
                 IconButton(onClick = onBookmark) {
                     Icon(
@@ -709,3 +736,38 @@ private const val SCROLL_FRACTION = 0.75f
 
 /** Auto-scroll distance per second at speed 1, in screen heights; speed 10 is ten times that. */
 private const val AUTO_SCROLL_SCREENS_PER_SECOND = 0.02f
+
+/** Bookmark the current page with an optional note, or edit / remove its bookmark. */
+@Composable
+private fun PageBookmarkDialog(
+    page: Int,
+    existing: PageBookmark?,
+    onSave: (String) -> Unit,
+    onDelete: (PageBookmark) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var note by rememberSaveable { mutableStateOf(existing?.note.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (existing == null) "Bookmark page ${page + 1}" else "Page ${page + 1} bookmark") },
+        text = {
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it.take(500) },
+                label = { Text("Note (optional)") },
+                placeholder = { Text("What's on this page?") },
+                minLines = 2,
+                maxLines = 5,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = { TextButton(onClick = { onSave(note) }) { Text("Save") } },
+        dismissButton = {
+            if (existing != null) {
+                TextButton(onClick = { onDelete(existing) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            } else {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
+}

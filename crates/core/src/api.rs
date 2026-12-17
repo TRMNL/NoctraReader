@@ -182,6 +182,26 @@ impl NoctraCore {
         self.app.db.next_chapter(manga_id)
     }
 
+    // -------------------------------------------------------- page bookmarks
+
+    /// Bookmarks a page (0-based), or changes the note of the bookmark already on it.
+    pub fn save_page_bookmark(&self, chapter_id: i64, page: u32, note: String) -> Result<PageBookmark> {
+        self.app.db.save_page_bookmark(chapter_id, page, &note)
+    }
+
+    pub fn delete_page_bookmark(&self, bookmark_id: i64) -> Result<()> {
+        self.app.db.delete_page_bookmark(bookmark_id)
+    }
+
+    /// A series' page bookmarks in reading order.
+    pub fn page_bookmarks(&self, manga_id: i64) -> Result<Vec<PageBookmark>> {
+        self.app.db.page_bookmarks(manga_id)
+    }
+
+    pub fn chapter_page_bookmarks(&self, chapter_id: i64) -> Result<Vec<PageBookmark>> {
+        self.app.db.chapter_page_bookmarks(chapter_id)
+    }
+
     // ---------------------------------------------------------------- reader
 
     pub fn chapter(&self, chapter_id: i64) -> Result<Chapter> {

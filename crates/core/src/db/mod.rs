@@ -8,11 +8,12 @@ mod kv;
 mod manga;
 mod migrate;
 mod migrations;
+mod page_bookmarks;
 mod plugins;
 mod themes;
 mod tracks;
 
-pub use backup::{BackupChapter, BackupManga, BackupTrack, is_portable_setting};
+pub use backup::{BackupChapter, BackupManga, BackupPageBookmark, BackupTrack, is_portable_setting};
 pub use migrate::MigrationResult;
 pub use plugins::InstalledPlugin;
 
