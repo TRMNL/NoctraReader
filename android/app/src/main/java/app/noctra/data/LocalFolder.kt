@@ -2,13 +2,20 @@ package app.noctra.data
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.util.Log
 import app.noctra.core.LocalFile
 import app.noctra.core.LocalStorage
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToInt
 
 /** The id of the built-in Local files source in the core. */
 const val LOCAL_SOURCE_ID = "local"
@@ -21,6 +28,7 @@ const val LOCAL_SOURCE_ID = "local"
  */
 class LocalFolder(context: Context) : LocalStorage {
     private val resolver = context.applicationContext.contentResolver
+    private val cacheDir = context.applicationContext.cacheDir
     private val prefs = context.getSharedPreferences("local_files", Context.MODE_PRIVATE)
 
     /** Relative path → document id, for the folder currently chosen. */
@@ -41,6 +49,7 @@ class LocalFolder(context: Context) : LocalStorage {
         }
         tree = uri
         ids.clear()
+        closePdf()
         prefs.edit().putString(KEY_TREE, uri.toString()).apply()
     }
 
@@ -69,6 +78,97 @@ class LocalFolder(context: Context) : LocalStorage {
         return runCatching {
             resolver.openFileDescriptor(DocumentsContract.buildDocumentUriUsingTree(tree, id), "r")?.detachFd()
         }.onFailure { Log.w(TAG, "couldn't open $path", it) }.getOrNull() ?: -1
+    }
+
+    /**
+     * PDFs are drawn with Android's own renderer. The PDF being read stays open,
+     * since the reader asks for its pages one after another.
+     */
+    private class OpenPdf(val path: String, val file: ParcelFileDescriptor, val renderer: PdfRenderer) {
+        fun close() {
+            runCatching { renderer.close() }
+            runCatching { file.close() }
+        }
+    }
+
+    private val pdfLock = Any()
+    private var pdf: OpenPdf? = null
+
+    override fun pdfPageCount(path: String): UInt? = withPdf(path) { it.pageCount.toUInt() }
+
+    override fun renderPdfPage(path: String, index: UInt): ByteArray? = withPdf(path) { renderer ->
+        val i = index.toInt()
+        if (i !in 0 until renderer.pageCount) return@withPdf null
+        val page = renderer.openPage(i)
+        try {
+            // Sharp enough to zoom into: the longer side gets PDF_LONG_SIDE pixels.
+            val longest = maxOf(page.width, page.height).coerceAtLeast(1)
+            val scale = (PDF_LONG_SIDE.toFloat() / longest).coerceIn(0.5f, 6f)
+            val bitmap = Bitmap.createBitmap(
+                (page.width * scale).roundToInt().coerceAtLeast(1),
+                (page.height * scale).roundToInt().coerceAtLeast(1),
+                Bitmap.Config.ARGB_8888,
+            )
+            try {
+                bitmap.eraseColor(Color.WHITE) // PDF pages are transparent where nothing is drawn
+                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                ByteArrayOutputStream().use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                    out.toByteArray()
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        } finally {
+            page.close()
+        }
+    }
+
+    private fun <T> withPdf(path: String, block: (PdfRenderer) -> T?): T? = synchronized(pdfLock) {
+        val open = pdf?.takeIf { it.path == path } ?: run {
+            closePdf()
+            openPdf(path)?.also { pdf = it }
+        } ?: return@synchronized null
+        runCatching { block(open.renderer) }.onFailure { Log.w(TAG, "couldn't draw $path", it) }.getOrNull()
+    }
+
+    private fun closePdf() = synchronized(pdfLock) {
+        pdf?.close()
+        pdf = null
+    }
+
+    private fun openPdf(path: String): OpenPdf? {
+        val tree = tree ?: return null
+        val id = documentId(tree, path) ?: return null
+        val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+        val direct = runCatching { resolver.openFileDescriptor(uri, "r") }.getOrNull()
+        if (direct != null) {
+            try {
+                return OpenPdf(path, direct, PdfRenderer(direct))
+            } catch (e: Exception) {
+                direct.close()
+                // Locked with a password or damaged: a copy won't help.
+                if (e is SecurityException) {
+                    Log.w(TAG, "$path is locked", e)
+                    return null
+                }
+            }
+        }
+        // Some providers (cloud storage) hand out files that can't be read out of
+        // order, which the renderer needs: read from a copy in the cache instead.
+        return runCatching {
+            val copy = File(cacheDir, "local-pdf/current.pdf")
+            copy.parentFile?.mkdirs()
+            resolver.openInputStream(uri)?.use { input -> copy.outputStream().use { input.copyTo(it) } }
+                ?: return null
+            val file = ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY)
+            try {
+                OpenPdf(path, file, PdfRenderer(file))
+            } catch (e: Exception) {
+                file.close()
+                throw e
+            }
+        }.onFailure { Log.w(TAG, "couldn't open $path", it) }.getOrNull()
     }
 
     /** The document id of [path], walking down from the chosen folder. */
@@ -119,5 +219,6 @@ class LocalFolder(context: Context) : LocalStorage {
     private companion object {
         const val TAG = "LocalFolder"
         const val KEY_TREE = "tree_uri"
+        const val PDF_LONG_SIDE = 2400
     }
 }

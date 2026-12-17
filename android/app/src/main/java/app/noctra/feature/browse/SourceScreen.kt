@@ -182,7 +182,7 @@ fun SourceScreen(
                         appliedFilters.isNotEmpty() -> "Try other filters."
                         state.mode is BrowseMode.Search -> "Try a different title."
                         sourceId == LOCAL_SOURCE_ID ->
-                            "Put each series in its own folder inside the chosen folder, with .cbz or .zip files or folders of images as chapters."
+                            "Put each series in its own folder inside the chosen folder, with CBZ, CBR, EPUB or PDF files or folders of images as chapters."
                         else -> "This source returned no titles."
                     },
                 )
