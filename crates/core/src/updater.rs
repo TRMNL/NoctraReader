@@ -1,7 +1,9 @@
 //! App self-update from GitHub Releases.
 //!
 //! The newest non-draft, non-prerelease release is compared with the
-//! installed version. Its `.apk` asset is downloaded to a path the app picks,
+//! installed version. With nightly builds turned on, prereleases (the
+//! `vX.Y.Z-nightly.N` builds of the `nightly` branch) count too, so the app
+//! moves to the newest nightly, and back to a stable release once one is newer. Its `.apk` asset is downloaded to a path the app picks,
 //! and the app hands that file to the Android package installer.
 //!
 //! GitHub's API allows 60 unauthenticated requests an hour per network, which
@@ -38,8 +40,13 @@ struct Asset {
     size: u64,
 }
 
-pub async fn check(http: &Http, repo: &str, current_version: &str) -> Result<Option<UpdateInfo>> {
-    let url = format!("https://api.github.com/repos/{repo}/releases/latest");
+pub async fn check(http: &Http, repo: &str, current_version: &str, nightly: bool) -> Result<Option<UpdateInfo>> {
+    let url = if nightly {
+        // Newest first; nightly releases are pruned, so a page covers them all.
+        format!("https://api.github.com/repos/{repo}/releases?per_page=30")
+    } else {
+        format!("https://api.github.com/repos/{repo}/releases/latest")
+    };
     let res = http
         .client()
         .get(&url)
@@ -55,8 +62,19 @@ pub async fn check(http: &Http, repo: &str, current_version: &str) -> Result<Opt
         }
         _ => {}
     }
+    if nightly {
+        let releases: Vec<Release> = res.json().await?;
+        return Ok(newest(releases).and_then(|r| select_update(r, current_version, true)));
+    }
     let release: Release = res.json().await?;
-    Ok(select_update(release, current_version))
+    Ok(select_update(release, current_version, false))
+}
+
+/// The newest non-draft release by version, prereleases included.
+fn newest(releases: Vec<Release>) -> Option<Release> {
+    releases.into_iter().filter(|r| !r.draft).reduce(|best, r| {
+        if is_newer(r.tag_name.trim_start_matches('v'), best.tag_name.trim_start_matches('v')) { r } else { best }
+    })
 }
 
 /// The fallback: `/releases/latest` on github.com redirects to `/releases/tag/<tag>`.
@@ -88,8 +106,8 @@ fn update_from_tag_url(repo: &str, page_url: &str, current_version: &str) -> Opt
     })
 }
 
-fn select_update(release: Release, current_version: &str) -> Option<UpdateInfo> {
-    if release.draft || release.prerelease {
+fn select_update(release: Release, current_version: &str, allow_prerelease: bool) -> Option<UpdateInfo> {
+    if release.draft || (release.prerelease && !allow_prerelease) {
         return None;
     }
     let version = release.tag_name.trim_start_matches('v').to_owned();
@@ -160,7 +178,7 @@ mod tests {
     #[test]
     fn picks_newer_universal_apk() {
         let r = release("v1.2.0", &["noctra-1.2.0-arm64-v8a.apk", "noctra-1.2.0-universal.apk", "checksums.txt"]);
-        let u = select_update(r, "1.1.9").unwrap();
+        let u = select_update(r, "1.1.9", false).unwrap();
         assert_eq!(u.version, "1.2.0");
         assert_eq!(u.download_url, "https://dl/noctra-1.2.0-universal.apk");
         assert_eq!(u.notes, "Notes");
@@ -178,11 +196,36 @@ mod tests {
 
     #[test]
     fn ignores_same_or_older_and_missing_apk() {
-        assert!(select_update(release("v1.0.0", &["a.apk"]), "1.0.0").is_none());
-        assert!(select_update(release("v0.9.0", &["a.apk"]), "1.0.0").is_none());
-        assert!(select_update(release("v2.0.0", &["notes.txt"]), "1.0.0").is_none());
+        assert!(select_update(release("v1.0.0", &["a.apk"]), "1.0.0", false).is_none());
+        assert!(select_update(release("v0.9.0", &["a.apk"]), "1.0.0", false).is_none());
+        assert!(select_update(release("v2.0.0", &["notes.txt"]), "1.0.0", false).is_none());
         let mut pre = release("v3.0.0", &["a.apk"]);
         pre.prerelease = true;
-        assert!(select_update(pre, "1.0.0").is_none());
+        assert!(select_update(pre, "1.0.0", false).is_none());
+    }
+
+    fn nightly(tag: &str) -> Release {
+        let mut r = release(tag, &["noctra-universal.apk"]);
+        r.prerelease = true;
+        r
+    }
+
+    #[test]
+    fn nightly_channel_picks_newest_build() {
+        let list = vec![nightly("v0.3.6-nightly.9"), nightly("v0.3.6-nightly.12"), release("v0.3.5", &["a.apk"])];
+        let u = select_update(newest(list).unwrap(), "0.3.5", true).unwrap();
+        assert_eq!(u.version, "0.3.6-nightly.12");
+        // Already on the newest nightly.
+        let list = vec![nightly("v0.3.6-nightly.12"), release("v0.3.5", &["a.apk"])];
+        assert!(select_update(newest(list).unwrap(), "0.3.6-nightly.12", true).is_none());
+    }
+
+    #[test]
+    fn nightly_moves_to_stable_once_released() {
+        let list = vec![nightly("v0.3.6-nightly.12"), release("v0.3.6", &["a.apk"])];
+        let u = select_update(newest(list).unwrap(), "0.3.6-nightly.12", true).unwrap();
+        assert_eq!(u.version, "0.3.6");
+        // With nightly builds off, a nightly user still gets the stable release.
+        assert!(select_update(release("v0.3.6", &["a.apk"]), "0.3.6-nightly.12", false).is_some());
     }
 }
