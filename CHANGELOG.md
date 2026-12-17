@@ -12,6 +12,23 @@ How to write an entry:
 - Group items under `### New`, `### Improved` and `### Fixed`.
 - Write each item for readers of the app, not for developers: say what changed for them.
 
+## Unreleased
+
+### New
+
+- Library categories. Your library now has a tab for each category, starting with
+  Reading, Plan to read and Completed. Long-press series to select them, then tap the
+  folder button to put them in categories. A series can be in several. Add, rename,
+  reorder or delete categories from the library menu under "Edit categories".
+- When you add a series to your library, Noctra asks which categories to put it in. You
+  can change them later from the series' menu under "Categories".
+- Backups include your categories.
+
+### Improved
+
+- The reading-progress filters (In progress, Not started, Caught up) moved from the
+  library tabs into the library menu, next to "Unread only".
+
 ## 0.3.5 — 2026-12-17
 
 ### New

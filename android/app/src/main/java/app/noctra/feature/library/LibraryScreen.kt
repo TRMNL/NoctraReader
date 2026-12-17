@@ -1,6 +1,8 @@
 package app.noctra.feature.library
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +29,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -68,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.noctra.core.Category
 import app.noctra.core.LibraryItem
 import app.noctra.core.LibrarySort
 import app.noctra.data.CoreImage
@@ -101,17 +106,40 @@ fun LibraryScreen(onOpenManga: (Long) -> Unit, onRead: (Long) -> Unit, onBrowse:
     val query by vm.query.collectAsStateWithLifecycle()
     val sort by vm.sort.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
+    val tab by vm.tab.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val selected by vm.selected.collectAsStateWithLifecycle()
     val continueReading by vm.continueReading.collectAsStateWithLifecycle()
     val updating by vm.updating.collectAsStateWithLifecycle()
     var searching by rememberSaveable { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
+    var editingCategories by rememberSaveable { mutableStateOf(false) }
+    var pickingCategories by rememberSaveable { mutableStateOf(false) }
+    val selecting = selected.isNotEmpty()
     val scroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val all = (items as? Loadable.Ready)?.value.orEmpty()
+    // A deleted category's tab (or an emptied Uncategorized) falls back to All.
+    val currentTab = tab.takeIf { t ->
+        when (t) {
+            ALL_TAB -> true
+            UNCATEGORIZED_TAB -> categories.isNotEmpty() && all.any { it.categoryIds.isEmpty() }
+            else -> categories.any { it.id == t }
+        }
+    } ?: ALL_TAB
+    val visible = remember(all, currentTab, filter, unreadOnly) { visibleItems(all, currentTab, filter, unreadOnly) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.reload() }
+    BackHandler(enabled = selecting) { vm.clearSelection() }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
+            if (selecting) SelectionBar(
+                count = selected.size,
+                onCancel = vm::clearSelection,
+                onSelectAll = { vm.selectAll(visible.map { it.mangaId }) },
+                onSetCategories = { pickingCategories = true },
+            ) else {
             TopAppBar(
                 scrollBehavior = scroll,
                 navigationIcon = {
@@ -149,6 +177,7 @@ fun LibraryScreen(onOpenManga: (Long) -> Unit, onRead: (Long) -> Unit, onBrowse:
                     Box {
                         IconButton(onClick = { sortMenu = true }) { Icon(Icons.Outlined.Tune, "Sort and filter") }
                         DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                            MenuHeading("Sort by")
                             sortLabels.forEach { (value, label) ->
                                 DropdownMenuItem(
                                     text = { Text(label) },
@@ -157,10 +186,24 @@ fun LibraryScreen(onOpenManga: (Long) -> Unit, onRead: (Long) -> Unit, onBrowse:
                                 )
                             }
                             HorizontalDivider()
+                            MenuHeading("Show")
+                            LibraryFilter.entries.forEach { f ->
+                                DropdownMenuItem(
+                                    text = { Text(f.label) },
+                                    onClick = { vm.setFilter(f); sortMenu = false },
+                                    trailingIcon = { if (f == filter) Icon(Icons.Default.Check, null) },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text("Unread only") },
                                 onClick = { settings.unreadOnly.set(!unreadOnly); sortMenu = false },
                                 trailingIcon = { Checkbox(checked = unreadOnly, onCheckedChange = null) },
+                            )
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Edit categories") },
+                                onClick = { editingCategories = true; sortMenu = false },
+                                trailingIcon = { Icon(Icons.Outlined.Folder, null) },
                             )
                             DropdownMenuItem(
                                 text = { Text("Check for new chapters") },
@@ -176,6 +219,7 @@ fun LibraryScreen(onOpenManga: (Long) -> Unit, onRead: (Long) -> Unit, onBrowse:
                     scrolledContainerColor = MaterialTheme.colorScheme.background,
                 ),
             )
+            }
         },
     ) { padding ->
         PullToRefreshBox(
@@ -200,27 +244,103 @@ fun LibraryScreen(onOpenManga: (Long) -> Unit, onRead: (Long) -> Unit, onBrowse:
                     )
                     else -> LibraryContent(
                         all = state.value,
+                        items = visible,
+                        categories = categories,
+                        tab = currentTab,
+                        onTab = vm::setTab,
                         filter = filter,
-                        onFilter = vm::setFilter,
-                        continueReading = continueReading.takeIf { !searching },
-                        onOpenManga = onOpenManga,
+                        selected = selected,
+                        continueReading = continueReading.takeIf { !searching && !selecting },
+                        onClick = { item -> if (selecting) vm.toggleSelected(item.mangaId) else onOpenManga(item.mangaId) },
+                        onLongClick = { item -> vm.toggleSelected(item.mangaId) },
                         onRead = onRead,
+                        onOpenManga = onOpenManga,
                     )
                 }
             }
         }
     }
+
+    if (editingCategories) {
+        EditCategoriesDialog(
+            categories = categories,
+            onCreate = vm::createCategory,
+            onRename = vm::renameCategory,
+            onDelete = vm::deleteCategory,
+            onMove = vm::moveCategory,
+            onDismiss = { editingCategories = false },
+        )
+    }
+    if (pickingCategories && selecting) {
+        // Ticked to start with: the categories every selected series is already in.
+        val initial = remember(selected, all) {
+            all.filter { it.mangaId in selected }
+                .map { it.categoryIds.toSet() }
+                .reduceOrNull { a, b -> a intersect b }
+                .orEmpty()
+        }
+        CategoryPickerDialog(
+            title = if (selected.size == 1) "Categories" else "Categories for ${selected.size} series",
+            categories = categories,
+            initial = initial,
+            onConfirm = { vm.setSelectedCategories(it); pickingCategories = false },
+            onCreate = vm::createCategory,
+            onDismiss = { pickingCategories = false },
+        )
+    }
 }
 
-/** Continue-reading card, tabs and the library in the layout chosen in settings. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionBar(count: Int, onCancel: () -> Unit, onSelectAll: () -> Unit, onSetCategories: () -> Unit) {
+    TopAppBar(
+        navigationIcon = { IconButton(onClick = onCancel) { Icon(Icons.Default.Close, "Cancel selection") } },
+        title = { Text("$count selected") },
+        actions = {
+            IconButton(onClick = onSelectAll) { Icon(Icons.Outlined.SelectAll, "Select all") }
+            IconButton(onClick = onSetCategories) { Icon(Icons.Outlined.Folder, "Set categories") }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    )
+}
+
+@Composable
+private fun MenuHeading(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+    )
+}
+
+private fun inTab(item: LibraryItem, tab: Long): Boolean = when (tab) {
+    ALL_TAB -> true
+    UNCATEGORIZED_TAB -> item.categoryIds.isEmpty()
+    else -> tab in item.categoryIds
+}
+
+private fun visibleItems(all: List<LibraryItem>, tab: Long, filter: LibraryFilter, unreadOnly: Boolean): List<LibraryItem> =
+    all.filter { inTab(it, tab) && filter.matches(it) && (!unreadOnly || it.unreadCount > 0u) }
+
+/** One library tab: All, a category, or Uncategorized. */
+private data class LibraryTab(val id: Long, val label: String, val count: Int)
+
+/** Continue-reading card, category tabs and the library in the layout chosen in settings. */
 @Composable
 private fun LibraryContent(
     all: List<LibraryItem>,
+    items: List<LibraryItem>,
+    categories: List<Category>,
+    tab: Long,
+    onTab: (Long) -> Unit,
     filter: LibraryFilter,
-    onFilter: (LibraryFilter) -> Unit,
+    selected: Set<Long>,
     continueReading: ContinueReading?,
-    onOpenManga: (Long) -> Unit,
+    onClick: (LibraryItem) -> Unit,
+    onLongClick: (LibraryItem) -> Unit,
     onRead: (Long) -> Unit,
+    onOpenManga: (Long) -> Unit,
 ) {
     val settings = appContainer().settings
     val display by settings.libraryDisplay.flow.collectAsStateWithLifecycle()
@@ -228,24 +348,31 @@ private fun LibraryContent(
     val badges by settings.unreadBadges.flow.collectAsStateWithLifecycle()
     val unreadOnly by settings.unreadOnly.flow.collectAsStateWithLifecycle()
     val spotlight = app.noctra.ui.theme.LocalThemeLayout.current.spotlightLibrary
-    val counts = remember(all) { LibraryFilter.entries.associateWith { f -> all.count(f::matches) } }
-    val items = remember(all, filter, unreadOnly) {
-        all.filter { filter.matches(it) && (!unreadOnly || it.unreadCount > 0u) }
+    val tabs = remember(all, categories) {
+        buildList {
+            add(LibraryTab(ALL_TAB, "All", all.size))
+            categories.forEach { c -> add(LibraryTab(c.id, c.name, all.count { c.id in it.categoryIds })) }
+            val loose = all.count { it.categoryIds.isEmpty() }
+            if (categories.isNotEmpty() && loose > 0) add(LibraryTab(UNCATEGORIZED_TAB, "Uncategorized", loose))
+        }
     }
     val badge = { item: LibraryItem -> item.unreadCount.takeIf { badges && it > 0u }?.toString() }
+    val selectedBorder = Modifier.border(3.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium)
 
     val header: @Composable () -> Unit = {
         Column {
             continueReading?.takeIf { spotlight }?.let { ContinueReadingCard(it, onRead = { onRead(it.chapterId) }, onOpen = { onOpenManga(it.mangaId) }) }
-            FilterTabs(filter, counts, onFilter)
+            if (tabs.size > 1) CategoryTabs(tabs, tab, onTab)
         }
     }
     val empty: @Composable () -> Unit = {
+        val category = categories.firstOrNull { it.id == tab }
         val (title, text) = when {
             unreadOnly -> "All caught up" to "No series here with unread chapters. Turn off \"Unread only\" to see everything."
             filter == LibraryFilter.Reading -> "Nothing in progress" to "Series you have started and not finished show up here."
-            filter == LibraryFilter.Planned -> "Nothing planned" to "Series you have added but not started show up here."
+            filter == LibraryFilter.Planned -> "Nothing unstarted" to "Series you have added but not started show up here."
             filter == LibraryFilter.CaughtUp -> "Nothing caught up yet" to "Series where you have read every chapter show up here."
+            category != null -> "Nothing in ${category.name}" to "Long-press series in All to select them, then put them in this category."
             else -> "Nothing here" to ""
         }
         EmptyState(Icons.Outlined.CollectionsBookmark, title, text, modifier = Modifier.height(320.dp))
@@ -262,7 +389,9 @@ private fun LibraryContent(
                     sourceId = item.sourceId,
                     subtitle = progressLabel(item),
                     badge = badge(item),
-                    onClick = { onOpenManga(item.mangaId) },
+                    onClick = { onClick(item) },
+                    onLongClick = { onLongClick(item) },
+                    selected = item.mangaId in selected,
                 )
             }
         }
@@ -279,7 +408,9 @@ private fun LibraryContent(
                     sourceId = item.sourceId,
                     badge = badge(item),
                     titleBelow = display == LibraryDisplay.ComfortableGrid,
-                    onClick = { onOpenManga(item.mangaId) },
+                    onClick = { onClick(item) },
+                    onLongClick = { onLongClick(item) },
+                    modifier = if (item.mangaId in selected) selectedBorder else Modifier,
                 )
             }
         }
@@ -297,28 +428,27 @@ private fun progressLabel(item: LibraryItem): String = when {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FilterTabs(selected: LibraryFilter, counts: Map<LibraryFilter, Int>, onSelect: (LibraryFilter) -> Unit) {
+private fun CategoryTabs(tabs: List<LibraryTab>, selected: Long, onSelect: (Long) -> Unit) {
     PrimaryScrollableTabRow(
-        selectedTabIndex = selected.ordinal,
+        selectedTabIndex = tabs.indexOfFirst { it.id == selected }.coerceAtLeast(0),
         edgePadding = 4.dp,
         containerColor = Color.Transparent,
         divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)) },
         modifier = Modifier.padding(bottom = 12.dp),
     ) {
-        LibraryFilter.entries.forEach { f ->
-            val active = f == selected
+        tabs.forEach { t ->
+            val active = t.id == selected
             Tab(
                 selected = active,
-                onClick = { onSelect(f) },
+                onClick = { onSelect(t.id) },
                 selectedContentColor = MaterialTheme.colorScheme.onBackground,
                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 text = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(f.label, style = MaterialTheme.typography.titleSmall, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
-                        val n = counts[f] ?: 0
-                        if (n > 0) {
+                        Text(t.label, style = MaterialTheme.typography.titleSmall, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                        if (t.count > 0) {
                             Text(
-                                "$n",
+                                "${t.count}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(start = 6.dp),

@@ -42,6 +42,10 @@ pub enum CoreError {
 
     #[error("Backup error: {reason}")]
     Backup { reason: String },
+
+    /// Input the user can fix, such as an empty or duplicate name.
+    #[error("{reason}")]
+    Invalid { reason: String },
 }
 
 impl CoreError {
@@ -50,6 +54,9 @@ impl CoreError {
     }
     pub fn plugin(message: impl Into<String>) -> Self {
         Self::Plugin { reason: message.into() }
+    }
+    pub fn invalid(message: impl Into<String>) -> Self {
+        Self::Invalid { reason: message.into() }
     }
     pub fn tracker(message: impl Into<String>) -> Self {
         Self::Tracker { reason: message.into() }

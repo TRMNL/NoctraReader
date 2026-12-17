@@ -113,6 +113,9 @@ impl Database {
             if changed == 0 {
                 return Err(CoreError::not_found(format!("manga {manga_id}")));
             }
+            if !in_library {
+                c.execute("DELETE FROM manga_categories WHERE manga_id = ?1", [manga_id])?;
+            }
             Ok(())
         })
     }
@@ -150,7 +153,9 @@ impl Database {
                         COUNT(ch.id) AS total,
                         COALESCE(SUM(ch.read = 0), 0) AS unread,
                         MAX(ch.last_read_at) AS last_read_at,
-                        MAX(ch.uploaded_at) AS latest_upload_at
+                        MAX(ch.uploaded_at) AS latest_upload_at,
+                        (SELECT GROUP_CONCAT(mc.category_id) FROM manga_categories mc
+                          WHERE mc.manga_id = m.id) AS category_ids
                  FROM manga m LEFT JOIN chapters ch ON ch.manga_id = m.id
                  WHERE m.in_library = 1 AND (?1 IS NULL OR m.title LIKE ?1)
                  GROUP BY m.id
@@ -169,6 +174,10 @@ impl Database {
                         unread_count: r.get(6)?,
                         last_read_at: r.get(7)?,
                         latest_upload_at: r.get(8)?,
+                        category_ids: r
+                            .get::<_, Option<String>>(9)?
+                            .map(|ids| ids.split(',').filter_map(|id| id.parse().ok()).collect())
+                            .unwrap_or_default(),
                     })
                 })?
                 .collect::<rusqlite::Result<_>>()?;

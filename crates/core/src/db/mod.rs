@@ -2,6 +2,7 @@
 //! and SQLite serialises writers anyway.
 
 mod backup;
+mod categories;
 mod chapters;
 mod kv;
 mod manga;

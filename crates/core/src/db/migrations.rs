@@ -113,6 +113,23 @@ const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE plugins ADD COLUMN site TEXT;
     "#,
+    // 4: library categories
+    r#"
+    CREATE TABLE categories (
+        id       INTEGER PRIMARY KEY,
+        name     TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        position INTEGER NOT NULL
+    );
+
+    CREATE TABLE manga_categories (
+        manga_id    INTEGER NOT NULL REFERENCES manga (id) ON DELETE CASCADE,
+        category_id INTEGER NOT NULL REFERENCES categories (id) ON DELETE CASCADE,
+        PRIMARY KEY (manga_id, category_id)
+    );
+    CREATE INDEX manga_categories_category ON manga_categories (category_id);
+
+    INSERT INTO categories (name, position) VALUES ('Reading', 0), ('Plan to read', 1), ('Completed', 2);
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> Result<()> {

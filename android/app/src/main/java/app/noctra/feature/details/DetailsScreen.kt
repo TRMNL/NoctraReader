@@ -80,6 +80,7 @@ import app.noctra.core.Manga
 import app.noctra.core.MangaStatus
 import app.noctra.data.CoreImage
 import app.noctra.feature.downloads.DownloadState
+import app.noctra.feature.library.CategoryPickerDialog
 import app.noctra.feature.tracking.TrackingSheet
 import app.noctra.ui.components.ErrorState
 import app.noctra.ui.components.LoadingState
@@ -171,6 +172,7 @@ fun DetailsScreen(
                 onToggleLibrary = vm::toggleLibrary,
                 onOpenWebView = onOpenWebView,
                 onTracking = { showTracking = true },
+                onCategories = { vm.showCategories(true) },
                 hasDownloads = data?.chapters?.any { it.downloaded } == true,
                 downloading = downloads.isNotEmpty(),
                 onMarkAllRead = { data?.let { vm.setRead(it.chapters, true) } },
@@ -182,6 +184,16 @@ fun DetailsScreen(
 
     if (showTracking && data != null) {
         TrackingSheet(manga = data.manga, onDismiss = { showTracking = false })
+    }
+    if (state.pickingCategories && data?.manga?.inLibrary == true) {
+        CategoryPickerDialog(
+            title = "Categories",
+            categories = state.categories,
+            initial = state.mangaCategories,
+            onConfirm = vm::setCategories,
+            onCreate = vm::createCategory,
+            onDismiss = { vm.showCategories(false) },
+        )
     }
 }
 
@@ -196,6 +208,7 @@ private fun TopButtons(
     onToggleLibrary: () -> Unit,
     onOpenWebView: (String) -> Unit,
     onTracking: () -> Unit,
+    onCategories: () -> Unit,
     hasDownloads: Boolean,
     downloading: Boolean,
     onMarkAllRead: () -> Unit,
@@ -236,6 +249,7 @@ private fun TopButtons(
             Box {
                 RoundButton(Icons.Default.MoreVert, "More", onClick = { menu = true }, tint = tint, plain = plain)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (manga.inLibrary) DropdownMenuItem(text = { Text("Categories") }, onClick = { menu = false; onCategories() })
                     DropdownMenuItem(text = { Text("Tracking") }, onClick = { menu = false; onTracking() })
                     manga.url?.let { url ->
                         DropdownMenuItem(text = { Text("Open in browser") }, onClick = { menu = false; onOpenWebView(url) })
