@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import app.noctra.ui.components.DuplicateDialog
 import app.noctra.ui.components.statusBarSpace
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -186,6 +187,14 @@ fun DetailsScreen(
 
     if (showTracking && data != null) {
         TrackingSheet(manga = data.manga, onDismiss = { showTracking = false })
+    }
+    state.duplicate?.let { existing ->
+        DuplicateDialog(
+            existing = existing,
+            onMigrate = vm::migrateHere,
+            onAddAnyway = vm::addToLibrary,
+            onDismiss = vm::dismissDuplicate,
+        )
     }
     if (state.pickingCategories && data?.manga?.inLibrary == true) {
         CategoryPickerDialog(
