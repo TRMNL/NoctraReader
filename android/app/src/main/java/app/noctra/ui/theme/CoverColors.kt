@@ -14,6 +14,8 @@ import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.noctra.ui.navigation.appContainer
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Accent per cover URL for this run of the app; 0 means "no accent" (black-and-white cover). */
 private val accents = ConcurrentHashMap<String, Int>()
@@ -39,6 +41,16 @@ fun CoverColors(coverUrl: String?, sourceId: String?, content: @Composable () ->
     val base = MaterialTheme.colorScheme
     val target = accent?.takeIf { enabled && it != 0 }?.let { base.tintedBy(Color(it)) } ?: base
     MaterialTheme(colorScheme = target.animated(), content = content)
+}
+
+/** [CoverColors] for a series by id: looks up its cover first. */
+@Composable
+fun CoverColors(mangaId: Long, content: @Composable () -> Unit) {
+    val core = appContainer().core
+    val manga by produceState<Pair<String?, String?>?>(null, mangaId) {
+        value = runCatching { withContext(Dispatchers.IO) { core.manga(mangaId).manga } }.getOrNull()?.let { it.coverUrl to it.sourceId }
+    }
+    CoverColors(manga?.first, manga?.second, content)
 }
 
 /** Fades accents in, so the page doesn't flash when the cover's colour arrives. */
