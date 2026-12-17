@@ -16,6 +16,17 @@ How to write an entry:
 
 ### New
 
+- "Open site" on every source. When you browse a source, tap the open-in-browser button at
+  the top to open the site itself in Noctra's browser, handy for logging in or passing a
+  site check.
+- Remove all plugins. In Browse > Plugins, the menu at the top now has "Remove all
+  plugins", which uninstalls every plugin at once after you confirm. Your library and
+  repositories are kept.
+
+## 0.4.0 — 2026-12-17
+
+### New
+
 - A new look for Noctra: a purple crescent moon with cherry blossoms. It's the new app
   icon on your home screen, the splash screen and notifications, and it works with
   Android's themed icons too.

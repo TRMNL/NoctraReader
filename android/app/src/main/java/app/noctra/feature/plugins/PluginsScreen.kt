@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Search
@@ -80,7 +82,11 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val repos by vm.repos.collectAsStateWithLifecycle()
+    val installedIds by vm.installed.collectAsStateWithLifecycle()
+    val removingAll by vm.removingAll.collectAsStateWithLifecycle()
     var showRepos by rememberSaveable { mutableStateOf(false) }
+    var confirmRemoveAll by rememberSaveable { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     // The last language picked is kept between visits.
     val settings = appContainer().settings
@@ -97,7 +103,23 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
                 TopAppBar(
                     windowInsets = TopBarInsets,
                     title = { Text("Browse") },
-                    actions = { IconButton(onClick = { showRepos = true }) { Icon(Icons.Outlined.Hub, "Repositories") } },
+                    actions = {
+                        IconButton(onClick = { showRepos = true }) { Icon(Icons.Outlined.Hub, "Repositories") }
+                        if (removingAll) {
+                            CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
+                        } else if (installedIds.isNotEmpty()) {
+                            Box {
+                                IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "More") }
+                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Remove all plugins") },
+                                        leadingIcon = { Icon(Icons.Outlined.DeleteSweep, null) },
+                                        onClick = { menuOpen = false; confirmRemoveAll = true },
+                                    )
+                                }
+                            }
+                        }
+                    },
                 )
                 tabs()
             }
@@ -184,6 +206,28 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
                 }
             }
         }
+    }
+
+    if (confirmRemoveAll) {
+        val count = installedIds.size
+        AlertDialog(
+            onDismissRequest = { confirmRemoveAll = false },
+            icon = { Icon(Icons.Outlined.DeleteSweep, null) },
+            title = { Text("Remove all plugins?") },
+            text = {
+                Text(
+                    "This uninstalls ${if (count == 1) "1 plugin" else "all $count plugins"}. " +
+                        "Series in your library stay, but can't load new chapters until you install their plugins again. " +
+                        "Your repositories are kept.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmRemoveAll = false; vm.uninstallAll() }) {
+                    Text("Remove all", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmRemoveAll = false }) { Text("Cancel") } },
+        )
     }
 
     if (showRepos) {
