@@ -27,6 +27,9 @@ How to write an entry:
   like any plugin, and the ones with settings (such as a mirror or image quality) get a
   settings button. Extensions only install when they're signed with their list's key.
   Sites you installed before keep working as they are.
+- "Surprise me" picks your next read. In the Library menu (the sliders button), tap
+  Surprise me to open a random series from your "Plan to read" category. No such
+  category? It picks from series you haven't started yet.
 
 ### Improved
 
