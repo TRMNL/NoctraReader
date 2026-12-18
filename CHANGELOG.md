@@ -14,6 +14,15 @@ How to write an entry:
 
 ## Unreleased
 
+### New
+
+- Real Mihon extensions. Add an extension list such as Keiyoushi's and every extension
+  in it can be installed from Browse > Plugins, the same ones Mihon uses, so far more
+  sites work than before. Each extension shows once with all its languages, updates
+  like any plugin, and the ones with settings (such as a mirror or image quality) get a
+  settings button. Extensions only install when they're signed with their list's key.
+  Sites you installed before keep working as they are.
+
 ### Improved
 
 - Pages that fail to load now try again by themselves. The reader shows what went

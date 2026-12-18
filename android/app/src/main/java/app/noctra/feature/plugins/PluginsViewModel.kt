@@ -31,12 +31,16 @@ class PluginsViewModel(private val container: AppContainer) : ViewModel() {
     private val _repos = MutableStateFlow<List<PluginRepo>>(emptyList())
     val repos = _repos.asStateFlow()
 
-    /** Ids of installed plugin sources (not Local files), for "Select all" when removing. */
+    /** Ids of installed listings, for "Select all" when removing. */
     private val _installed = MutableStateFlow<List<String>>(emptyList())
     val installed = _installed.asStateFlow()
 
     private val _removing = MutableStateFlow(false)
     val removing = _removing.asStateFlow()
+
+    /** Listing ids of installed extensions that have settings. */
+    private val _withSettings = MutableStateFlow<Set<String>>(emptySet())
+    val withSettings = _withSettings.asStateFlow()
 
     init { refresh() }
 
@@ -44,10 +48,16 @@ class PluginsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             _refreshing.value = true
             _repos.value = runCatching { io { core.pluginRepos() } }.getOrDefault(emptyList())
-            _installed.value = installedIds()
             val result = runCatching { core.pluginCatalog() }
             _catalog.value = result.fold({ Loadable.Ready(it) }, { Loadable.Failed(it) })
+            val listed = result.getOrNull()?.plugins.orEmpty().filter { it.installedVersion != null }
+            _installed.value = listed.map { it.id }.distinct()
             _refreshing.value = false
+            _withSettings.value = runCatching {
+                io {
+                    listed.filter { it.extension && container.extensions.hasSettings(packageOf(it)) }.map { it.id }.toSet()
+                }
+            }.getOrDefault(emptySet())
         }
     }
 
@@ -81,10 +91,10 @@ class PluginsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    private suspend fun installedIds(): List<String> =
-        runCatching { io { core.sources() } }.getOrDefault(emptyList())
-            .map { it.id }
-            .filter { it != LOCAL_SOURCE_ID }
+    companion object {
+        /** The package name of an extension listing, whose id is `ext:` and the package. */
+        fun packageOf(plugin: PluginListing): String = plugin.id.removePrefix("ext:")
+    }
 
     fun addRepo(input: String) {
         viewModelScope.launch {

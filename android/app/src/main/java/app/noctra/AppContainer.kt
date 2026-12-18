@@ -11,6 +11,9 @@ import app.noctra.data.Settings
 import app.noctra.data.ThemeStore
 import app.noctra.data.UserMessages
 import app.noctra.data.WebViewFetcher
+import app.noctra.extensions.ExtensionRunner
+import app.noctra.extensions.Injection
+import eu.kanade.tachiyomi.network.NetworkHelper
 import app.noctra.ui.navigation.Route
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +36,15 @@ class AppContainer(context: Context) {
      * is waiting for [core].
      */
     private val userAgent: String = webViewUserAgent(context)
+
+    /** The HTTP client Mihon extensions use, with the app's user agent and the WebView's cookies. */
+    val network: NetworkHelper by lazy { NetworkHelper(this.context).apply { userAgent = { core.userAgent() } } }
+
+    /** Installs and runs Mihon extensions for the core. */
+    val extensions: ExtensionRunner by lazy {
+        Injection.register(this.context, network)
+        ExtensionRunner(this.context, network)
+    }
 
     /** The folder chosen for the Local files source. */
     val localFolder = LocalFolder(context)
@@ -57,6 +69,7 @@ class AppContainer(context: Context) {
         ).also { core ->
             core.setBrowserFetcher(WebViewFetcher(context) { core.userAgent() })
             core.setLocalStorage(localFolder)
+            core.setExtensionHost(extensions)
         }
     }
 
