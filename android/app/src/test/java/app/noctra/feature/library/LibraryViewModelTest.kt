@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -264,7 +265,8 @@ class LibraryViewModelTest {
 
         val opened = mutableListOf<Long>()
         vm.surpriseMe { opened += it }
-        advanceUntilIdle()
+        // Only the background message collector has work left, which advanceUntilIdle skips.
+        runCurrent()
 
         assertEquals(listOf(7L), opened)
         assertEquals(listOf("Surprise! Series 7"), shown)
@@ -279,7 +281,7 @@ class LibraryViewModelTest {
         advanceUntilIdle()
 
         vm.surpriseMe { error("nothing should open") }
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(listOf("\"Plan to read\" is empty. Add some series to it first."), shown)
     }
