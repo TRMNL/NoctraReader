@@ -31,12 +31,12 @@ class PluginsViewModel(private val container: AppContainer) : ViewModel() {
     private val _repos = MutableStateFlow<List<PluginRepo>>(emptyList())
     val repos = _repos.asStateFlow()
 
-    /** Ids of installed plugin sources (not Local files), for "Remove all plugins". */
+    /** Ids of installed plugin sources (not Local files), for "Select all" when removing. */
     private val _installed = MutableStateFlow<List<String>>(emptyList())
     val installed = _installed.asStateFlow()
 
-    private val _removingAll = MutableStateFlow(false)
-    val removingAll = _removingAll.asStateFlow()
+    private val _removing = MutableStateFlow(false)
+    val removing = _removing.asStateFlow()
 
     init { refresh() }
 
@@ -61,12 +61,12 @@ class PluginsViewModel(private val container: AppContainer) : ViewModel() {
         container.messages.show("${plugin.name} removed")
     }
 
-    /** Uninstalls every plugin. Series in the library stay, as with removing one plugin. */
-    fun uninstallAll() {
-        if (_removingAll.value) return
+    /** Uninstalls the chosen plugins. Series in the library stay, as with removing one plugin. */
+    fun uninstallSelected(chosen: Set<String>) {
+        if (_removing.value || chosen.isEmpty()) return
         viewModelScope.launch {
-            _removingAll.value = true
-            val ids = installedIds()
+            _removing.value = true
+            val ids = chosen.filter { it != LOCAL_SOURCE_ID }
             val failed = ids.count { id -> runCatching { io { core.uninstallPlugin(id) } }.isFailure }
             val removed = ids.size - failed
             container.messages.show(
@@ -76,7 +76,7 @@ class PluginsViewModel(private val container: AppContainer) : ViewModel() {
                     else -> "Removed $removed plugins"
                 },
             )
-            _removingAll.value = false
+            _removing.value = false
             refresh()
         }
     }

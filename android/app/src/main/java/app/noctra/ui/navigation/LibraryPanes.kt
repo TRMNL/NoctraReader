@@ -54,6 +54,7 @@ fun LibraryRoute(nav: NavHostController) {
             onOpenManga = { id -> if (twoPane) selected = id else nav.navigate(Route.Details(id)) },
             onRead = { nav.navigate(Route.Reader(it)) },
             onBrowse = { nav.navigateTopLevel(Route.Browse) },
+            onSearchAll = { nav.navigate(Route.GlobalSearch(it)) },
         )
     }
     if (!twoPane) {

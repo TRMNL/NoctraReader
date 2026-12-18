@@ -16,12 +16,6 @@ How to write an entry:
 
 ### New
 
-- "Open site" on every source. When you browse a source, tap the open-in-browser button at
-  the top to open the site itself in Noctra's browser, handy for logging in or passing a
-  site check.
-- Remove all plugins. In Browse > Plugins, the menu at the top now has "Remove all
-  plugins", which uninstalls every plugin at once after you confirm. Your library and
-  repositories are kept.
 - More control over caching in Settings > Advanced. Pick how big the image cache may
   grow (128 MB up to 5 GB, or no limit), have images you haven't opened for a while
   removed by themselves, or start every session with an empty cache. "Clear all caches"
@@ -38,6 +32,36 @@ How to write an entry:
 - The image cache now keeps the pages and covers you open most and removes the ones you
   haven't looked at, instead of the oldest downloads, and it stays within its limit while
   you read instead of only when the app starts.
+- Global search is easier to use. Sources that found something move to the top, a bar
+  shows how many sources are done, and you can show only sources with results or only
+  certain languages. Tap a source's name to open its own search with more results, tap
+  Retry on a source that failed, and series you already have are marked "In library".
+  When a library search finds nothing, "Search all sources" looks for it everywhere.
+- Pick which plugins to remove. "Remove all plugins" is now "Remove plugins": tick the
+  ones you want gone (or tap Select all) and remove them together. You can also
+  long-press an installed plugin to start picking.
+
+## 0.4.1 — 2026-12-18
+
+### New
+
+- "Open site" on every source. When you browse a source, tap the open-in-browser button at
+  the top to open the site itself in Noctra's browser, handy for logging in or passing a
+  site check.
+- Remove all plugins. In Browse > Plugins, the menu at the top now has "Remove all
+  plugins", which uninstalls every plugin at once after you confirm. Your library and
+  repositories are kept.
+- Endless webtoon scrolling. In Webtoon mode you no longer tap "Next chapter": keep
+  scrolling and the next chapter loads right below, with a short divider showing which
+  chapter you finished and which one starts. Scroll up past the first page to go back
+  into the previous chapter. Chapters you've moved past are let go to save memory, and
+  progress, read marks and reading time follow the chapter you're on.
+
+### Fixed
+
+- The clock, battery and other status bar icons stay hidden while reading in fullscreen.
+  They used to come back after opening the next chapter, and on some phones after pulling
+  down the notification shade or closing a menu.
 
 ## 0.4.0 — 2026-12-17
 
