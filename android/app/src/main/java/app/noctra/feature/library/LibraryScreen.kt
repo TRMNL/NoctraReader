@@ -99,7 +99,13 @@ private val sortLabels = mapOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryScreen(onOpenManga: (Long) -> Unit, onRead: (Long) -> Unit, onBrowse: () -> Unit) {
+fun LibraryScreen(
+    onOpenManga: (Long) -> Unit,
+    onRead: (Long) -> Unit,
+    onBrowse: () -> Unit,
+    /** Searches every source for the library search text. */
+    onSearchAll: (String) -> Unit = {},
+) {
     val vm = noctraViewModel { LibraryViewModel(it) }
     val settings = appContainer().settings
     val unreadOnly by settings.unreadOnly.flow.collectAsStateWithLifecycle()
@@ -238,6 +244,7 @@ fun LibraryScreen(onOpenManga: (Long) -> Unit, onRead: (Long) -> Unit, onBrowse:
                         Icons.Default.Search,
                         "No matches",
                         "Nothing in your library matches \"$query\".",
+                        action = { Button(onClick = { onSearchAll(query.trim()) }) { Text("Search all sources") } },
                     )
                     state.value.isEmpty() -> EmptyState(
                         Icons.Outlined.CollectionsBookmark,

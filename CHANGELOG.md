@@ -20,6 +20,11 @@ How to write an entry:
   on raised cards with the title underneath in easy-to-read type, and series already in
   your library get a clear "In library" tag. Prefer more per row? Tap the grid button at
   the top of a source to pick Large, Medium or Small cards.
+- Global search is easier to use. Sources that found something move to the top, a bar
+  shows how many sources are done, and you can show only sources with results or only
+  certain languages. Tap a source's name to open its own search with more results, tap
+  Retry on a source that failed, and series you already have are marked "In library".
+  When a library search finds nothing, "Search all sources" looks for it everywhere.
 - Pick which plugins to remove. "Remove all plugins" is now "Remove plugins": tick the
   ones you want gone (or tap Select all) and remove them together. You can also
   long-press an installed plugin to start picking.
