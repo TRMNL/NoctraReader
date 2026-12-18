@@ -14,6 +14,14 @@ How to write an entry:
 
 ## Unreleased
 
+### Improved
+
+- Pick which plugins to remove. "Remove all plugins" is now "Remove plugins": tick the
+  ones you want gone (or tap Select all) and remove them together. You can also
+  long-press an installed plugin to start picking.
+
+## 0.4.1 — 2026-12-18
+
 ### New
 
 - "Open site" on every source. When you browse a source, tap the open-in-browser button at
