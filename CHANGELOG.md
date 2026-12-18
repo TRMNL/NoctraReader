@@ -25,6 +25,11 @@ How to write an entry:
 
 ### Improved
 
+- Pages that fail to load now try again by themselves. The reader shows what went
+  wrong and counts down to the next try, waiting a little longer each time, and tries
+  at once when your connection comes back. Tap "Retry now" to skip the wait, or turn
+  it off in Settings > Reader > "Retry failed pages automatically". Pages that need a
+  browser check show "Verify in browser" and load again when you come back.
 - Global search is easier to use. Sources that found something move to the top, a bar
   shows how many sources are done, and you can show only sources with results or only
   certain languages. Tap a source's name to open its own search with more results, tap

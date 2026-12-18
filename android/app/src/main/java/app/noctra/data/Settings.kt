@@ -145,6 +145,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     /** Shows the first page (the cover) on its own in two-page mode, so the pages after it pair up like the printed book. */
     val coverAlone = boolPref("reader.cover_alone", true)
     val trimBorders = boolPref("reader.trim_borders", true)
+    /** Pages that fail to load try again by themselves, with growing waits, until they load. */
+    val autoRetryPages = boolPref("reader.auto_retry", true)
     val keepScreenOn = boolPref("reader.keep_screen_on", true)
     val fullscreen = boolPref("reader.fullscreen", true)
     val showPageNumber = boolPref("reader.page_number", true)
