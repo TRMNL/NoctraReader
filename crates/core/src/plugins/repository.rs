@@ -99,6 +99,25 @@ pub async fn locate(http: &Http, input: &str) -> Result<(String, AnyIndex)> {
     }
 }
 
+/// The signing key a classic Mihon list publishes in `repo.json` next to its
+/// `index.min.json`: the SHA-256 of its extensions' certificate, lowercase hex.
+pub async fn fetch_signing_key(http: &Http, index_url: &str) -> Result<Option<String>> {
+    #[derive(serde::Deserialize)]
+    struct RepoJson {
+        meta: Meta,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Meta {
+        signing_key_fingerprint: Option<String>,
+    }
+    let Ok(body) = fetch_text(http, &resolve(index_url, "repo.json")).await else { return Ok(None) };
+    Ok(serde_json::from_str::<RepoJson>(&body)
+        .ok()
+        .and_then(|r| r.meta.signing_key_fingerprint)
+        .map(|k| k.to_ascii_lowercase()))
+}
+
 /// The [`TemplateSites`] file a Noctra repository points to, if any.
 pub async fn fetch_sites(http: &Http, index_url: &str, index: &RepoIndex) -> Result<TemplateSites> {
     let Some(path) = &index.sites else { return Ok(TemplateSites::default()) };
