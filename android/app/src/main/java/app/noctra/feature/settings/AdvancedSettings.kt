@@ -35,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import app.noctra.feature.downloads.Downloads
 import app.noctra.BuildConfig
 import app.noctra.data.DataSaverMode
 import app.noctra.data.DataSaverQuality
@@ -84,7 +85,9 @@ internal fun DataSaverSettings() {
     SwitchPref("Check for new chapters only on Wi-Fi", "Library updates skip mobile data", settings.updateOnlyOnWifi) {
         reschedule()
     }
-    SwitchPref("Download only on Wi-Fi", "Queued chapters wait for Wi-Fi", settings.downloadOnlyOnWifi)
+    SwitchPref("Download only on Wi-Fi", "Queued chapters wait for Wi-Fi", settings.downloadOnlyOnWifi) {
+        Downloads.start(context)
+    }
     SwitchPref(
         "Download new chapters only on Wi-Fi",
         "Automatic downloads of new chapters wait for Wi-Fi",

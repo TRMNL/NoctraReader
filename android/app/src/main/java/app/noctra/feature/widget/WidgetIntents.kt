@@ -9,6 +9,7 @@ import app.noctra.ui.navigation.Route
 object WidgetIntents {
     private const val ACTION_OPEN_CHAPTER = "app.noctra.widget.OPEN_CHAPTER"
     private const val ACTION_OPEN_SERIES = "app.noctra.widget.OPEN_SERIES"
+    private const val ACTION_OPEN_DOWNLOADS = "app.noctra.OPEN_DOWNLOADS"
     private const val EXTRA_ID = "id"
 
     fun openApp(context: Context): Intent =
@@ -20,8 +21,13 @@ object WidgetIntents {
     fun openSeries(context: Context, mangaId: Long): Intent =
         openApp(context).setAction(ACTION_OPEN_SERIES).putExtra(EXTRA_ID, mangaId)
 
-    /** The screen [intent] asks for, or null when it isn't from the widget. */
+    /** The download queue, from the "Downloading…" notification. */
+    fun openDownloads(context: Context): Intent =
+        openApp(context).setAction(ACTION_OPEN_DOWNLOADS)
+
+    /** The screen [intent] asks for, or null when it isn't from the widget or a notification. */
     fun route(intent: Intent): Route? {
+        if (intent.action == ACTION_OPEN_DOWNLOADS) return Route.Downloads
         val id = intent.getLongExtra(EXTRA_ID, -1L).takeIf { it >= 0 } ?: return null
         return when (intent.action) {
             ACTION_OPEN_CHAPTER -> Route.Reader(id)

@@ -14,7 +14,19 @@ How to write an entry:
 
 ## Unreleased
 
+### New
+
+- Download queue. More > Download queue shows every chapter waiting to download, in
+  order, with progress for the one downloading now. Drag a chapter by its handle to change
+  the order, or use its menu to move it (or its whole series) to the top. Pause and resume
+  all downloads from the top bar or the notification, retry or remove failed chapters, and
+  tick "Only on Wi-Fi" to keep downloads off mobile data. The queue is kept when you close
+  the app, and a series page links to it while chapters are downloading.
+
 ### Improved
+
+- Long download queues no longer stop after ten minutes: downloads show an ongoing
+  notification and keep going in the background.
 
 - Pick which plugins to remove. "Remove all plugins" is now "Remove plugins": tick the
   ones you want gone (or tap Select all) and remove them together. You can also
