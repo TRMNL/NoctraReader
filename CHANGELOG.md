@@ -16,6 +16,10 @@ How to write an entry:
 
 ### Improved
 
+- Bigger, cleaner cards when browsing a source. Covers now show two to a row on phones,
+  on raised cards with the title underneath in easy-to-read type, and series already in
+  your library get a clear "In library" tag. Prefer more per row? Tap the grid button at
+  the top of a source to pick Large, Medium or Small cards.
 - Pick which plugins to remove. "Remove all plugins" is now "Remove plugins": tick the
   ones you want gone (or tap Select all) and remove them together. You can also
   long-press an installed plugin to start picking.
