@@ -23,6 +23,13 @@ enum class LibraryDisplay(val label: String) {
     List("List"),
 }
 
+/** How big covers are when browsing a source; [minWidth] is the smallest card width in dp. */
+enum class BrowseCardSize(val label: String, val minWidth: Int) {
+    Large("Large", 160),
+    Medium("Medium", 124),
+    Small("Small", 100),
+}
+
 enum class UpdateInterval(val hours: Long, val label: String) {
     Off(0, "Never"),
     Every6Hours(6, "Every 6 hours"),
@@ -161,6 +168,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     /** Shows the first page (the cover) on its own in two-page mode, so the pages after it pair up like the printed book. */
     val coverAlone = boolPref("reader.cover_alone", true)
     val trimBorders = boolPref("reader.trim_borders", true)
+    /** Pages that fail to load try again by themselves, with growing waits, until they load. */
+    val autoRetryPages = boolPref("reader.auto_retry", true)
     val keepScreenOn = boolPref("reader.keep_screen_on", true)
     val fullscreen = boolPref("reader.fullscreen", true)
     val showPageNumber = boolPref("reader.page_number", true)
@@ -201,6 +210,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     // Browse
     /** The language last picked in the plugin list; empty for all languages. */
     val pluginLanguage = Pref("browse.plugin_language", "") { it }
+    /** Card size in source browsing; Large shows two big covers per row on phones. */
+    val browseCardSize = enumPref("browse.card_size", BrowseCardSize.Large)
 
     // Downloads
     val downloadOnlyOnWifi = boolPref("downloads.wifi_only", false)

@@ -98,6 +98,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -116,6 +118,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntSize
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
@@ -177,6 +191,14 @@ fun ReaderScreen(
     var overlay by rememberSaveable { mutableStateOf(false) }
     var autoScroll by rememberSaveable { mutableStateOf(false) }
     var editingPageBookmark by rememberSaveable { mutableStateOf(false) }
+    // The page a long-press picked, while its menu is open.
+    var picked by remember { mutableStateOf<PagePick?>(null) }
+    val haptics = LocalHapticFeedback.current
+    val onLongPressPage: (PagePick) -> Unit = { pick ->
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        picked = pick
+    }
+    val pageAction = rememberPageAction(vm)
     val containerWidth = LocalWindowInfo.current.containerSize.width
     val pageColor = when (background) {
         ReaderBackground.Black -> Color.Black
@@ -194,67 +216,72 @@ fun ReaderScreen(
     }
 
     Box(Modifier.fillMaxSize().background(pageColor)) {
-        when (val pages = state.pages) {
-            Loadable.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-            is Loadable.Failed -> Surface(Modifier.fillMaxSize()) {
-                ErrorState(pages.error, onRetry = vm::loadPages, onOpenWebView = onOpenWebView)
-            }
-            is Loadable.Ready -> {
-                val count = pages.value.size
-                val openId = state.chapter?.id ?: chapterId
-                val end: @Composable () -> Unit = {
-                    ChapterEnd(nextId = state.nextId, onOpenChapter = onOpenChapter, onBack = onBack, textColor = onPage)
+        CompositionLocalProvider(LocalOpenWebView provides onOpenWebView) {
+            when (val pages = state.pages) {
+                Loadable.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                is Loadable.Failed -> Surface(Modifier.fillMaxSize()) {
+                    ErrorState(pages.error, onRetry = vm::loadPages, onOpenWebView = onOpenWebView)
                 }
-                when (mode) {
-                    ReaderMode.Webtoon -> {
-                        // Side padding narrows the pages, so they are decoded smaller too.
-                        val width = (containerWidth * (100 - 2 * sidePadding) / 100).coerceAtLeast(480)
-                        WebtoonReader(
-                            vm, state.strip, openId, state.current, width,
-                            sidePaddingPercent = sidePadding,
-                            tapZones = tapZones,
-                            // Pauses while the menu is open.
-                            autoScroll = autoScroll && !overlay,
-                            autoScrollSpeed = autoScrollSpeed,
-                            onAutoScrollEnd = { autoScroll = false },
-                            onTapCenter = { overlay = !overlay },
-                            textColor = onPage,
-                            end = end,
-                        )
+                is Loadable.Ready -> {
+                    val count = pages.value.size
+                    val openId = state.chapter?.id ?: chapterId
+                    val end: @Composable () -> Unit = {
+                        ChapterEnd(nextId = state.nextId, onOpenChapter = onOpenChapter, onBack = onBack, textColor = onPage)
                     }
-                    ReaderMode.PagedLtr, ReaderMode.PagedRtl -> if (twoPage) {
-                        SpreadReader(
-                            vm, openId, count, state.current,
-                            // Each page gets half the screen, so it is decoded at half the width.
-                            (containerWidth / 2).coerceAtLeast(480),
+                    when (mode) {
+                        ReaderMode.Webtoon -> {
+                            // Side padding narrows the pages, so they are decoded smaller too.
+                            val width = (containerWidth * (100 - 2 * sidePadding) / 100).coerceAtLeast(480)
+                            WebtoonReader(
+                                vm, state.strip, openId, state.current, width,
+                                sidePaddingPercent = sidePadding,
+                                tapZones = tapZones,
+                                // Pauses while the menu is open.
+                                autoScroll = autoScroll && !overlay,
+                                autoScrollSpeed = autoScrollSpeed,
+                                onAutoScrollEnd = { autoScroll = false },
+                                onTapCenter = { overlay = !overlay },
+                                onLongPressPage = onLongPressPage,
+                                textColor = onPage,
+                                end = end,
+                            )
+                        }
+                        ReaderMode.PagedLtr, ReaderMode.PagedRtl -> if (twoPage) {
+                            SpreadReader(
+                                vm, openId, count, state.current,
+                                // Each page gets half the screen, so it is decoded at half the width.
+                                (containerWidth / 2).coerceAtLeast(480),
+                                rtl = mode == ReaderMode.PagedRtl,
+                                tapZones = tapZones,
+                                scale = pageScale,
+                                coverAlone = coverAlone,
+                                onTapCenter = { overlay = !overlay },
+                                onLongPressPage = onLongPressPage,
+                                end = end,
+                            )
+                        } else PagedReader(
+                            vm, openId, count, state.current, containerWidth.coerceAtLeast(480),
                             rtl = mode == ReaderMode.PagedRtl,
                             tapZones = tapZones,
                             scale = pageScale,
-                            coverAlone = coverAlone,
                             onTapCenter = { overlay = !overlay },
+                            onLongPressPage = onLongPressPage,
                             end = end,
                         )
-                    } else PagedReader(
-                        vm, openId, count, state.current, containerWidth.coerceAtLeast(480),
-                        rtl = mode == ReaderMode.PagedRtl,
-                        tapZones = tapZones,
-                        scale = pageScale,
-                        onTapCenter = { overlay = !overlay },
-                        end = end,
-                    )
-                }
-                if (showPageNumber && !overlay && count > 0) {
-                    Text(
-                        "${shownPages(state.firstShown, state.current, count)} / $count",
-                        color = onPage.copy(alpha = 0.85f),
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(bottom = 8.dp)
-                            .background(pageColor.copy(alpha = 0.55f), MaterialTheme.shapes.small)
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
+                    }
+                    if (showPageNumber && !overlay && count > 0) {
+                        Text(
+                            "${shownPages(state.firstShown, state.current, count)} / $count",
+                            color = onPage.copy(alpha = 0.85f),
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(bottom = 8.dp)
+                                .background(pageColor.copy(alpha = 0.55f), MaterialTheme.shapes.small)
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
                 }
             }
         }
@@ -288,6 +315,14 @@ fun ReaderScreen(
         }
     }
 
+    picked?.let { pick ->
+        PageActionsSheet(
+            pageNumber = pick.index + 1,
+            onAction = { action -> picked = null; pageAction(pick, action) },
+            onDismiss = { picked = null },
+        )
+    }
+
     if (editingPageBookmark) {
         val page = state.current
         PageBookmarkDialog(
@@ -299,6 +334,9 @@ fun ReaderScreen(
         )
     }
 }
+
+/** Opens a site's browser check from deep inside the reader, where a page fails to load. */
+private val LocalOpenWebView = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 /** One row of the webtoon strip. Keys are strings, so the list can keep its place across changes. */
 private sealed interface StripItem {
@@ -365,6 +403,7 @@ private fun WebtoonReader(
     autoScrollSpeed: Int,
     onAutoScrollEnd: () -> Unit,
     onTapCenter: () -> Unit,
+    onLongPressPage: (PagePick) -> Unit,
     textColor: Color,
     end: @Composable () -> Unit,
 ) {
@@ -433,7 +472,12 @@ private fun WebtoonReader(
     LazyColumn(
         state = list,
         modifier = Modifier.fillMaxSize().pointerInput(tapZones) {
-            detectTapGestures(onTap = { pos ->
+            detectTapGestures(onLongPress = { pos ->
+                // The page under the finger (rows are laid out from the top of the list).
+                val row = list.layoutInfo.visibleItemsInfo.firstOrNull { pos.y.toInt() in it.offset until it.offset + it.size }
+                val parts = (row?.key as? String)?.split(':')
+                if (parts != null && parts.size == 3 && parts[0] == "p") onLongPressPage(PagePick(parts[1].toLong(), parts[2].toInt()))
+            }, onTap = { pos ->
                 // Top and bottom thirds scroll; the middle shows the menu.
                 val third = size.height / 3f
                 val zone = when {
@@ -497,6 +541,7 @@ private fun PagedReader(
     tapZones: TapZones,
     scale: PageScale,
     onTapCenter: () -> Unit,
+    onLongPressPage: (PagePick) -> Unit,
     end: @Composable () -> Unit,
 ) {
     val pager = rememberPagerState(initialPage = startPage.coerceIn(0, count - 1)) { count + 1 }
@@ -527,6 +572,7 @@ private fun PagedReader(
                     }
                 },
                 onTapCenter = onTapCenter,
+                onLongPress = { _, _ -> onLongPressPage(PagePick(chapterId, index)) },
                 rtl = rtl,
             ) {
                 if (scale == PageScale.FitWidth) {
@@ -558,6 +604,7 @@ private fun SpreadReader(
     scale: PageScale,
     coverAlone: Boolean,
     onTapCenter: () -> Unit,
+    onLongPressPage: (PagePick) -> Unit,
     end: @Composable () -> Unit,
 ) {
     val wide by vm.widePages.collectAsStateWithLifecycle()
@@ -607,6 +654,12 @@ private fun SpreadReader(
                     }
                 },
                 onTapCenter = onTapCenter,
+                onLongPress = { pos, size ->
+                    // Two pages side by side: the one on the half that was pressed.
+                    val ordered = if (rtl) spread.asReversed() else spread
+                    val page = if (ordered.size > 1 && pos.x >= size.width / 2f) ordered[1] else ordered[0]
+                    onLongPressPage(PagePick(chapterId, page))
+                },
                 rtl = rtl,
             ) {
                 // Right to left, the earlier page sits on the right, as in the printed book.
@@ -644,9 +697,11 @@ private fun shownPages(first: Int, last: Int, count: Int): String {
 private fun ZoomablePage(
     onTapEdge: (forward: Boolean) -> Unit,
     onTapCenter: () -> Unit,
+    onLongPress: (position: Offset, size: IntSize) -> Unit,
     rtl: Boolean,
     content: @Composable () -> Unit,
 ) {
+    val currentLongPress by rememberUpdatedState(onLongPress)
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val transform = rememberTransformableState { zoom, pan, _ ->
@@ -658,6 +713,7 @@ private fun ZoomablePage(
             .fillMaxSize()
             .pointerInput(rtl) {
                 detectTapGestures(
+                    onLongPress = { pos -> currentLongPress(pos, size) },
                     onDoubleTap = { if (scale > 1f) { scale = 1f; offset = Offset.Zero } else scale = 2.5f },
                     onTap = { pos ->
                         val third = size.width / 3f
@@ -681,18 +737,27 @@ private fun ZoomablePage(
 
 @Composable
 private fun PageView(vm: ReaderViewModel, chapterId: Long, index: Int, width: Int, fitHeight: Boolean) {
+    // Each retry bumps [attempt]; the last result stays on screen while the next one runs.
     var attempt by remember { mutableIntStateOf(0) }
+    var retrying by remember { mutableStateOf(false) }
     val page by produceState<Loadable<PageImage>>(Loadable.Loading, chapterId, index, attempt) {
+        retrying = attempt > 0
         value = runCatching { vm.page(chapterId, index, width) }.fold({ Loadable.Ready(it) }, { Loadable.Failed(it) })
+        retrying = false
     }
     when (val p = page) {
         Loadable.Loading -> Box(Modifier.fillMaxWidth().height(560.dp), contentAlignment = Alignment.Center) {
             Text("${index + 1}", style = MaterialTheme.typography.displaySmall, color = Color.White.copy(alpha = 0.3f))
         }
-        is Loadable.Failed -> Box(Modifier.fillMaxWidth().height(420.dp)) {
-            Surface(color = Color.Black) {
-                ErrorState(p.error, onRetry = { attempt++ }, onOpenWebView = {})
-            }
+        is Loadable.Failed -> Surface(Modifier.fillMaxWidth().height(420.dp), color = Color.Black) {
+            PageError(
+                p.error,
+                pageNumber = index + 1,
+                retries = attempt,
+                retrying = retrying,
+                onRetry = { if (!retrying) attempt++ },
+                onOpenWebView = LocalOpenWebView.current,
+            )
         }
         is Loadable.Ready -> {
             val image = p.value
@@ -1050,4 +1115,58 @@ private fun PageBookmarkDialog(
             }
         },
     )
+}
+
+/**
+ * Runs a long-press action on a page: fetches the page as the source sent it, then saves,
+ * shares or sets it as wallpaper, and says how it went. Saving on Android 8 and 9 asks for
+ * the storage permission first.
+ */
+@Composable
+private fun rememberPageAction(vm: ReaderViewModel): (PagePick, PageAction) -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val run: (PagePick, PageAction) -> Unit = remember(vm, context) {
+        { pick, action ->
+            scope.launch {
+                try {
+                    val (bytes, name) = vm.pageFile(pick.chapterId, pick.index)
+                    val message = when (action) {
+                        PageAction.Save -> PageExport.save(context, bytes, name)
+                        PageAction.Share -> { PageExport.share(context, bytes, name); null }
+                        PageAction.SetAs -> { PageExport.setAs(context, bytes, name); null }
+                        PageAction.WallpaperHome, PageAction.WallpaperLock, PageAction.WallpaperBoth ->
+                            PageExport.setWallpaper(context, bytes, action)
+                    }
+                    if (message != null) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val what = when (action) {
+                        PageAction.Save -> "save"
+                        PageAction.Share -> "share"
+                        else -> "set"
+                    }
+                    Toast.makeText(context, "Couldn't $what the page: ${e.userMessage()}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+    var waiting by remember { mutableStateOf<PagePick?>(null) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val pick = waiting ?: return@rememberLauncherForActivityResult
+        waiting = null
+        if (granted) run(pick, PageAction.Save)
+        else Toast.makeText(context, "Noctra needs storage access to save pages on this Android version", Toast.LENGTH_LONG).show()
+    }
+    return { pick, action ->
+        val needsPermission = action == PageAction.Save && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            waiting = pick
+            permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            run(pick, action)
+        }
+    }
 }

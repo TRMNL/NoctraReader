@@ -16,6 +16,29 @@ How to write an entry:
 
 ### New
 
+- Download queue. More > Download queue shows every chapter waiting to download, in
+  order, with progress for the one downloading now. Drag a chapter by its handle to change
+  the order, or use its menu to move it (or its whole series) to the top. Pause and resume
+  all downloads from the top bar or the notification, retry or remove failed chapters, and
+  tick "Only on Wi-Fi" to keep downloads off mobile data. The queue is kept when you close
+  the app, and a series page links to it while chapters are downloading.
+- Long-press a page in the reader to save it to your gallery (Pictures/Noctra), share it,
+  or set it as your home or lock screen wallpaper. "Crop in another app" lets your gallery
+  or wallpaper app frame it first.
+- PDF files in Local files. Put a .pdf in your Local files folder and it shows up like
+  any other chapter or book: one PDF on its own is a one-chapter series, and PDFs inside
+  a series folder are its chapters. Pages are drawn sharp enough to zoom into, and the
+  first page becomes the cover. A PDF that's locked with a password or damaged shows a
+  message saying so instead of blank pages.
+- Real Mihon extensions. Add an extension list such as Keiyoushi's and every extension
+  in it can be installed from Browse > Plugins, the same ones Mihon uses, so far more
+  sites work than before. Each extension shows once with all its languages, updates
+  like any plugin, and the ones with settings (such as a mirror or image quality) get a
+  settings button. Extensions only install when they're signed with their list's key.
+  Sites you installed before keep working as they are.
+- "Surprise me" picks your next read. In the Library menu (the sliders button), tap
+  Surprise me to open a random series from your "Plan to read" category. No such
+  category? It picks from series you haven't started yet.
 - More control over caching in Settings > Advanced. Pick how big the image cache may
   grow (128 MB up to 5 GB, or no limit), have images you haven't opened for a while
   removed by themselves, or start every session with an empty cache. "Clear all caches"
@@ -29,6 +52,17 @@ How to write an entry:
 
 ### Improved
 
+- Long download queues no longer stop after ten minutes: downloads show an ongoing
+  notification and keep going in the background.
+- Bigger, cleaner cards when browsing a source. Covers now show two to a row on phones,
+  on raised cards with the title underneath in easy-to-read type, and series already in
+  your library get a clear "In library" tag. Prefer more per row? Tap the grid button at
+  the top of a source to pick Large, Medium or Small cards.
+- Pages that fail to load now try again by themselves. The reader shows what went
+  wrong and counts down to the next try, waiting a little longer each time, and tries
+  at once when your connection comes back. Tap "Retry now" to skip the wait, or turn
+  it off in Settings > Reader > "Retry failed pages automatically". Pages that need a
+  browser check show "Verify in browser" and load again when you come back.
 - The image cache now keeps the pages and covers you open most and removes the ones you
   haven't looked at, instead of the oldest downloads, and it stays within its limit while
   you read instead of only when the app starts.

@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +19,10 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.noctra.data.CoreImage
 import coil3.compose.AsyncImage
@@ -122,6 +129,84 @@ fun MangaTile(
     }
 }
 
+/**
+ * Browse card: a large cover on a raised card, the title underneath in readable type,
+ * and an "In library" tag (with a lighter dim) for series you already follow.
+ * [large] picks bigger type for the two-per-row size.
+ */
+@Composable
+fun BrowseCard(
+    title: String,
+    coverUrl: String?,
+    sourceId: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    inLibrary: Boolean = false,
+    large: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 1.dp,
+        shadowElevation = 2.dp,
+        modifier = modifier,
+    ) {
+        Column(Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
+            Box {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(2f / 3f)
+                        .clip(MaterialTheme.shapes.large)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                ) {
+                    if (coverUrl != null) {
+                        AsyncImage(
+                            model = CoreImage(coverUrl, sourceId),
+                            contentDescription = title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    if (inLibrary) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.3f)))
+                }
+                if (inLibrary) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        shape = CircleShape,
+                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 6.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
+                        ) {
+                            Icon(Icons.Default.Check, null, Modifier.size(14.dp))
+                            if (large) {
+                                Spacer(Modifier.width(4.dp))
+                                Text("In library", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+            Text(
+                text = title,
+                style = if (large) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                minLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(
+                    horizontal = if (large) 10.dp else 8.dp,
+                    vertical = if (large) 10.dp else 8.dp,
+                ),
+            )
+        }
+    }
+}
+
 /** "New" chapters badge, in the theme's accent so it stands apart from the unread count. */
 @Composable
 private fun NewBadge(text: String, modifier: Modifier = Modifier) = Badge(
@@ -184,21 +269,26 @@ fun MangaRow(
     )
 }
 
-/** Cover grid used by the library and source screens; [columns] 0 adapts to the screen width. */
+/**
+ * Cover grid used by the library and source screens; [columns] 0 adapts to the screen
+ * width, fitting as many cells of at least [minCellWidth] as it can.
+ */
 @Composable
 fun CoverGrid(
     modifier: Modifier = Modifier,
     state: LazyGridState = rememberLazyGridState(),
     contentPadding: PaddingValues = PaddingValues(12.dp),
     columns: Int = 0,
+    minCellWidth: Dp = 112.dp,
+    spacing: Dp = 10.dp,
     content: LazyGridScope.() -> Unit,
 ) {
     LazyVerticalGrid(
-        columns = if (columns > 0) GridCells.Fixed(columns) else GridCells.Adaptive(minSize = 112.dp),
+        columns = if (columns > 0) GridCells.Fixed(columns) else GridCells.Adaptive(minSize = minCellWidth),
         state = state,
         contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+        verticalArrangement = Arrangement.spacedBy(spacing),
         modifier = modifier,
         content = content,
     )
