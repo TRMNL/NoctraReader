@@ -251,11 +251,16 @@ private fun NoctraNavHost(nav: NavHostController) {
         composable<Route.Browse> {
             BrowseScreen(
                 onOpenSource = { nav.navigate(Route.Source(it.id, it.name)) },
-                onSearchAll = { nav.navigate(Route.GlobalSearch) },
+                onSearchAll = { nav.navigate(Route.GlobalSearch()) },
             )
         }
-        composable<Route.GlobalSearch> {
-            GlobalSearchScreen(onBack = nav::popBackStack, onOpenManga = { nav.navigate(Route.Details(it)) })
+        composable<Route.GlobalSearch> { entry ->
+            GlobalSearchScreen(
+                onBack = nav::popBackStack,
+                onOpenManga = { nav.navigate(Route.Details(it)) },
+                onOpenSource = { source, query -> nav.navigate(Route.Source(source.id, source.name, query)) },
+                initialQuery = entry.toRoute<Route.GlobalSearch>().query,
+            )
         }
         composable<Route.Settings> {
             SettingsScreen(
@@ -273,6 +278,7 @@ private fun NoctraNavHost(nav: NavHostController) {
             SourceScreen(
                 sourceId = route.sourceId,
                 sourceName = route.name,
+                initialQuery = route.query,
                 onBack = nav::popBackStack,
                 onOpenManga = { nav.navigate(Route.Details(it)) },
                 onOpenWebView = openWebView,
@@ -298,6 +304,7 @@ private fun NoctraNavHost(nav: NavHostController) {
                 onBack = nav::popBackStack,
                 // The old series' page is replaced by the new one.
                 onOpenManga = { id -> nav.navigate(Route.Details(id)) { popUpTo<Route.Details> { inclusive = true } } },
+                onOpenSource = { source, query -> nav.navigate(Route.Source(source.id, source.name, query)) },
                 migrateFrom = route.mangaId,
                 initialQuery = route.title,
             )
