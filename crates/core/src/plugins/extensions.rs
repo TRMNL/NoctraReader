@@ -19,18 +19,18 @@ pub const SUPPORTED_LIBS: &[&str] = &["1.6"];
 /// threads only, and every call may block on the network.
 #[uniffi::export(with_foreign)]
 pub trait ExtensionHost: Send + Sync {
-    /// Downloads the APK at `apk_url`, checks that it is the extension `package` and
+    /// Downloads the APK at `apk_url`, checks that it is the extension `package_name` and
     /// that its signing certificate's SHA-256 (lowercase hex) is `signing_key`, then
     /// installs it in place of any older copy and loads it.
-    fn install(&self, package: String, apk_url: String, signing_key: String) -> ExtensionInstall;
-    /// Removes an installed extension's APK and its settings.
-    fn uninstall(&self, package: String);
+    fn install(&self, package_name: String, apk_url: String, signing_key: String) -> ExtensionInstall;
+    /// Removes an installed extension's APK. Its settings stay, for a reinstall.
+    fn uninstall(&self, package_name: String);
     /// Runs a JSON `Request` against source `source_id` (Mihon's numeric id) of an
     /// installed extension and returns a JSON `CallResult`.
-    fn call(&self, package: String, source_id: String, request: String) -> String;
+    fn call(&self, package_name: String, source_id: String, request: String) -> String;
     /// The bytes of a page image (a `mihon-page://` address from `Pages`) or a cover,
     /// loaded with the source's own client.
-    fn image(&self, package: String, source_id: String, url: String) -> ExtensionImage;
+    fn image(&self, package_name: String, source_id: String, url: String) -> ExtensionImage;
 }
 
 /// The result of [`ExtensionHost::install`].

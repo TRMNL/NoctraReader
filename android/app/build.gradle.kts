@@ -190,7 +190,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions { jvmTarget = "17" }
 
     buildFeatures {
         compose = true
@@ -209,6 +208,10 @@ android {
         jniLibs.useLegacyPackaging = false // store .so uncompressed and page-aligned
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
 // Screenshot tests only run when asked: gradle :app:testDebugUnitTest -Pnoctra.screenshots=true
@@ -243,6 +246,18 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.coil.compose)
+
+    // Mihon extensions: they are built against these and use the app's copies.
+    implementation(libs.kotlinx.serialization.protobuf)
+    implementation(libs.kotlinx.serialization.json.okio)
+    implementation(libs.okhttp)
+    implementation(libs.okhttp.brotli)
+    implementation(libs.okhttp.zstd)
+    implementation(libs.jsoup)
+    implementation(libs.injekt)
+    implementation(libs.quickjs)
+    implementation(libs.androidx.preference)
+    implementation(libs.androidx.appcompat)
 
     // UniFFI's Kotlin bindings call into the Rust library through JNA.
     implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
