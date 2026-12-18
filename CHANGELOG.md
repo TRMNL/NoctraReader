@@ -36,6 +36,10 @@ How to write an entry:
 
 ### Improved
 
+- Bigger, cleaner cards when browsing a source. Covers now show two to a row on phones,
+  on raised cards with the title underneath in easy-to-read type, and series already in
+  your library get a clear "In library" tag. Prefer more per row? Tap the grid button at
+  the top of a source to pick Large, Medium or Small cards.
 - Pages that fail to load now try again by themselves. The reader shows what went
   wrong and counts down to the next try, waiting a little longer each time, and tries
   at once when your connection comes back. Tap "Retry now" to skip the wait, or turn
