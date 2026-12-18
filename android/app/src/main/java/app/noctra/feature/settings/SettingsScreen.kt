@@ -280,6 +280,7 @@ private fun ReaderSettings() {
         if (it == 0) "None" else "$it%"
     }
     SwitchPref("Trim page margins", "Crop uniform white or black borders", settings.trimBorders)
+    SwitchPref("Retry failed pages automatically", "Keep trying a page that didn't load, and try again as soon as you're back online", settings.autoRetryPages)
     SwitchPref("Keep screen on", "While reading", settings.keepScreenOn)
     SwitchPref("Night filter", "Dim and warm the pages. Adjust it from the reader's settings.", settings.nightFilter)
 }

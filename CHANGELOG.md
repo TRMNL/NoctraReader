@@ -23,11 +23,22 @@ How to write an entry:
   tick "Only on Wi-Fi" to keep downloads off mobile data. The queue is kept when you close
   the app, and a series page links to it while chapters are downloading.
 
+- Real Mihon extensions. Add an extension list such as Keiyoushi's and every extension
+  in it can be installed from Browse > Plugins, the same ones Mihon uses, so far more
+  sites work than before. Each extension shows once with all its languages, updates
+  like any plugin, and the ones with settings (such as a mirror or image quality) get a
+  settings button. Extensions only install when they're signed with their list's key.
+  Sites you installed before keep working as they are.
+
 ### Improved
 
 - Long download queues no longer stop after ten minutes: downloads show an ongoing
   notification and keep going in the background.
-
+- Pages that fail to load now try again by themselves. The reader shows what went
+  wrong and counts down to the next try, waiting a little longer each time, and tries
+  at once when your connection comes back. Tap "Retry now" to skip the wait, or turn
+  it off in Settings > Reader > "Retry failed pages automatically". Pages that need a
+  browser check show "Verify in browser" and load again when you come back.
 - Global search is easier to use. Sources that found something move to the top, a bar
   shows how many sources are done, and you can show only sources with results or only
   certain languages. Tap a source's name to open its own search with more results, tap
