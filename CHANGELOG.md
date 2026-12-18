@@ -16,6 +16,12 @@ How to write an entry:
 
 ### New
 
+- Download queue. More > Download queue shows every chapter waiting to download, in
+  order, with progress for the one downloading now. Drag a chapter by its handle to change
+  the order, or use its menu to move it (or its whole series) to the top. Pause and resume
+  all downloads from the top bar or the notification, retry or remove failed chapters, and
+  tick "Only on Wi-Fi" to keep downloads off mobile data. The queue is kept when you close
+  the app, and a series page links to it while chapters are downloading.
 - Long-press a page in the reader to save it to your gallery (Pictures/Noctra), share it,
   or set it as your home or lock screen wallpaper. "Crop in another app" lets your gallery
   or wallpaper app frame it first.
@@ -36,6 +42,8 @@ How to write an entry:
 
 ### Improved
 
+- Long download queues no longer stop after ten minutes: downloads show an ongoing
+  notification and keep going in the background.
 - Bigger, cleaner cards when browsing a source. Covers now show two to a row on phones,
   on raised cards with the title underneath in easy-to-read type, and series already in
   your library get a clear "In library" tag. Prefer more per row? Tap the grid button at

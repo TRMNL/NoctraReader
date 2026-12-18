@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The download queue runs as a foreground worker, so long queues aren't cut off. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- In-app updates hand the downloaded APK to the system installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Settings > Advanced asks to exempt the app, so library updates and downloads aren't stopped. -->
@@ -60,6 +64,17 @@
         <receiver
             android:name=".feature.library.NotificationActionReceiver"
             android:exported="false" />
+
+        <!-- "Pause" on the downloading notification. -->
+        <receiver
+            android:name=".feature.downloads.DownloadNotification$PauseReceiver"
+            android:exported="false" />
+
+        <!-- WorkManager's foreground service, declared with the type the download queue uses. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
 
         <!-- Home screen widget: continue reading and new chapters. -->
         <receiver

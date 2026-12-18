@@ -115,6 +115,7 @@ fun DetailsScreen(
     onReadAt: (chapterId: Long, page: Int) -> Unit,
     onOpenWebView: (String) -> Unit,
     onMigrate: (mangaId: Long, title: String) -> Unit,
+    onOpenDownloads: () -> Unit = {},
 ) {
     val vm = noctraViewModel(key = "details:$mangaId") { DetailsViewModel(it, mangaId) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -226,6 +227,7 @@ fun DetailsScreen(
                 onMarkAllRead = { data?.let { vm.setRead(it.chapters, true) } },
                 onDeleteDownloads = { data?.let { vm.deleteDownloads(it.chapters) } },
                 onCancelDownloads = vm::cancelDownloads,
+                onOpenDownloads = onOpenDownloads,
             )
         }
     }
@@ -282,6 +284,7 @@ private fun TopButtons(
     onMarkAllRead: () -> Unit,
     onDeleteDownloads: () -> Unit,
     onCancelDownloads: () -> Unit,
+    onOpenDownloads: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val tint = if (plain) MaterialTheme.colorScheme.onSurface else Color.White
@@ -324,7 +327,10 @@ private fun TopButtons(
                         DropdownMenuItem(text = { Text("Open in browser") }, onClick = { menu = false; onOpenWebView(url) })
                     }
                     DropdownMenuItem(text = { Text("Mark all as read") }, onClick = { menu = false; onMarkAllRead() })
-                    if (downloading) DropdownMenuItem(text = { Text("Cancel downloads") }, onClick = { menu = false; onCancelDownloads() })
+                    if (downloading) {
+                        DropdownMenuItem(text = { Text("Download queue") }, onClick = { menu = false; onOpenDownloads() })
+                        DropdownMenuItem(text = { Text("Cancel downloads") }, onClick = { menu = false; onCancelDownloads() })
+                    }
                     if (hasDownloads) DropdownMenuItem(text = { Text("Delete downloads") }, onClick = { menu = false; onDeleteDownloads() })
                 }
             }

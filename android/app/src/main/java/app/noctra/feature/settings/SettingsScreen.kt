@@ -1,5 +1,7 @@
 package app.noctra.feature.settings
 
+import app.noctra.feature.downloads.DownloadQueueItem
+import app.noctra.feature.downloads.Downloads
 import app.noctra.feature.crash.CrashLogDialog
 import app.noctra.feature.crash.CrashReporter
 import app.noctra.ui.components.TopBarInsets
@@ -113,12 +115,17 @@ private enum class SettingsPage(val title: String, val summary: String, val icon
 
 /** The "More" tab: settings grouped into pages. */
 @Composable
-fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit, onOpenStats: () -> Unit) {
+fun SettingsScreen(
+    onOpenThemes: () -> Unit,
+    onOpenChangelog: () -> Unit,
+    onOpenStats: () -> Unit,
+    onOpenDownloads: () -> Unit = {},
+) {
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     BackHandler(enabled = page != null) { page = null }
     AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "settings") { current ->
         if (current == null) {
-            SettingsHome(onOpen = { page = it }, onOpenStats = onOpenStats)
+            SettingsHome(onOpen = { page = it }, onOpenStats = onOpenStats, onOpenDownloads = onOpenDownloads)
         } else {
             SettingsPageScaffold(current.title, onBack = { page = null }) {
                 when (current) {
@@ -139,7 +146,7 @@ fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit, onOpen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsHome(onOpen: (SettingsPage) -> Unit, onOpenStats: () -> Unit) {
+private fun SettingsHome(onOpen: (SettingsPage) -> Unit, onOpenStats: () -> Unit, onOpenDownloads: () -> Unit) {
     Scaffold(topBar = { TopAppBar(windowInsets = TopBarInsets, title = { Text("More") }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             IncognitoPref(icon = true)
@@ -150,6 +157,7 @@ private fun SettingsHome(onOpen: (SettingsPage) -> Unit, onOpenStats: () -> Unit
                 supportingContent = { Text("Chapters read, time spent, top series and your yearly recap") },
                 modifier = Modifier.clickable(onClick = onOpenStats),
             )
+            DownloadQueueItem(onOpenDownloads)
             SettingsPage.entries.forEach { page ->
                 ListItem(
                     leadingContent = { Icon(page.icon, null, tint = MaterialTheme.colorScheme.primary) },
@@ -520,7 +528,9 @@ private fun StorageSettings() {
     )
 
     SectionHeader("Downloads")
-    SwitchPref("Download only on Wi-Fi", "Queued chapters wait for Wi-Fi", settings.downloadOnlyOnWifi)
+    SwitchPref("Download only on Wi-Fi", "Queued chapters wait for Wi-Fi", settings.downloadOnlyOnWifi) {
+        Downloads.start(context)
+    }
     SwitchPref("Delete after reading", "Remove a downloaded chapter once you finish it", settings.deleteAfterReading)
     val autoDownload by settings.autoDownloadNew.flow.collectAsStateWithLifecycle()
     SwitchPref(

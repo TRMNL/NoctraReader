@@ -24,6 +24,7 @@ sealed interface Route {
     @Serializable data object Themes : Route
     @Serializable data object Changelog : Route
     @Serializable data object Stats : Route
+    @Serializable data object Downloads : Route
     /** A non-blank [query] opens the source already searching for it. */
     @Serializable data class Source(val sourceId: String, val name: String, val query: String = "") : Route
     @Serializable data class Details(val mangaId: Long) : Route
