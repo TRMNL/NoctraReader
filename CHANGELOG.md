@@ -16,6 +16,12 @@ How to write an entry:
 
 ### New
 
+- Data folder: keep your library through a reinstall. Pick a folder when you first open
+  Noctra, or later under Settings > Data folder. Your library, reading progress, plugins,
+  themes, settings and downloads are kept there, so after reinstalling you pick the same
+  folder and Noctra offers to bring everything back. New downloads are saved in the folder,
+  and chapters you downloaded before are moved there. Tracker sign-ins aren't kept, so sign
+  in again after a restore.
 - "Open site" on every source. When you browse a source, tap the open-in-browser button at
   the top to open the site itself in Noctra's browser, handy for logging in or passing a
   site check.

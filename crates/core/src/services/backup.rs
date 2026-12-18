@@ -8,7 +8,7 @@ use crate::model::BackupSummary;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-const FORMAT: &str = "noctra-backup";
+pub(super) const FORMAT: &str = "noctra-backup";
 const VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize)]

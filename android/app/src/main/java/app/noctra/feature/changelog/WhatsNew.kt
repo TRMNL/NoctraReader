@@ -89,8 +89,9 @@ private fun pendingReleases(context: Context, settings: Settings, current: Strin
     return releases
 }
 
+/** True when this install is an update rather than a fresh install. */
 @Suppress("DEPRECATION")
-private fun wasUpdated(context: Context): Boolean = runCatching {
+internal fun wasUpdated(context: Context): Boolean = runCatching {
     val info = context.packageManager.getPackageInfo(context.packageName, 0)
     info.lastUpdateTime > info.firstInstallTime
 }.getOrDefault(false)

@@ -234,6 +234,31 @@ impl Database {
         })
     }
 
+    /// Where a chapter comes from: its source, its series' key and its own key. These stay
+    /// the same across reinstalls and restores, unlike the chapter's id.
+    pub fn chapter_origin(&self, chapter_id: i64) -> Result<ChapterOrigin> {
+        self.with(|c| {
+            Ok(c.query_row(
+                "SELECT ch.id, m.source_id, m.key, ch.key, ch.downloaded
+                 FROM chapters ch JOIN manga m ON m.id = ch.manga_id WHERE ch.id = ?1",
+                params![chapter_id],
+                ChapterOrigin::from_row,
+            )?)
+        })
+    }
+
+    /// [`Database::chapter_origin`] of every chapter.
+    pub fn chapter_origins(&self) -> Result<Vec<ChapterOrigin>> {
+        self.with(|c| {
+            let mut stmt = c.prepare(
+                "SELECT ch.id, m.source_id, m.key, ch.key, ch.downloaded
+                 FROM chapters ch JOIN manga m ON m.id = ch.manga_id",
+            )?;
+            let rows = stmt.query_map([], ChapterOrigin::from_row)?;
+            Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+        })
+    }
+
     /// Forgets every download (after the files were deleted).
     pub fn clear_downloaded(&self) -> Result<()> {
         self.with(|c| {
@@ -319,6 +344,28 @@ impl Database {
                 }
             }
             Ok(None)
+        })
+    }
+}
+
+/// See [`Database::chapter_origin`].
+#[derive(Debug, Clone)]
+pub struct ChapterOrigin {
+    pub chapter_id: i64,
+    pub source_id: String,
+    pub manga_key: String,
+    pub chapter_key: String,
+    pub downloaded: bool,
+}
+
+impl ChapterOrigin {
+    fn from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            chapter_id: r.get(0)?,
+            source_id: r.get(1)?,
+            manga_key: r.get(2)?,
+            chapter_key: r.get(3)?,
+            downloaded: r.get(4)?,
         })
     }
 }

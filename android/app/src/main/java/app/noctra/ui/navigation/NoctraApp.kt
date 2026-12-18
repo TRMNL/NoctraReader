@@ -60,6 +60,7 @@ import app.noctra.feature.browse.GlobalSearchScreen
 import app.noctra.feature.changelog.ChangelogScreen
 import app.noctra.feature.changelog.WhatsNewPrompt
 import app.noctra.feature.crash.CrashPrompt
+import app.noctra.feature.datafolder.DataFolderFirstRun
 import app.noctra.feature.crash.CrashReporter
 import app.noctra.feature.browse.SourceScreen
 import app.noctra.feature.browse.BrowseScreen
@@ -187,10 +188,12 @@ fun NoctraApp(navController: NavHostController = rememberNavController()) {
         }
     }
 
-    // "What's new" after an update first, then a crash from last time, then the update check.
-    val showingWhatsNew = WhatsNewPrompt(onOpenLog = { navController.navigate(Route.Changelog) })
-    val showingCrash = !showingWhatsNew && CrashPrompt()
-    if (!showingWhatsNew && !showingCrash) UpdatePrompt()
+    // A fresh install offers the data folder first. "What's new" after an update comes next,
+    // then a crash from last time, then the update check.
+    val showingSetup = DataFolderFirstRun()
+    val showingWhatsNew = !showingSetup && WhatsNewPrompt(onOpenLog = { navController.navigate(Route.Changelog) })
+    val showingCrash = !showingSetup && !showingWhatsNew && CrashPrompt()
+    if (!showingSetup && !showingWhatsNew && !showingCrash) UpdatePrompt()
 }
 
 /** Opens the series or chapter a widget tap asked for, on top of the current screen. */

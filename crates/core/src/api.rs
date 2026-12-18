@@ -10,7 +10,7 @@ use crate::error::Result;
 use crate::imaging;
 use crate::model::*;
 use crate::plugins::local::LocalStorage;
-use crate::services::{App, MangaWithChapters};
+use crate::services::{App, DataFolder, MangaWithChapters};
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -286,6 +286,39 @@ impl NoctraCore {
 
     pub fn downloads_size(&self) -> u64 {
         self.app.downloads_size()
+    }
+
+    // ------------------------------------------------------------ data folder
+
+    /// Sends downloads to the user's data folder from now on, or back to private
+    /// storage with `None`. Call right after creating the core when one is set.
+    pub fn set_data_folder(&self, folder: Option<Arc<dyn DataFolder>>) {
+        self.app.set_data_folder(folder);
+    }
+
+    /// Writes the library, settings and the rest to the data folder.
+    pub fn save_to_data_folder(&self) -> Result<()> {
+        self.app.save_to_data_folder()
+    }
+
+    /// What the data folder holds from an earlier install, if anything.
+    pub fn data_folder_backup(&self) -> Result<Option<DataFolderBackup>> {
+        self.app.data_folder_backup()
+    }
+
+    /// Restores the data folder's library and settings (merging) and its downloads.
+    pub async fn restore_from_data_folder(&self) -> Result<BackupSummary> {
+        self.run(move |app| async move { app.restore_from_data_folder().await }).await
+    }
+
+    /// Picks up downloads in the data folder that the library doesn't know about.
+    pub fn relink_downloads(&self) -> Result<u32> {
+        self.app.relink_downloads()
+    }
+
+    /// Moves chapters downloaded to private storage into the data folder.
+    pub fn move_downloads_to_data_folder(&self) -> Result<u32> {
+        self.app.move_downloads_to_data_folder()
     }
 
     // ------------------------------------------------------------------ themes

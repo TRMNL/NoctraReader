@@ -89,6 +89,7 @@ import app.noctra.data.UpdateInterval
 import app.noctra.data.io
 import app.noctra.data.userMessage
 import app.noctra.feature.backup.AutoBackup
+import app.noctra.feature.datafolder.DataFolderSettings
 import app.noctra.feature.library.LibraryUpdateWorker
 import app.noctra.feature.security.AppLock
 import app.noctra.feature.tracking.TrackerLogin
@@ -429,6 +430,8 @@ private fun StorageSettings() {
             restoring = false
         }
     }
+
+    DataFolderSettings()
 
     SectionHeader("Backup")
     ListItem(

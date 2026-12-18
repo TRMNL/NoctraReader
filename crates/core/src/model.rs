@@ -548,6 +548,16 @@ pub struct InstalledTheme {
 
 // ---------------------------------------------------------------- backup
 
+/// The backup file found in a data folder, described before restoring it.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct DataFolderBackup {
+    /// When it was written, in seconds since the Unix epoch.
+    pub saved_at: i64,
+    pub app_version: String,
+    /// Series in its library.
+    pub manga: u32,
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct BackupSummary {
     pub manga: u32,
