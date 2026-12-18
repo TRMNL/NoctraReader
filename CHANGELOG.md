@@ -16,6 +16,11 @@ How to write an entry:
 
 ### New
 
+- PDF files in Local files. Put a .pdf in your Local files folder and it shows up like
+  any other chapter or book: one PDF on its own is a one-chapter series, and PDFs inside
+  a series folder are its chapters. Pages are drawn sharp enough to zoom into, and the
+  first page becomes the cover. A PDF that's locked with a password or damaged shows a
+  message saying so instead of blank pages.
 - Real Mihon extensions. Add an extension list such as Keiyoushi's and every extension
   in it can be installed from Browse > Plugins, the same ones Mihon uses, so far more
   sites work than before. Each extension shows once with all its languages, updates
