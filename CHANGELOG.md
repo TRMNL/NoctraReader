@@ -14,6 +14,14 @@ How to write an entry:
 
 ## Unreleased
 
+### New
+
+- PDF files in Local files. Put a .pdf in your Local files folder and it shows up like
+  any other chapter or book: one PDF on its own is a one-chapter series, and PDFs inside
+  a series folder are its chapters. Pages are drawn sharp enough to zoom into, and the
+  first page becomes the cover. A PDF that's locked with a password or damaged shows a
+  message saying so instead of blank pages.
+
 ### Improved
 
 - Pick which plugins to remove. "Remove all plugins" is now "Remove plugins": tick the
