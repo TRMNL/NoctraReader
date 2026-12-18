@@ -3,6 +3,11 @@ package app.noctra.feature.browse
 import app.noctra.data.LOCAL_SOURCE_ID
 import app.noctra.ui.components.TopBarInsets
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.AssistChip
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -144,27 +149,6 @@ fun SourceScreen(
                     } else {
                         IconButton(onClick = { searchOpen = true }) { Icon(Icons.Default.Search, "Search") }
                     }
-                    Box {
-                        IconButton(onClick = { sizeMenu = true }) { Icon(Icons.Outlined.GridView, "Card size") }
-                        DropdownMenu(expanded = sizeMenu, onDismissRequest = { sizeMenu = false }) {
-                            Text(
-                                "Card size",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            )
-                            BrowseCardSize.entries.forEach { size ->
-                                DropdownMenuItem(
-                                    text = { Text(size.label) },
-                                    onClick = {
-                                        settings.browseCardSize.set(size)
-                                        sizeMenu = false
-                                    },
-                                    trailingIcon = { if (size == cardSize) Icon(Icons.Default.Check, null) },
-                                )
-                            }
-                        }
-                    }
                     state.siteUrl?.let { url ->
                         IconButton(onClick = { onOpenWebView(url) }) { Icon(Icons.Outlined.OpenInBrowser, "Open site") }
                     }
@@ -173,26 +157,54 @@ fun SourceScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (!searchOpen || state.filters.isNotEmpty()) {
-                Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                    if (!searchOpen) {
-                        val labels = if (sourceId == LOCAL_SOURCE_ID) "A–Z" to "Recently changed" else "Popular" to "Latest"
-                        listOf(Listing.POPULAR to labels.first, Listing.LATEST to labels.second).forEach { (listing, label) ->
-                            FilterChip(
-                                selected = state.mode == BrowseMode.List(listing),
-                                onClick = { vm.setMode(BrowseMode.List(listing)) },
-                                label = { Text(label) },
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            ) {
+                // Card size sits first, at the top left, so it's easy to find.
+                Box {
+                    AssistChip(
+                        onClick = { sizeMenu = true },
+                        leadingIcon = { Icon(Icons.Outlined.GridView, null, Modifier.size(18.dp)) },
+                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, null, Modifier.size(18.dp)) },
+                        label = { Text(cardSize.label) },
+                    )
+                    DropdownMenu(expanded = sizeMenu, onDismissRequest = { sizeMenu = false }) {
+                        Text(
+                            "Card size",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                        BrowseCardSize.entries.forEach { size ->
+                            DropdownMenuItem(
+                                text = { Text(size.label) },
+                                onClick = {
+                                    settings.browseCardSize.set(size)
+                                    sizeMenu = false
+                                },
+                                trailingIcon = { if (size == cardSize) Icon(Icons.Default.Check, null) },
                             )
                         }
                     }
-                    if (state.filters.isNotEmpty()) {
+                }
+                if (!searchOpen) {
+                    val labels = if (sourceId == LOCAL_SOURCE_ID) "A–Z" to "Recently changed" else "Popular" to "Latest"
+                    listOf(Listing.POPULAR to labels.first, Listing.LATEST to labels.second).forEach { (listing, label) ->
                         FilterChip(
-                            selected = appliedFilters.isNotEmpty(),
-                            onClick = { filtersOpen = true },
-                            leadingIcon = { Icon(Icons.Default.Tune, null) },
-                            label = { Text(if (appliedFilters.isEmpty()) "Filters" else "Filters · ${appliedFilters.size}") },
+                            selected = state.mode == BrowseMode.List(listing),
+                            onClick = { vm.setMode(BrowseMode.List(listing)) },
+                            label = { Text(label) },
                         )
                     }
+                }
+                if (state.filters.isNotEmpty()) {
+                    FilterChip(
+                        selected = appliedFilters.isNotEmpty(),
+                        onClick = { filtersOpen = true },
+                        leadingIcon = { Icon(Icons.Default.Tune, null) },
+                        label = { Text(if (appliedFilters.isEmpty()) "Filters" else "Filters · ${appliedFilters.size}") },
+                    )
                 }
             }
             if (filtersOpen) {

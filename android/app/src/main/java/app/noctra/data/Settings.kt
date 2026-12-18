@@ -188,8 +188,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     // Browse
     /** The language last picked in the plugin list; empty for all languages. */
     val pluginLanguage = Pref("browse.plugin_language", "") { it }
-    /** Card size in source browsing; Large shows two big covers per row on phones. */
-    val browseCardSize = enumPref("browse.card_size", BrowseCardSize.Large)
+    /** Card size in source browsing (Large: 2 per row on phones, Medium: 3, Small: 4). */
+    val browseCardSize = enumPref("browse.card_size", BrowseCardSize.Medium)
 
     // Downloads
     val downloadOnlyOnWifi = boolPref("downloads.wifi_only", false)
