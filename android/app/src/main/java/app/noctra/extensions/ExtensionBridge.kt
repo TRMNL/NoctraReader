@@ -78,7 +78,7 @@ class ExtensionBridge {
         }
         buildJsonObject { put("ok", result) }.toString()
     } catch (e: Throwable) {
-        error(e)
+        failure(e)
     }
 
     /** A page's image (a [pageAddress]) or a cover, through the source's own client. */
@@ -191,7 +191,7 @@ class ExtensionBridge {
         }.toString()
 
         /** A failure as the core's `CallResult` error. */
-        fun error(e: Throwable): String {
+        fun failure(e: Throwable): String {
             val challenge = generateSequence(e) { it.cause }.filterIsInstance<ChallengeException>().firstOrNull()
             val http = generateSequence(e) { it.cause }.filterIsInstance<HttpException>().firstOrNull()
             val err = buildJsonObject {
@@ -208,9 +208,9 @@ class ExtensionBridge {
 
         fun message(e: Throwable): String = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
 
-        private fun <K, V> lru(size: Int): MutableMap<K, V> = Collections.synchronizedMap(
-            object : LinkedHashMap<K, V>(size, 0.75f, true) {
-                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?) = this.size > size
+        private fun <K, V> lru(capacity: Int): MutableMap<K, V> = Collections.synchronizedMap(
+            object : LinkedHashMap<K, V>(16, 0.75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > capacity
             },
         )
     }

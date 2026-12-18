@@ -90,7 +90,7 @@ class ExtensionRunner(
     override fun call(packageName: String, sourceId: String, request: String): String =
         runBlocking(Dispatchers.IO) {
             val source = runCatching { source(packageName, sourceId) }
-                .getOrElse { return@runBlocking ExtensionBridge.error(it) }
+                .getOrElse { return@runBlocking ExtensionBridge.failure(it) }
             bridge.handle(source, request)
         }
 
