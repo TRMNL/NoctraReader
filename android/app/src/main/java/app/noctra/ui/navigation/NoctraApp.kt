@@ -54,6 +54,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import app.noctra.feature.downloads.DownloadQueueScreen
 import app.noctra.AppContainer
 import app.noctra.NoctraApplication
 import app.noctra.feature.browse.GlobalSearchScreen
@@ -270,7 +271,11 @@ private fun NoctraNavHost(nav: NavHostController) {
                 onOpenThemes = { nav.navigate(Route.Themes) },
                 onOpenChangelog = { nav.navigate(Route.Changelog) },
                 onOpenStats = { nav.navigate(Route.Stats) },
+                onOpenDownloads = { nav.navigate(Route.Downloads) },
             )
+        }
+        composable<Route.Downloads> {
+            DownloadQueueScreen(onBack = nav::popBackStack, onOpenManga = { nav.navigate(Route.Details(it)) })
         }
         composable<Route.Themes> { ThemesScreen(onBack = nav::popBackStack) }
         composable<Route.Changelog> { ChangelogScreen(onBack = nav::popBackStack) }
@@ -298,6 +303,7 @@ private fun NoctraNavHost(nav: NavHostController) {
                     onReadAt = { chapterId, page -> nav.navigate(Route.Reader(chapterId, page)) },
                     onOpenWebView = openWebView,
                     onMigrate = { id, title -> nav.navigate(Route.Migrate(id, title)) },
+                    onOpenDownloads = { nav.navigate(Route.Downloads) },
                 )
             }
         }

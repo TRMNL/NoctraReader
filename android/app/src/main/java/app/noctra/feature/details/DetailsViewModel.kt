@@ -152,7 +152,7 @@ class DetailsViewModel(private val container: AppContainer, val mangaId: Long) :
     fun download(chapters: List<Chapter>) {
         val todo = chapters.filter { !it.downloaded }
         if (todo.isEmpty()) return
-        Downloads.enqueue(container.context, todo)
+        Downloads.enqueue(container.context, _state.value.data?.manga?.title.orEmpty(), todo)
         container.messages.show(if (todo.size == 1) "Downloading ${todo[0].title}" else "Downloading ${todo.size} chapters")
     }
 

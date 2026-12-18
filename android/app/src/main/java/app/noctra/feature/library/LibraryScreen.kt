@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.SelectAll
@@ -213,6 +214,11 @@ fun LibraryScreen(
                                 text = { Text("Edit categories") },
                                 onClick = { editingCategories = true; sortMenu = false },
                                 trailingIcon = { Icon(Icons.Outlined.Folder, null) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Surprise me") },
+                                onClick = { sortMenu = false; vm.surpriseMe(onOpenManga) },
+                                trailingIcon = { Icon(Icons.Outlined.Casino, null) },
                             )
                             DropdownMenuItem(
                                 text = { Text("Check for new chapters") },
