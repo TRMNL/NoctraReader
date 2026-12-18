@@ -98,6 +98,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -214,70 +216,72 @@ fun ReaderScreen(
     }
 
     Box(Modifier.fillMaxSize().background(pageColor)) {
-        when (val pages = state.pages) {
-            Loadable.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-            is Loadable.Failed -> Surface(Modifier.fillMaxSize()) {
-                ErrorState(pages.error, onRetry = vm::loadPages, onOpenWebView = onOpenWebView)
-            }
-            is Loadable.Ready -> {
-                val count = pages.value.size
-                val openId = state.chapter?.id ?: chapterId
-                val end: @Composable () -> Unit = {
-                    ChapterEnd(nextId = state.nextId, onOpenChapter = onOpenChapter, onBack = onBack, textColor = onPage)
+        CompositionLocalProvider(LocalOpenWebView provides onOpenWebView) {
+            when (val pages = state.pages) {
+                Loadable.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                is Loadable.Failed -> Surface(Modifier.fillMaxSize()) {
+                    ErrorState(pages.error, onRetry = vm::loadPages, onOpenWebView = onOpenWebView)
                 }
-                when (mode) {
-                    ReaderMode.Webtoon -> {
-                        // Side padding narrows the pages, so they are decoded smaller too.
-                        val width = (containerWidth * (100 - 2 * sidePadding) / 100).coerceAtLeast(480)
-                        WebtoonReader(
-                            vm, state.strip, openId, state.current, width,
-                            sidePaddingPercent = sidePadding,
-                            tapZones = tapZones,
-                            // Pauses while the menu is open.
-                            autoScroll = autoScroll && !overlay,
-                            autoScrollSpeed = autoScrollSpeed,
-                            onAutoScrollEnd = { autoScroll = false },
-                            onTapCenter = { overlay = !overlay },
-                            onLongPressPage = onLongPressPage,
-                            textColor = onPage,
-                            end = end,
-                        )
+                is Loadable.Ready -> {
+                    val count = pages.value.size
+                    val openId = state.chapter?.id ?: chapterId
+                    val end: @Composable () -> Unit = {
+                        ChapterEnd(nextId = state.nextId, onOpenChapter = onOpenChapter, onBack = onBack, textColor = onPage)
                     }
-                    ReaderMode.PagedLtr, ReaderMode.PagedRtl -> if (twoPage) {
-                        SpreadReader(
-                            vm, openId, count, state.current,
-                            // Each page gets half the screen, so it is decoded at half the width.
-                            (containerWidth / 2).coerceAtLeast(480),
+                    when (mode) {
+                        ReaderMode.Webtoon -> {
+                            // Side padding narrows the pages, so they are decoded smaller too.
+                            val width = (containerWidth * (100 - 2 * sidePadding) / 100).coerceAtLeast(480)
+                            WebtoonReader(
+                                vm, state.strip, openId, state.current, width,
+                                sidePaddingPercent = sidePadding,
+                                tapZones = tapZones,
+                                // Pauses while the menu is open.
+                                autoScroll = autoScroll && !overlay,
+                                autoScrollSpeed = autoScrollSpeed,
+                                onAutoScrollEnd = { autoScroll = false },
+                                onTapCenter = { overlay = !overlay },
+                                onLongPressPage = onLongPressPage,
+                                textColor = onPage,
+                                end = end,
+                            )
+                        }
+                        ReaderMode.PagedLtr, ReaderMode.PagedRtl -> if (twoPage) {
+                            SpreadReader(
+                                vm, openId, count, state.current,
+                                // Each page gets half the screen, so it is decoded at half the width.
+                                (containerWidth / 2).coerceAtLeast(480),
+                                rtl = mode == ReaderMode.PagedRtl,
+                                tapZones = tapZones,
+                                scale = pageScale,
+                                coverAlone = coverAlone,
+                                onTapCenter = { overlay = !overlay },
+                                onLongPressPage = onLongPressPage,
+                                end = end,
+                            )
+                        } else PagedReader(
+                            vm, openId, count, state.current, containerWidth.coerceAtLeast(480),
                             rtl = mode == ReaderMode.PagedRtl,
                             tapZones = tapZones,
                             scale = pageScale,
-                            coverAlone = coverAlone,
                             onTapCenter = { overlay = !overlay },
                             onLongPressPage = onLongPressPage,
                             end = end,
                         )
-                    } else PagedReader(
-                        vm, openId, count, state.current, containerWidth.coerceAtLeast(480),
-                        rtl = mode == ReaderMode.PagedRtl,
-                        tapZones = tapZones,
-                        scale = pageScale,
-                        onTapCenter = { overlay = !overlay },
-                        onLongPressPage = onLongPressPage,
-                        end = end,
-                    )
-                }
-                if (showPageNumber && !overlay && count > 0) {
-                    Text(
-                        "${shownPages(state.firstShown, state.current, count)} / $count",
-                        color = onPage.copy(alpha = 0.85f),
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(bottom = 8.dp)
-                            .background(pageColor.copy(alpha = 0.55f), MaterialTheme.shapes.small)
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
+                    }
+                    if (showPageNumber && !overlay && count > 0) {
+                        Text(
+                            "${shownPages(state.firstShown, state.current, count)} / $count",
+                            color = onPage.copy(alpha = 0.85f),
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(bottom = 8.dp)
+                                .background(pageColor.copy(alpha = 0.55f), MaterialTheme.shapes.small)
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
                 }
             }
         }
@@ -330,6 +334,9 @@ fun ReaderScreen(
         )
     }
 }
+
+/** Opens a site's browser check from deep inside the reader, where a page fails to load. */
+private val LocalOpenWebView = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 /** One row of the webtoon strip. Keys are strings, so the list can keep its place across changes. */
 private sealed interface StripItem {
@@ -730,18 +737,27 @@ private fun ZoomablePage(
 
 @Composable
 private fun PageView(vm: ReaderViewModel, chapterId: Long, index: Int, width: Int, fitHeight: Boolean) {
+    // Each retry bumps [attempt]; the last result stays on screen while the next one runs.
     var attempt by remember { mutableIntStateOf(0) }
+    var retrying by remember { mutableStateOf(false) }
     val page by produceState<Loadable<PageImage>>(Loadable.Loading, chapterId, index, attempt) {
+        retrying = attempt > 0
         value = runCatching { vm.page(chapterId, index, width) }.fold({ Loadable.Ready(it) }, { Loadable.Failed(it) })
+        retrying = false
     }
     when (val p = page) {
         Loadable.Loading -> Box(Modifier.fillMaxWidth().height(560.dp), contentAlignment = Alignment.Center) {
             Text("${index + 1}", style = MaterialTheme.typography.displaySmall, color = Color.White.copy(alpha = 0.3f))
         }
-        is Loadable.Failed -> Box(Modifier.fillMaxWidth().height(420.dp)) {
-            Surface(color = Color.Black) {
-                ErrorState(p.error, onRetry = { attempt++ }, onOpenWebView = {})
-            }
+        is Loadable.Failed -> Surface(Modifier.fillMaxWidth().height(420.dp), color = Color.Black) {
+            PageError(
+                p.error,
+                pageNumber = index + 1,
+                retries = attempt,
+                retrying = retrying,
+                onRetry = { if (!retrying) attempt++ },
+                onOpenWebView = LocalOpenWebView.current,
+            )
         }
         is Loadable.Ready -> {
             val image = p.value

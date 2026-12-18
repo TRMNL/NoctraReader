@@ -32,6 +32,11 @@
         android:theme="@style/Theme.Noctra.Splash">
 
         <activity
+            android:name=".extensions.ExtensionSettingsActivity"
+            android:exported="false"
+            android:label="Extension settings"
+            android:theme="@style/Theme.Noctra.ExtensionSettings" />
+        <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"

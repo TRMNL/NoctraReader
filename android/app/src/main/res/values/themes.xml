@@ -10,4 +10,9 @@
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
         <item name="postSplashScreenTheme">@style/Theme.Noctra</item>
     </style>
+
+    <!-- Extension settings are Android preference screens, which need an AppCompat theme. -->
+    <style name="Theme.Noctra.ExtensionSettings" parent="Theme.AppCompat.DayNight.DarkActionBar">
+        <item name="colorPrimary">@color/noctra_night</item>
+    </style>
 </resources>
