@@ -67,13 +67,15 @@ fun SourceScreen(
     onBack: () -> Unit,
     onOpenManga: (Long) -> Unit,
     onOpenWebView: (String) -> Unit,
+    /** Opens the source already searching for this, as from global search. */
+    initialQuery: String = "",
 ) {
-    val vm = noctraViewModel(key = sourceId) { SourceViewModel(it, sourceId) }
+    val vm = noctraViewModel(key = "$sourceId:$initialQuery") { SourceViewModel(it, sourceId, initialQuery) }
     val state by vm.state.collectAsStateWithLifecycle()
     val messages = appContainer().messages
     val scope = rememberCoroutineScope()
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
+    var searchOpen by rememberSaveable { mutableStateOf(initialQuery.isNotBlank()) }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
     var filtersOpen by remember { mutableStateOf(false) }
     val appliedFilters = (state.mode as? BrowseMode.Search)?.filters.orEmpty()
     // Filters and text search combine; with neither, the source's popular list shows.
