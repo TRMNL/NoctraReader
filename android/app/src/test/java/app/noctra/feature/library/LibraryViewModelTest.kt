@@ -232,4 +232,55 @@ class LibraryViewModelTest {
         assertEquals(listOf(caughtUp), listOf(notStarted, reading, caughtUp, noChapters).filter(LibraryFilter.CaughtUp::matches))
         assertTrue(listOf(notStarted, reading, caughtUp, noChapters).all(LibraryFilter.All::matches))
     }
+
+    @Test
+    fun `surprise pool is the Plan to read category when there is one`() {
+        val plan = Category(id = 2, name = "Plan to Read", mangaCount = 0u)
+        val other = Category(id = 1, name = "Favourites", mangaCount = 0u)
+        val inPlan = libraryItem(1, unread = 3, total = 10, lastReadAt = 5, categoryIds = listOf(2))
+        val notStarted = libraryItem(2, unread = 4, total = 4, categoryIds = listOf(1))
+        assertEquals(plan, planToReadCategory(listOf(other, plan)))
+        assertEquals(listOf(inPlan), surprisePool(listOf(inPlan, notStarted), listOf(other, plan)))
+        // Without that category: series not started yet.
+        assertEquals(listOf(notStarted), surprisePool(listOf(inPlan, notStarted), listOf(other)))
+        assertNull(planToReadCategory(listOf(other)))
+    }
+
+    @Test
+    fun `surprise does not pick the same series twice in a row`() {
+        val pool = listOf(libraryItem(1), libraryItem(2))
+        repeat(20) { assertEquals(2L, pickSurprise(pool, lastPick = 1)?.mangaId) }
+        assertEquals(1L, pickSurprise(listOf(libraryItem(1)), lastPick = 1)?.mangaId)
+        assertNull(pickSurprise(emptyList(), lastPick = null))
+    }
+
+    @Test
+    fun `surprise me opens a series from Plan to read`() = test { app, vm ->
+        val shown = app.messagesShown(this)
+        app.core.createCategory("Plan to read")
+        app.core.libraryItems = listOf(libraryItem(1), libraryItem(7, categoryIds = listOf(1)))
+        vm.reload()
+        advanceUntilIdle()
+
+        val opened = mutableListOf<Long>()
+        vm.surpriseMe { opened += it }
+        advanceUntilIdle()
+
+        assertEquals(listOf(7L), opened)
+        assertEquals(listOf("Surprise! Series 7"), shown)
+    }
+
+    @Test
+    fun `surprise me with an empty Plan to read says so`() = test { app, vm ->
+        val shown = app.messagesShown(this)
+        app.core.createCategory("Plan to read")
+        app.core.libraryItems = listOf(libraryItem(1))
+        vm.reload()
+        advanceUntilIdle()
+
+        vm.surpriseMe { error("nothing should open") }
+        advanceUntilIdle()
+
+        assertEquals(listOf("\"Plan to read\" is empty. Add some series to it first."), shown)
+    }
 }

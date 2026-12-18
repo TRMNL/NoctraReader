@@ -14,6 +14,12 @@ How to write an entry:
 
 ## Unreleased
 
+### New
+
+- "Surprise me" picks your next read. In the Library menu (the sliders button), tap
+  Surprise me to open a random series from your "Plan to read" category. No such
+  category? It picks from series you haven't started yet.
+
 ### Improved
 
 - Global search is easier to use. Sources that found something move to the top, a bar
