@@ -4,6 +4,7 @@ import app.noctra.data.LOCAL_SOURCE_ID
 import app.noctra.ui.components.TopBarInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,16 +16,21 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +53,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.noctra.core.FilterSelection
+import app.noctra.data.BrowseCardSize
 import app.noctra.core.Listing
 import app.noctra.data.userMessage
 import app.noctra.ui.components.CoverGrid
@@ -54,7 +61,7 @@ import app.noctra.ui.components.DuplicateDialog
 import app.noctra.ui.components.EmptyState
 import app.noctra.ui.components.ErrorState
 import app.noctra.ui.components.LoadingState
-import app.noctra.ui.components.MangaTile
+import app.noctra.ui.components.BrowseCard
 import app.noctra.ui.navigation.appContainer
 import app.noctra.ui.navigation.noctraViewModel
 import kotlinx.coroutines.launch
@@ -86,6 +93,9 @@ fun SourceScreen(
         )
     }
     val grid = rememberLazyGridState()
+    val settings = appContainer().settings
+    val cardSize by settings.browseCardSize.flow.collectAsStateWithLifecycle()
+    var sizeMenu by remember { mutableStateOf(false) }
 
     // Infinite scroll: fetch the next page when the last rows come into view.
     val nearEnd by remember {
@@ -133,6 +143,27 @@ fun SourceScreen(
                         }) { Icon(Icons.Default.Close, "Close search") }
                     } else {
                         IconButton(onClick = { searchOpen = true }) { Icon(Icons.Default.Search, "Search") }
+                    }
+                    Box {
+                        IconButton(onClick = { sizeMenu = true }) { Icon(Icons.Outlined.GridView, "Card size") }
+                        DropdownMenu(expanded = sizeMenu, onDismissRequest = { sizeMenu = false }) {
+                            Text(
+                                "Card size",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                            BrowseCardSize.entries.forEach { size ->
+                                DropdownMenuItem(
+                                    text = { Text(size.label) },
+                                    onClick = {
+                                        settings.browseCardSize.set(size)
+                                        sizeMenu = false
+                                    },
+                                    trailingIcon = { if (size == cardSize) Icon(Icons.Default.Check, null) },
+                                )
+                            }
+                        }
                     }
                     state.siteUrl?.let { url ->
                         IconButton(onClick = { onOpenWebView(url) }) { Icon(Icons.Outlined.OpenInBrowser, "Open site") }
@@ -192,14 +223,19 @@ fun SourceScreen(
                         else -> "This source returned no titles."
                     },
                 )
-                else -> CoverGrid(state = grid) {
+                else -> CoverGrid(
+                    state = grid,
+                    minCellWidth = cardSize.minWidth.dp,
+                    spacing = if (cardSize == BrowseCardSize.Large) 14.dp else 10.dp,
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 14.dp),
+                ) {
                     items(state.items, key = { it.key }) { card ->
-                        MangaTile(
+                        BrowseCard(
                             title = card.title,
                             coverUrl = card.coverUrl,
                             sourceId = card.sourceId,
-                            dimmed = card.inLibrary,
-                            badge = if (card.inLibrary) "In library" else null,
+                            inLibrary = card.inLibrary,
+                            large = cardSize == BrowseCardSize.Large,
                             onClick = {
                                 scope.launch {
                                     runCatching { vm.open(card) }
