@@ -11,6 +11,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // QuickJS for Mihon extensions, as Mihon gets it.
+        maven(url = "https://www.jitpack.io") { content { includeGroup("com.github.zhanghai.quickjs-java") } }
     }
 }
 

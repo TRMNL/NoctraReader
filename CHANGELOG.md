@@ -14,12 +14,26 @@ How to write an entry:
 
 ## Unreleased
 
+### New
+
+- Real Mihon extensions. Add an extension list such as Keiyoushi's and every extension
+  in it can be installed from Browse > Plugins, the same ones Mihon uses, so far more
+  sites work than before. Each extension shows once with all its languages, updates
+  like any plugin, and the ones with settings (such as a mirror or image quality) get a
+  settings button. Extensions only install when they're signed with their list's key.
+  Sites you installed before keep working as they are.
+
 ### Improved
 
 - Bigger, cleaner cards when browsing a source. Covers now show two to a row on phones,
   on raised cards with the title underneath in easy-to-read type, and series already in
   your library get a clear "In library" tag. Prefer more per row? Tap the grid button at
   the top of a source to pick Large, Medium or Small cards.
+- Pages that fail to load now try again by themselves. The reader shows what went
+  wrong and counts down to the next try, waiting a little longer each time, and tries
+  at once when your connection comes back. Tap "Retry now" to skip the wait, or turn
+  it off in Settings > Reader > "Retry failed pages automatically". Pages that need a
+  browser check show "Verify in browser" and load again when you come back.
 - Global search is easier to use. Sources that found something move to the top, a bar
   shows how many sources are done, and you can show only sources with results or only
   certain languages. Tap a source's name to open its own search with more results, tap

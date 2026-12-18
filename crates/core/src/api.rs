@@ -9,6 +9,7 @@ use crate::db::MigrationResult;
 use crate::error::Result;
 use crate::imaging;
 use crate::model::*;
+use crate::plugins::extensions::ExtensionHost;
 use crate::plugins::local::LocalStorage;
 use crate::services::{App, MangaWithChapters};
 use std::future::Future;
@@ -461,6 +462,12 @@ impl NoctraCore {
     /// Gives the core the folder the user chose for the Local files source.
     pub fn set_local_storage(&self, storage: Arc<dyn LocalStorage>) {
         self.app.plugins.local.set_storage(storage);
+    }
+
+    /// Lets the core run Mihon extensions through the app. Call once, right after
+    /// creating the core.
+    pub fn set_extension_host(&self, host: Arc<dyn ExtensionHost>) {
+        self.app.plugins.set_extension_host(host);
     }
 
     pub fn set_cookies(&self, url: String, cookie_header: String) -> Result<()> {
