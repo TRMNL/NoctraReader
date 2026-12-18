@@ -14,6 +14,19 @@ How to write an entry:
 
 ## Unreleased
 
+### Improved
+
+- Global search is easier to use. Sources that found something move to the top, a bar
+  shows how many sources are done, and you can show only sources with results or only
+  certain languages. Tap a source's name to open its own search with more results, tap
+  Retry on a source that failed, and series you already have are marked "In library".
+  When a library search finds nothing, "Search all sources" looks for it everywhere.
+- Pick which plugins to remove. "Remove all plugins" is now "Remove plugins": tick the
+  ones you want gone (or tap Select all) and remove them together. You can also
+  long-press an installed plugin to start picking.
+
+## 0.4.1 — 2026-12-18
+
 ### New
 
 - Data folder: keep your library through a reinstall. Pick a folder when you first open
@@ -28,6 +41,17 @@ How to write an entry:
 - Remove all plugins. In Browse > Plugins, the menu at the top now has "Remove all
   plugins", which uninstalls every plugin at once after you confirm. Your library and
   repositories are kept.
+- Endless webtoon scrolling. In Webtoon mode you no longer tap "Next chapter": keep
+  scrolling and the next chapter loads right below, with a short divider showing which
+  chapter you finished and which one starts. Scroll up past the first page to go back
+  into the previous chapter. Chapters you've moved past are let go to save memory, and
+  progress, read marks and reading time follow the chapter you're on.
+
+### Fixed
+
+- The clock, battery and other status bar icons stay hidden while reading in fullscreen.
+  They used to come back after opening the next chapter, and on some phones after pulling
+  down the notification shade or closing a menu.
 
 ## 0.4.0 — 2026-12-17
 
