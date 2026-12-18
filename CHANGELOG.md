@@ -22,6 +22,17 @@ How to write an entry:
 - Remove all plugins. In Browse > Plugins, the menu at the top now has "Remove all
   plugins", which uninstalls every plugin at once after you confirm. Your library and
   repositories are kept.
+- Endless webtoon scrolling. In Webtoon mode you no longer tap "Next chapter": keep
+  scrolling and the next chapter loads right below, with a short divider showing which
+  chapter you finished and which one starts. Scroll up past the first page to go back
+  into the previous chapter. Chapters you've moved past are let go to save memory, and
+  progress, read marks and reading time follow the chapter you're on.
+
+### Fixed
+
+- The clock, battery and other status bar icons stay hidden while reading in fullscreen.
+  They used to come back after opening the next chapter, and on some phones after pulling
+  down the notification shade or closing a menu.
 
 ## 0.4.0 — 2026-12-17
 
