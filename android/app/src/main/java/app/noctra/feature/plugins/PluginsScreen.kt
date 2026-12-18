@@ -3,7 +3,11 @@ package app.noctra.feature.plugins
 import app.noctra.ui.components.TopBarInsets
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +21,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Language
@@ -30,6 +37,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -83,10 +91,18 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val repos by vm.repos.collectAsStateWithLifecycle()
     val installedIds by vm.installed.collectAsStateWithLifecycle()
-    val removingAll by vm.removingAll.collectAsStateWithLifecycle()
+    val removing by vm.removing.collectAsStateWithLifecycle()
     var showRepos by rememberSaveable { mutableStateOf(false) }
-    var confirmRemoveAll by rememberSaveable { mutableStateOf(false) }
+    // Selection mode for removing several plugins at once: from the menu, or a long press
+    // on an installed plugin.
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    var confirmRemove by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    fun stopSelecting() { selecting = false; selected = emptySet() }
+    val toggle: (PluginListing) -> Unit = { p -> selected = if (p.id in selected) selected - p.id else selected + p.id }
+    val startSelecting: (PluginListing) -> Unit = { p -> selecting = true; selected = selected + p.id }
+    BackHandler(enabled = selecting) { stopSelecting() }
     var query by rememberSaveable { mutableStateOf("") }
     // The last language picked is kept between visits.
     val settings = appContainer().settings
@@ -100,28 +116,45 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
     Scaffold(
         topBar = {
             Column {
-                TopAppBar(
-                    windowInsets = TopBarInsets,
-                    title = { Text("Browse") },
-                    actions = {
-                        IconButton(onClick = { showRepos = true }) { Icon(Icons.Outlined.Hub, "Repositories") }
-                        if (removingAll) {
-                            CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
-                        } else if (installedIds.isNotEmpty()) {
-                            Box {
-                                IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "More") }
-                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text("Remove all plugins") },
-                                        leadingIcon = { Icon(Icons.Outlined.DeleteSweep, null) },
-                                        onClick = { menuOpen = false; confirmRemoveAll = true },
-                                    )
+                if (selecting) {
+                    TopAppBar(
+                        windowInsets = TopBarInsets,
+                        navigationIcon = { IconButton(onClick = ::stopSelecting) { Icon(Icons.Default.Close, "Cancel") } },
+                        title = { Text(if (selected.isEmpty()) "Select plugins" else "${selected.size} selected") },
+                        actions = {
+                            val allSelected = installedIds.isNotEmpty() && selected.containsAll(installedIds)
+                            IconButton(onClick = { selected = if (allSelected) emptySet() else installedIds.toSet() }) {
+                                Icon(Icons.Outlined.SelectAll, if (allSelected) "Select none" else "Select all")
+                            }
+                            IconButton(enabled = selected.isNotEmpty(), onClick = { confirmRemove = true }) {
+                                Icon(Icons.Outlined.Delete, "Remove selected")
+                            }
+                        },
+                    )
+                } else {
+                    TopAppBar(
+                        windowInsets = TopBarInsets,
+                        title = { Text("Browse") },
+                        actions = {
+                            IconButton(onClick = { showRepos = true }) { Icon(Icons.Outlined.Hub, "Repositories") }
+                            if (removing) {
+                                CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
+                            } else if (installedIds.isNotEmpty()) {
+                                Box {
+                                    IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "More") }
+                                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text("Remove plugins") },
+                                            leadingIcon = { Icon(Icons.Outlined.DeleteSweep, null) },
+                                            onClick = { menuOpen = false; selecting = true },
+                                        )
+                                    }
                                 }
                             }
-                        }
-                    },
-                )
-                tabs()
+                        },
+                    )
+                }
+                if (!selecting) tabs()
             }
         },
     ) { padding ->
@@ -189,9 +222,11 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
                                     }
                                 }
                             }
-                            section("Updates", updates, busy, vm::install, vm::uninstall, openSite)
-                            section("Installed", installed, busy, vm::install, vm::uninstall, openSite)
-                            section("Available", available, busy, vm::install, vm::uninstall, openSite)
+                            val selection = if (selecting) Selection(selected, toggle) else null
+                            section("Updates", updates, busy, vm::install, vm::uninstall, openSite, selection, startSelecting)
+                            section("Installed", installed, busy, vm::install, vm::uninstall, openSite, selection, startSelecting)
+                            // Only installed plugins can be picked, so the rest hide while selecting.
+                            if (!selecting) section("Available", available, busy, vm::install, vm::uninstall, openSite, null, startSelecting)
                             if (plugins.isEmpty() && all.isNotEmpty()) {
                                 item(key = "no-matches") {
                                     Text(
@@ -208,25 +243,26 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
         }
     }
 
-    if (confirmRemoveAll) {
-        val count = installedIds.size
+    if (confirmRemove) {
+        val count = selected.size
         AlertDialog(
-            onDismissRequest = { confirmRemoveAll = false },
+            onDismissRequest = { confirmRemove = false },
             icon = { Icon(Icons.Outlined.DeleteSweep, null) },
-            title = { Text("Remove all plugins?") },
+            title = { Text(if (count == 1) "Remove 1 plugin?" else "Remove $count plugins?") },
             text = {
                 Text(
-                    "This uninstalls ${if (count == 1) "1 plugin" else "all $count plugins"}. " +
-                        "Series in your library stay, but can't load new chapters until you install their plugins again. " +
-                        "Your repositories are kept.",
+                    "Series in your library from ${if (count == 1) "it" else "them"} stay, but can't load new chapters " +
+                        "until you install ${if (count == 1) "it" else "them"} again. Your repositories are kept.",
                 )
             },
             confirmButton = {
-                TextButton(onClick = { confirmRemoveAll = false; vm.uninstallAll() }) {
-                    Text("Remove all", color = MaterialTheme.colorScheme.error)
-                }
+                TextButton(onClick = {
+                    confirmRemove = false
+                    vm.uninstallSelected(selected)
+                    stopSelecting()
+                }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmRemoveAll = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
         )
     }
 
@@ -242,13 +278,18 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     onInstall: (PluginListing) -> Unit,
     onUninstall: (PluginListing) -> Unit,
     onOpenSite: (PluginListing) -> Unit,
+    selection: Selection?,
+    onStartSelecting: (PluginListing) -> Unit,
 ) {
     if (plugins.isEmpty()) return
     item(key = "header:$title") { SectionHeader(title) }
     items(plugins, key = { "$title:${it.repoUrl}:${it.id}" }) { plugin ->
-        PluginRow(plugin, plugin.id in busy, onInstall, onUninstall, onOpenSite)
+        PluginRow(plugin, plugin.id in busy, onInstall, onUninstall, onOpenSite, selection, onStartSelecting)
     }
 }
+
+/** The plugins picked for removal, while the list is in selection mode. */
+private class Selection(val ids: Set<String>, val onToggle: (PluginListing) -> Unit)
 
 /** A site from an extension list that Noctra has no reader for: it can only be opened in the browser. */
 private fun PluginListing.isBrowserOnly() = homeUrl != null && reader == null
@@ -303,6 +344,7 @@ private fun CatalogFilters(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PluginRow(
     plugin: PluginListing,
@@ -310,14 +352,23 @@ private fun PluginRow(
     onInstall: (PluginListing) -> Unit,
     onUninstall: (PluginListing) -> Unit,
     onOpenSite: (PluginListing) -> Unit,
+    selection: Selection? = null,
+    onStartSelecting: (PluginListing) -> Unit = {},
 ) {
+    val installed = plugin.installedVersion != null
     val version = when {
         plugin.hasUpdate -> "v${plugin.installedVersion} → v${plugin.version}"
         plugin.installedVersion != null -> "v${plugin.installedVersion}"
         plugin.version.isEmpty() -> null
         else -> "v${plugin.version}"
     }
+    val rowModifier = when {
+        selection != null && installed -> Modifier.clickable { selection.onToggle(plugin) }
+        installed && !busy -> Modifier.combinedClickable(onClick = {}, onLongClick = { onStartSelecting(plugin) })
+        else -> Modifier
+    }
     ListItem(
+        modifier = rowModifier,
         leadingContent = { PluginIcon(plugin.iconUrl, Modifier.size(44.dp).clip(MaterialTheme.shapes.small)) },
         headlineContent = { Text(plugin.name) },
         supportingContent = {
@@ -350,6 +401,8 @@ private fun PluginRow(
         trailingContent = {
             Box(contentAlignment = Alignment.Center) {
                 when {
+                    selection != null && installed ->
+                        Checkbox(checked = plugin.id in selection.ids, onCheckedChange = { selection.onToggle(plugin) })
                     busy -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                     !plugin.compatible -> {}
                     plugin.isBrowserOnly() && plugin.installedVersion == null ->
