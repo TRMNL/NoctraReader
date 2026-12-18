@@ -413,6 +413,9 @@ pub struct PluginListing {
     /// For a site from an extension list: the name of the Noctra reader that reads it
     /// (for example "Madara"). `None` when Noctra can't read it, so it opens in the browser.
     pub reader: Option<String>,
+    /// A Mihon extension, which installs all of its sources at once. Its id is `ext:`
+    /// and the package name.
+    pub extension: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
