@@ -236,6 +236,17 @@ class ReaderViewModel(private val container: AppContainer, openedChapterId: Long
         }
     }
 
+    /**
+     * The page as the source sent it (full size, not trimmed), and a file name for it,
+     * for saving, sharing or setting as wallpaper.
+     */
+    suspend fun pageFile(chapter: Long, index: Int): Pair<ByteArray, String> {
+        val s = _state.value
+        val title = s.strip.firstOrNull { it.chapter.id == chapter }?.chapter?.title
+            ?: s.chapter?.takeIf { it.id == chapter }?.title.orEmpty()
+        return download(PageKey(chapter, index)) to pageFileName(s.mangaTitle, title, index)
+    }
+
     /** The compressed bytes of a page, downloaded once. */
     private suspend fun download(key: PageKey): ByteArray {
         encoded.get(key)?.let { return it }

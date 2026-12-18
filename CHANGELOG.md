@@ -14,6 +14,12 @@ How to write an entry:
 
 ## Unreleased
 
+### New
+
+- Long-press a page in the reader to save it to your gallery (Pictures/Noctra), share it,
+  or set it as your home or lock screen wallpaper. "Crop in another app" lets your gallery
+  or wallpaper app frame it first.
+
 ### Improved
 
 - Global search is easier to use. Sources that found something move to the top, a bar
