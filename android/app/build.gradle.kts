@@ -207,6 +207,9 @@ android {
     packaging {
         jniLibs.useLegacyPackaging = false // store .so uncompressed and page-aligned
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // OSGi manifests that OkHttp's extras and jspecify (Jsoup) both carry; Android doesn't use them.
+        resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+        resources.excludes += "OSGI-INF/**"
     }
 }
 
