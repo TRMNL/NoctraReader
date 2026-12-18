@@ -22,6 +22,22 @@ How to write an entry:
 - Remove all plugins. In Browse > Plugins, the menu at the top now has "Remove all
   plugins", which uninstalls every plugin at once after you confirm. Your library and
   repositories are kept.
+- More control over caching in Settings > Advanced. Pick how big the image cache may
+  grow (128 MB up to 5 GB, or no limit), have images you haven't opened for a while
+  removed by themselves, or start every session with an empty cache. "Clear all caches"
+  empties the image cache, the built-in browser's cache and temporary files in one go,
+  and the cache line now shows how many images it holds.
+- New reader loading options in Settings > Advanced: how many pages load ahead of the one
+  you're reading (2 to 20), whether the next chapter loads early, and how much memory the
+  reader may use to keep pages ready.
+- Request timeout in Settings > Advanced > Network, so slow sites get more time before
+  Noctra gives up.
+
+### Improved
+
+- The image cache now keeps the pages and covers you open most and removes the ones you
+  haven't looked at, instead of the oldest downloads, and it stays within its limit while
+  you read instead of only when the app starts.
 
 ## 0.4.0 — 2026-12-17
 

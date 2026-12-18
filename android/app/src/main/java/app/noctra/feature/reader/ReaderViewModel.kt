@@ -57,11 +57,12 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
     val state = _state.asStateFlow()
 
     /** Decoded pages, bounded by bitmap memory (sized to the device). */
-    private val cache = object : LruCache<Int, PageImage>(decodedCacheBytes(container.context)) {
+    private val memory = container.settings.readerMemory.value.factor
+    private val cache = object : LruCache<Int, PageImage>((decodedCacheBytes(container.context) * memory).toInt()) {
         override fun sizeOf(key: Int, value: PageImage) = value.bytes
     }
     /** Downloaded (still compressed) pages: small, so many more of them fit. */
-    private val encoded = object : LruCache<Int, ByteArray>(ENCODED_CACHE_BYTES) {
+    private val encoded = object : LruCache<Int, ByteArray>((ENCODED_CACHE_BYTES * memory).toInt()) {
         override fun sizeOf(key: Int, value: ByteArray) = value.size
     }
     private val inFlight = HashMap<Int, Deferred<PageImage>>()
@@ -203,7 +204,7 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
                 io { core.setChaptersRead(listOf(chapterId), true) }
             }
         }
-        if (index >= pages.lastIndex - NEXT_CHAPTER_LEAD) preloadNextChapter()
+        if (index >= pages.lastIndex - NEXT_CHAPTER_LEAD && container.settings.preloadNextChapter.value) preloadNextChapter()
         // Stay ahead of the reader: download several pages, decode the next couple.
         for (ahead in 1..downloadAhead()) {
             val i = index + ahead
@@ -227,8 +228,11 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
         }
     }
 
-    /** Pages loaded ahead of the reader: fewer with the data saver on, in case they're not read. */
-    private fun downloadAhead() = if (container.dataSaver.active.value) DATA_SAVER_AHEAD else DOWNLOAD_AHEAD
+    /** Pages loaded ahead of the reader, as set in Advanced: fewer with the data saver on, in case they're not read. */
+    private fun downloadAhead(): Int {
+        val chosen = container.settings.pagesAhead.value.coerceIn(1, MAX_AHEAD)
+        return if (container.dataSaver.active.value) minOf(chosen, DATA_SAVER_AHEAD) else chosen
+    }
 
     /** Sets the reading mode for this series only; null goes back to the default. */
     fun setSeriesMode(mode: ReaderMode?) {
@@ -319,7 +323,7 @@ class ReaderViewModel(private val container: AppContainer, private val chapterId
 
     private companion object {
         const val ENCODED_CACHE_BYTES = 48 * 1024 * 1024
-        const val DOWNLOAD_AHEAD = 6
+        const val MAX_AHEAD = 20
         const val DATA_SAVER_AHEAD = 2
         const val DECODE_AHEAD = 2
         /** Width over height above which a page counts as a double page and is shown alone. */
