@@ -19,12 +19,20 @@ How to write an entry:
 - Long-press a page in the reader to save it to your gallery (Pictures/Noctra), share it,
   or set it as your home or lock screen wallpaper. "Crop in another app" lets your gallery
   or wallpaper app frame it first.
+- PDF files in Local files. Put a .pdf in your Local files folder and it shows up like
+  any other chapter or book: one PDF on its own is a one-chapter series, and PDFs inside
+  a series folder are its chapters. Pages are drawn sharp enough to zoom into, and the
+  first page becomes the cover. A PDF that's locked with a password or damaged shows a
+  message saying so instead of blank pages.
 - Real Mihon extensions. Add an extension list such as Keiyoushi's and every extension
   in it can be installed from Browse > Plugins, the same ones Mihon uses, so far more
   sites work than before. Each extension shows once with all its languages, updates
   like any plugin, and the ones with settings (such as a mirror or image quality) get a
   settings button. Extensions only install when they're signed with their list's key.
   Sites you installed before keep working as they are.
+- "Surprise me" picks your next read. In the Library menu (the sliders button), tap
+  Surprise me to open a random series from your "Plan to read" category. No such
+  category? It picks from series you haven't started yet.
 
 ### Improved
 
