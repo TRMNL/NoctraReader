@@ -255,4 +255,98 @@ class ReaderViewModelTest {
 
         assertFalse(app.core.calls.any { it.startsWith("deleteDownloads") })
     }
+
+    private val ReaderViewModel.stripIds get() = state.value.strip.map { it.chapter.id }
+
+    private fun TestScope.scrollTo(vm: ReaderViewModel, chapter: Long, page: Int) {
+        vm.onStripPageChanged(chapter, page, width = 1080)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `nearing the end of a chapter loads the next one into the strip`() = test { _, vm ->
+        assertEquals(listOf(3L), vm.stripIds)
+
+        scrollTo(vm, 3, 7)
+
+        assertEquals(listOf(3L, 4L), vm.stripIds)
+        assertTrue(vm.state.value.strip.all { it.pages is Loadable.Ready })
+    }
+
+    @Test
+    fun `scrolling into the next chapter moves the reader on to it`() = test { app, vm ->
+        scrollTo(vm, 3, 9)
+        scrollTo(vm, 4, 0)
+
+        val state = vm.state.value
+        assertEquals(4L, state.chapter!!.id)
+        assertEquals(5L, state.nextId)
+        assertEquals(3L, state.previousId)
+        assertEquals(0, state.current)
+        assertTrue("setChaptersRead([3], true)" in app.core.calls)
+        assertTrue("setProgress(4, 0)" in app.core.calls)
+    }
+
+    @Test
+    fun `chapters two away are unloaded`() = test { _, vm ->
+        scrollTo(vm, 3, 8)
+        scrollTo(vm, 4, 0)
+        scrollTo(vm, 4, 8)
+        assertEquals(listOf(3L, 4L, 5L), vm.stripIds)
+
+        scrollTo(vm, 5, 0)
+
+        assertEquals(listOf(4L, 5L), vm.stripIds)
+    }
+
+    @Test
+    fun `scrolling up past the first page loads the previous chapter`() = test { _, vm ->
+        vm.extendStrip(from = 3, forward = false)
+        advanceUntilIdle()
+        assertEquals(listOf(2L, 3L), vm.stripIds)
+
+        // Only from the end of the strip: a stale request from further in is ignored.
+        vm.extendStrip(from = 3, forward = false)
+        vm.extendStrip(from = 2, forward = true)
+        advanceUntilIdle()
+        assertEquals(listOf(2L, 3L), vm.stripIds)
+    }
+
+    @Test
+    fun `the oldest chapter has nothing before it`() = test(chapterId = 1) { _, vm ->
+        vm.extendStrip(from = 1, forward = false)
+        advanceUntilIdle()
+        assertEquals(listOf(1L), vm.stripIds)
+    }
+
+    @Test
+    fun `reading time counts for the chapter it was spent on`() = test { app, vm ->
+        vm.onReaderVisible(true)
+        clock += 10_000
+        scrollTo(vm, 3, 9)
+        clock += 5_000
+        scrollTo(vm, 4, 0)
+        clock += 7_000
+        vm.onReaderVisible(false)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("recordReading(3, 10, 0, true)", "recordReading(3, 5, 0, false)", "recordReading(4, 7, 0, false)"),
+            app.core.calls.filter { it.startsWith("recordReading") },
+        )
+    }
+
+    @Test
+    fun `chapters read on the way are deleted on leaving when that setting is on`() = test(setUp = {
+        core.mangas[1] = mangaWithChapters(1, (5L downTo 1L).map { chapter(it, downloaded = true) })
+        settings.deleteAfterReading.set(true)
+    }) { app, vm ->
+        scrollTo(vm, 3, 9)
+        scrollTo(vm, 4, 2)
+        assertFalse(app.core.calls.any { it.startsWith("deleteDownloads") })
+
+        close()
+
+        assertTrue("deleteDownloads([3])" in app.core.calls)
+    }
 }

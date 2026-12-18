@@ -3,6 +3,13 @@ package app.noctra.feature.reader
 import app.noctra.ui.theme.CoverColors
 import app.noctra.ui.components.TopBarInsets
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.ViewTreeObserver
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.rememberUpdatedState
+import app.noctra.core.Chapter
+import app.noctra.data.userMessage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -194,6 +201,7 @@ fun ReaderScreen(
             }
             is Loadable.Ready -> {
                 val count = pages.value.size
+                val openId = state.chapter?.id ?: chapterId
                 val end: @Composable () -> Unit = {
                     ChapterEnd(nextId = state.nextId, onOpenChapter = onOpenChapter, onBack = onBack, textColor = onPage)
                 }
@@ -202,7 +210,7 @@ fun ReaderScreen(
                         // Side padding narrows the pages, so they are decoded smaller too.
                         val width = (containerWidth * (100 - 2 * sidePadding) / 100).coerceAtLeast(480)
                         WebtoonReader(
-                            vm, count, state.current, width,
+                            vm, state.strip, openId, state.current, width,
                             sidePaddingPercent = sidePadding,
                             tapZones = tapZones,
                             // Pauses while the menu is open.
@@ -210,12 +218,13 @@ fun ReaderScreen(
                             autoScrollSpeed = autoScrollSpeed,
                             onAutoScrollEnd = { autoScroll = false },
                             onTapCenter = { overlay = !overlay },
+                            textColor = onPage,
                             end = end,
                         )
                     }
                     ReaderMode.PagedLtr, ReaderMode.PagedRtl -> if (twoPage) {
                         SpreadReader(
-                            vm, count, state.current,
+                            vm, openId, count, state.current,
                             // Each page gets half the screen, so it is decoded at half the width.
                             (containerWidth / 2).coerceAtLeast(480),
                             rtl = mode == ReaderMode.PagedRtl,
@@ -226,7 +235,7 @@ fun ReaderScreen(
                             end = end,
                         )
                     } else PagedReader(
-                        vm, count, state.current, containerWidth.coerceAtLeast(480),
+                        vm, openId, count, state.current, containerWidth.coerceAtLeast(480),
                         rtl = mode == ReaderMode.PagedRtl,
                         tapZones = tapZones,
                         scale = pageScale,
@@ -291,10 +300,63 @@ fun ReaderScreen(
     }
 }
 
+/** One row of the webtoon strip. Keys are strings, so the list can keep its place across changes. */
+private sealed interface StripItem {
+    val key: String
+
+    data class Page(val chapterId: Long, val index: Int) : StripItem {
+        override val key get() = "p:$chapterId:$index"
+    }
+
+    /**
+     * Where [from] ends and [to] (the newer chapter) begins. At either end of the strip,
+     * [pending] is the chapter beyond it while it loads (or fails); null once it is shown.
+     */
+    data class Gap(val from: Chapter, val to: Chapter, val pending: StripChapter?) : StripItem {
+        override val key get() = "gap:${from.id}:${to.id}"
+    }
+
+    /** After the newest chapter. */
+    data object End : StripItem {
+        override val key get() = "end"
+    }
+}
+
+/**
+ * The rows for [strip]: each loaded chapter's pages, with a divider between chapters and
+ * at either end. The divider above a chapter keeps its key when the chapter before it
+ * loads above, so the list stays where it is while pages appear out of sight.
+ */
+private fun stripItems(strip: List<StripChapter>): List<StripItem> {
+    val ready = strip.filter { it.pages is Loadable.Ready }
+    if (ready.isEmpty()) return emptyList()
+    val items = ArrayList<StripItem>()
+    val first = ready.first()
+    first.previous?.let { older ->
+        items += StripItem.Gap(older, first.chapter, strip.firstOrNull { it.chapter.id == older.id })
+    }
+    ready.forEachIndexed { i, chapter ->
+        val pages = (chapter.pages as Loadable.Ready).value.size
+        repeat(pages) { items += StripItem.Page(chapter.chapter.id, it) }
+        ready.getOrNull(i + 1)?.let { items += StripItem.Gap(chapter.chapter, it.chapter, null) }
+    }
+    val last = ready.last()
+    items += last.next?.let { newer ->
+        StripItem.Gap(last.chapter, newer, strip.firstOrNull { it.chapter.id == newer.id })
+    } ?: StripItem.End
+    return items
+}
+
+/**
+ * Webtoon mode: one long strip that runs on from chapter to chapter, like turning
+ * the page. The next chapter loads as the reader nears the end of this one, and the
+ * previous one when they scroll up past the first page.
+ */
 @Composable
 private fun WebtoonReader(
     vm: ReaderViewModel,
-    count: Int,
+    strip: List<StripChapter>,
+    chapterId: Long,
     startPage: Int,
     width: Int,
     sidePaddingPercent: Int,
@@ -303,9 +365,18 @@ private fun WebtoonReader(
     autoScrollSpeed: Int,
     onAutoScrollEnd: () -> Unit,
     onTapCenter: () -> Unit,
+    textColor: Color,
     end: @Composable () -> Unit,
 ) {
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = startPage.coerceIn(0, count - 1))
+    val items = remember(strip) { stripItems(strip) }
+    val currentItems by rememberUpdatedState(items)
+    val currentChapter by rememberUpdatedState(chapterId)
+    val list = rememberLazyListState(
+        initialFirstVisibleItemIndex = remember {
+            val rows = items.indices.filter { (items[it] as? StripItem.Page)?.chapterId == chapterId }
+            rows.getOrNull(startPage) ?: rows.lastOrNull() ?: 0
+        },
+    )
     val scope = rememberCoroutineScope()
     val scrollBy: (Boolean) -> Unit = { forward ->
         scope.launch {
@@ -313,12 +384,28 @@ private fun WebtoonReader(
             list.animateScrollBy(if (forward) step else -step)
         }
     }
+    // The page at the top of the screen is the one being read.
     LaunchedEffect(list) {
-        snapshotFlow { list.firstVisibleItemIndex }.distinctUntilChanged().collect { i ->
-            if (i < count) vm.onPageChanged(i, width)
+        snapshotFlow { list.layoutInfo.visibleItemsInfo.firstOrNull()?.key as? String }.distinctUntilChanged().collect { key ->
+            val parts = key?.split(':') ?: return@collect
+            if (parts.size == 3 && parts[0] == "p") vm.onStripPageChanged(parts[1].toLong(), parts[2].toInt(), width)
         }
     }
-    LaunchedEffect(list) { vm.jumps.collect { list.scrollToItem(it) } }
+    // Reaching the divider at either end loads the chapter beyond it.
+    LaunchedEffect(list) {
+        snapshotFlow { list.layoutInfo.visibleItemsInfo.map { it.key } }.distinctUntilChanged().collect { keys ->
+            val top = currentItems.firstOrNull() as? StripItem.Gap
+            val bottom = currentItems.lastOrNull() as? StripItem.Gap
+            if (top != null && top.pending == null && top.key in keys) vm.extendStrip(top.to.id, forward = false)
+            if (bottom != null && bottom.pending == null && bottom.key in keys) vm.extendStrip(bottom.from.id, forward = true)
+        }
+    }
+    LaunchedEffect(list) {
+        vm.jumps.collect { page ->
+            val row = currentItems.indexOfFirst { it is StripItem.Page && it.chapterId == currentChapter && it.index == page }
+            if (row >= 0) list.scrollToItem(row)
+        }
+    }
     LaunchedEffect(list) { ReaderKeys.turns.collect(scrollBy) }
     LaunchedEffect(list, autoScroll, autoScrollSpeed) {
         if (!autoScroll) return@LaunchedEffect
@@ -328,8 +415,13 @@ private fun WebtoonReader(
             val seconds = (now - last) / 1_000_000_000f
             last = now
             if (!list.canScrollForward) {
-                onAutoScrollEnd()
-                break
+                // Waits at a chapter divider while the next chapter loads.
+                val tail = currentItems.lastOrNull()
+                if (tail == StripItem.End || (tail as? StripItem.Gap)?.pending?.pages is Loadable.Failed) {
+                    onAutoScrollEnd()
+                    break
+                }
+                continue
             }
             // Let a drag or fling by the reader finish; auto-scroll carries on afterwards.
             if (list.isScrollInProgress) continue
@@ -356,12 +448,40 @@ private fun WebtoonReader(
             })
         },
     ) {
-        items(count, key = { it }) { index ->
-            Box(Modifier.fillMaxWidth().padding(horizontal = (LocalConfiguration.current.screenWidthDp * sidePaddingPercent / 100).dp)) {
-                PageView(vm, index, width, fitHeight = false)
+        items(items, key = { it.key }, contentType = { it::class.simpleName }) { item ->
+            when (item) {
+                is StripItem.Page -> Box(Modifier.fillMaxWidth().padding(horizontal = (LocalConfiguration.current.screenWidthDp * sidePaddingPercent / 100).dp)) {
+                    PageView(vm, item.chapterId, item.index, width, fitHeight = false)
+                }
+                is StripItem.Gap -> ChapterDivider(item, textColor, onRetry = vm::retryStrip)
+                StripItem.End -> end()
             }
         }
-        item(key = "end") { end() }
+    }
+}
+
+/** Between two chapters in the webtoon strip: which one ended and which one starts. */
+@Composable
+private fun ChapterDivider(gap: StripItem.Gap, textColor: Color, onRetry: (Long) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 48.dp, horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text("Finished", color = textColor.copy(alpha = 0.6f), style = MaterialTheme.typography.labelMedium)
+        Text(gap.from.title, color = textColor, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(16.dp))
+        Text("Next", color = textColor.copy(alpha = 0.6f), style = MaterialTheme.typography.labelMedium)
+        Text(gap.to.title, color = textColor, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+        val pending = gap.pending ?: return@Column
+        Spacer(Modifier.height(16.dp))
+        when (val pages = pending.pages) {
+            is Loadable.Failed -> {
+                Text(pages.error.userMessage(), color = textColor.copy(alpha = 0.7f), textAlign = TextAlign.Center)
+                FilledTonalButton(onClick = { onRetry(pending.chapter.id) }) { Text("Try again") }
+            }
+            else -> CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+        }
     }
 }
 
@@ -369,6 +489,7 @@ private fun WebtoonReader(
 @Composable
 private fun PagedReader(
     vm: ReaderViewModel,
+    chapterId: Long,
     count: Int,
     startPage: Int,
     width: Int,
@@ -410,9 +531,9 @@ private fun PagedReader(
             ) {
                 if (scale == PageScale.FitWidth) {
                     // Tall pages scroll down; sideways swipes still turn the page.
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { PageView(vm, index, width, fitHeight = false) }
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { PageView(vm, chapterId, index, width, fitHeight = false) }
                 } else {
-                    PageView(vm, index, width, fitHeight = true)
+                    PageView(vm, chapterId, index, width, fitHeight = true)
                 }
             }
         }
@@ -428,6 +549,7 @@ private fun PagedReader(
 @Composable
 private fun SpreadReader(
     vm: ReaderViewModel,
+    chapterId: Long,
     count: Int,
     startPage: Int,
     width: Int,
@@ -492,7 +614,7 @@ private fun SpreadReader(
                 if (scale == PageScale.FitWidth) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         Row(Modifier.fillMaxWidth()) {
-                            ordered.forEach { i -> Box(Modifier.weight(1f)) { PageView(vm, i, width, fitHeight = false) } }
+                            ordered.forEach { i -> Box(Modifier.weight(1f)) { PageView(vm, chapterId, i, width, fitHeight = false) } }
                         }
                     }
                 } else {
@@ -502,7 +624,7 @@ private fun SpreadReader(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ordered.forEach { i -> Box(Modifier.weight(1f, fill = false)) { PageView(vm, i, width, fitHeight = true) } }
+                        ordered.forEach { i -> Box(Modifier.weight(1f, fill = false)) { PageView(vm, chapterId, i, width, fitHeight = true) } }
                     }
                 }
             }
@@ -558,10 +680,10 @@ private fun ZoomablePage(
 }
 
 @Composable
-private fun PageView(vm: ReaderViewModel, index: Int, width: Int, fitHeight: Boolean) {
+private fun PageView(vm: ReaderViewModel, chapterId: Long, index: Int, width: Int, fitHeight: Boolean) {
     var attempt by remember { mutableIntStateOf(0) }
-    val page by produceState<Loadable<PageImage>>(Loadable.Loading, index, attempt) {
-        value = runCatching { vm.page(index, width) }.fold({ Loadable.Ready(it) }, { Loadable.Failed(it) })
+    val page by produceState<Loadable<PageImage>>(Loadable.Loading, chapterId, index, attempt) {
+        value = runCatching { vm.page(chapterId, index, width) }.fold({ Loadable.Ready(it) }, { Loadable.Failed(it) })
     }
     when (val p = page) {
         Loadable.Loading -> Box(Modifier.fillMaxWidth().height(560.dp), contentAlignment = Alignment.Center) {
@@ -845,22 +967,48 @@ private fun NightFilter(dimPercent: Int, warmthPercent: Int) {
     Box(Modifier.fillMaxSize().drawBehind { drawRect(tint, blendMode = BlendMode.Multiply) })
 }
 
-/** Hides the system bars while reading and optionally keeps the screen on. */
+/** Readers on screen that hide the system bars: two for a moment while one chapter replaces another. */
+private var immersiveReaders = 0
+
+/**
+ * Hides the status bar (clock, battery) and navigation bar while reading, and
+ * optionally keeps the screen on. A swipe from the edge shows them for a moment.
+ */
 @Composable
 private fun ImmersiveMode(hideBars: Boolean, keepScreenOn: Boolean) {
     val view = LocalView.current
-    DisposableEffect(hideBars, keepScreenOn) {
-        val window = (view.context as? Activity)?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (hideBars) controller?.hide(WindowInsetsCompat.Type.systemBars()) else controller?.show(WindowInsetsCompat.Type.systemBars())
+    DisposableEffect(view, hideBars, keepScreenOn) {
+        val window = view.context.findActivity()?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        fun apply() {
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (hideBars) controller?.hide(WindowInsetsCompat.Type.systemBars()) else controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+        apply()
+        // Some phones bring the bars back after the notification shade, a dialog or
+        // another app; hide them again whenever the reader has focus again.
+        val onFocus = ViewTreeObserver.OnWindowFocusChangeListener { focused -> if (focused) apply() }
+        view.viewTreeObserver.addOnWindowFocusChangeListener(onFocus)
+        immersiveReaders++
         view.keepScreenOn = keepScreenOn
         onDispose {
-            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-            controller?.show(WindowInsetsCompat.Type.systemBars())
-            view.keepScreenOn = false
+            if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnWindowFocusChangeListener(onFocus)
+            immersiveReaders--
+            // Opening the next chapter starts the new reader before the old one leaves:
+            // only the last reader to leave brings the bars back.
+            if (immersiveReaders == 0) {
+                controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+                controller?.show(WindowInsetsCompat.Type.systemBars())
+                view.keepScreenOn = false
+            }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 /** How far one tap or volume key scrolls a webtoon, as a fraction of the screen. */
