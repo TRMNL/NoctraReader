@@ -16,6 +16,9 @@ How to write an entry:
 
 ### New
 
+- Long-press a page in the reader to save it to your gallery (Pictures/Noctra), share it,
+  or set it as your home or lock screen wallpaper. "Crop in another app" lets your gallery
+  or wallpaper app frame it first.
 - PDF files in Local files. Put a .pdf in your Local files folder and it shows up like
   any other chapter or book: one PDF on its own is a one-chapter series, and PDFs inside
   a series folder are its chapters. Pages are drawn sharp enough to zoom into, and the
