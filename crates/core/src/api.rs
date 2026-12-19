@@ -555,6 +555,27 @@ impl NoctraCore {
         self.app.http.image_cache().clear()
     }
 
+    /// How many images the cache holds and their total size.
+    pub fn image_cache_usage(&self) -> ImageCacheUsage {
+        let stats = self.app.http.image_cache().stats();
+        ImageCacheUsage { files: stats.files, bytes: stats.bytes }
+    }
+
+    /// The image cache's size limit, age limit and clear-on-start choice.
+    pub fn image_cache_options(&self) -> Result<ImageCacheOptions> {
+        self.app.image_cache_options()
+    }
+
+    /// Stores and applies image cache options; a smaller limit takes effect at once.
+    pub fn set_image_cache_options(&self, options: ImageCacheOptions) -> Result<()> {
+        self.app.set_image_cache_options(options)
+    }
+
+    /// How long a request may take before it fails, in seconds (at most 600); 0 for the default 60.
+    pub fn set_network_timeout(&self, secs: u32) -> Result<()> {
+        self.app.set_network_timeout(secs)
+    }
+
     pub fn get_setting(&self, key: String) -> Result<Option<String>> {
         self.app.db.get_setting(&key)
     }
