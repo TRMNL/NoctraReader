@@ -223,17 +223,17 @@ mod tests {
         db.record_reading(b[0], 900, 30, false).unwrap();
         db.record_reading(b[0], 0, 0, false).unwrap(); // nothing to record
 
-        // Sessions start up to 15 minutes before now: count days in a time zone where it is
-        // midday now, so they all fall on one day whatever time the test runs.
-        let midday = (43_200 - now().rem_euclid(86_400)) as i32;
-        let s = db.reading_stats(0, i64::MAX, midday).unwrap();
+        let s = db.reading_stats(0, i64::MAX, 0).unwrap();
+        // Sessions start up to 15 minutes ago, so just after midnight UTC they span two days.
+        let t = now();
+        let days = if (t - 900).div_euclid(DAY) == t.div_euclid(DAY) { 1 } else { 2 };
         assert_eq!(s.chapters_read, 2);
         assert_eq!(s.seconds, 1860);
         assert_eq!(s.pages, 62);
         assert_eq!(s.series_count, 2);
-        assert_eq!(s.days_read, 1);
-        assert_eq!(s.longest_streak, 1);
-        assert_eq!(s.current_streak, 1);
+        assert_eq!(s.days_read, days);
+        assert_eq!(s.longest_streak, days);
+        assert_eq!(s.current_streak, days);
         assert_eq!(s.top_series[0].title, "a");
         assert_eq!(s.top_series[0].chapters_read, 2);
         assert_eq!(s.top_series[1].seconds, 900);
