@@ -56,6 +56,11 @@ How to write an entry:
 - Request timeout in Settings > Advanced > Network, so slow sites get more time before
   Noctra gives up.
 
+- Animated covers. Covers that move on the site (GIF or animated WebP) now play in the
+  app while they're on screen, in your library, when browsing and on series pages, and
+  stop when you scroll past them. Turn it off in Settings > Appearance > Animated covers.
+  Data saver keeps covers still.
+
 ### Improved
 
 - Long download queues no longer stop after ten minutes: downloads show an ongoing

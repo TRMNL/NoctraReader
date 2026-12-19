@@ -1,6 +1,7 @@
 package app.noctra
 
 import android.app.Application
+import app.noctra.data.AnimatedCoverDecoder
 import app.noctra.data.CoreImageFetcher
 import app.noctra.data.CoreImageKeyer
 import app.noctra.feature.backup.AutoBackup
@@ -10,6 +11,7 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.request.crossfade
+import coil3.serviceLoaderEnabled
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -40,7 +42,11 @@ open class NoctraApplication : Application(), SingletonImageLoader.Factory {
             .components {
                 add(CoreImageKeyer())
                 add(CoreImageFetcher.Factory { container.core })
+                add(AnimatedCoverDecoder { container.settings.animatedCovers.value })
             }
+            // coil-gif registers its decoder through the service loader too, which would
+            // animate covers even with the setting off. Nothing else comes in that way.
+            .serviceLoaderEnabled(false)
             .crossfade(true)
             .build()
 }
