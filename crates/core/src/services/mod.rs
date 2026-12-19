@@ -5,6 +5,7 @@
 mod advanced;
 mod backup;
 mod browse;
+mod data_folder;
 mod downloads;
 mod forecast;
 mod library;
@@ -18,9 +19,10 @@ use crate::net::{DiskCache, Http};
 use crate::plugins::{PluginManager, PluginRuntime};
 use crate::tracker::Trackers;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 pub use browse::{Listing, MangaWithChapters};
+pub use data_folder::DataFolder;
 
 const KEY_REPOS_SEEDED: &str = "plugins.default_repo_seeded";
 
@@ -32,6 +34,8 @@ pub struct App {
     pub trackers: Trackers,
     /// Runtime for background work started from synchronous (FFI) calls.
     pub rt: tokio::runtime::Handle,
+    /// Where downloads go while the user has a data folder set; private storage otherwise.
+    data_folder: RwLock<Option<Arc<dyn DataFolder>>>,
 }
 
 impl App {
@@ -60,7 +64,7 @@ impl App {
             config.anilist_client_id.clone(),
         );
 
-        let app = Arc::new(Self { config, db, http, plugins, trackers, rt });
+        let app = Arc::new(Self { config, db, http, plugins, trackers, rt, data_folder: RwLock::new(None) });
         app.load_network_options()?;
         app.load_image_cache_options()?;
         app.seed_default_repo()?;

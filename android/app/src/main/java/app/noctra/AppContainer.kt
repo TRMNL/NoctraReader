@@ -8,6 +8,7 @@ import app.noctra.core.NoctraCore
 import app.noctra.data.DataSaver
 import app.noctra.data.LocalFolder
 import app.noctra.data.Settings
+import app.noctra.data.UserDataFolder
 import app.noctra.data.ThemeStore
 import app.noctra.data.UserMessages
 import app.noctra.data.WebViewFetcher
@@ -49,6 +50,9 @@ class AppContainer(context: Context) {
     /** The folder chosen for the Local files source. */
     val localFolder = LocalFolder(context)
 
+    /** The folder that keeps downloads, library and settings through a reinstall. */
+    val dataFolder = UserDataFolder(context)
+
     /** The Rust core. First access opens the database, so do it off the main thread. */
     val core: NoctraCore by lazy {
         NoctraCore(
@@ -69,6 +73,7 @@ class AppContainer(context: Context) {
         ).also { core ->
             core.setBrowserFetcher(WebViewFetcher(context) { core.userAgent() })
             core.setLocalStorage(localFolder)
+            if (dataFolder.isUsable) core.setDataFolder(dataFolder)
             core.setExtensionHost(extensions)
         }
     }

@@ -27,6 +27,8 @@ open class NoctraApplication : Application(), SingletonImageLoader.Factory {
         container.scope.launch(Dispatchers.IO) {
             container.core
             container.dataSaver
+            // Downloads in the data folder that the library lost track of show up again.
+            if (container.dataFolder.isUsable) runCatching { container.core.relinkDownloads() }
             LibraryUpdateWorker.schedule(this@NoctraApplication, container.settings)
             AutoBackup.schedule(this@NoctraApplication, container.settings)
         }
