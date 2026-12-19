@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -73,6 +74,7 @@ import app.noctra.core.PluginListing
 import app.noctra.core.PluginRepo
 import app.noctra.data.CoreImage
 import app.noctra.data.Loadable
+import app.noctra.extensions.ExtensionSettingsActivity
 import app.noctra.ui.components.EmptyState
 import app.noctra.ui.components.ErrorState
 import app.noctra.ui.components.LoadingState
@@ -92,6 +94,7 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
     val repos by vm.repos.collectAsStateWithLifecycle()
     val installedIds by vm.installed.collectAsStateWithLifecycle()
     val removing by vm.removing.collectAsStateWithLifecycle()
+    val withSettings by vm.withSettings.collectAsStateWithLifecycle()
     var showRepos by rememberSaveable { mutableStateOf(false) }
     // Selection mode for removing several plugins at once: from the menu, or a long press
     // on an installed plugin.
@@ -112,6 +115,10 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
     val openSite: (PluginListing) -> Unit = { plugin ->
         plugin.homeUrl?.let { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } }
     }
+    val openSettings: ((PluginListing) -> Unit) = { plugin ->
+        context.startActivity(ExtensionSettingsActivity.intent(context, PluginsViewModel.packageOf(plugin), plugin.name))
+    }
+    val actions = RowActions(vm::install, vm::uninstall, openSite, openSettings, withSettings)
 
     Scaffold(
         topBar = {
@@ -223,10 +230,10 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
                                 }
                             }
                             val selection = if (selecting) Selection(selected, toggle) else null
-                            section("Updates", updates, busy, vm::install, vm::uninstall, openSite, selection, startSelecting)
-                            section("Installed", installed, busy, vm::install, vm::uninstall, openSite, selection, startSelecting)
+                            section("Updates", updates, busy, actions, selection, startSelecting)
+                            section("Installed", installed, busy, actions, selection, startSelecting)
                             // Only installed plugins can be picked, so the rest hide while selecting.
-                            if (!selecting) section("Available", available, busy, vm::install, vm::uninstall, openSite, null, startSelecting)
+                            if (!selecting) section("Available", available, busy, actions, null, startSelecting)
                             if (plugins.isEmpty() && all.isNotEmpty()) {
                                 item(key = "no-matches") {
                                     Text(
@@ -271,20 +278,28 @@ fun PluginsScreen(tabs: @Composable () -> Unit = {}) {
     }
 }
 
+/** What a row's buttons do. */
+private class RowActions(
+    val install: (PluginListing) -> Unit,
+    val uninstall: (PluginListing) -> Unit,
+    val openSite: (PluginListing) -> Unit,
+    val openSettings: (PluginListing) -> Unit,
+    /** Listing ids of installed extensions with settings. */
+    val withSettings: Set<String>,
+)
+
 private fun androidx.compose.foundation.lazy.LazyListScope.section(
     title: String,
     plugins: List<PluginListing>,
     busy: Set<String>,
-    onInstall: (PluginListing) -> Unit,
-    onUninstall: (PluginListing) -> Unit,
-    onOpenSite: (PluginListing) -> Unit,
+    actions: RowActions,
     selection: Selection?,
     onStartSelecting: (PluginListing) -> Unit,
 ) {
     if (plugins.isEmpty()) return
     item(key = "header:$title") { SectionHeader(title) }
     items(plugins, key = { "$title:${it.repoUrl}:${it.id}" }) { plugin ->
-        PluginRow(plugin, plugin.id in busy, onInstall, onUninstall, onOpenSite, selection, onStartSelecting)
+        PluginRow(plugin, plugin.id in busy, actions, selection, onStartSelecting)
     }
 }
 
@@ -292,7 +307,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
 private class Selection(val ids: Set<String>, val onToggle: (PluginListing) -> Unit)
 
 /** A site from an extension list that Noctra has no reader for: it can only be opened in the browser. */
-private fun PluginListing.isBrowserOnly() = homeUrl != null && reader == null
+private fun PluginListing.isBrowserOnly() = homeUrl != null && reader == null && !extension
 
 /** Past this many entries the list gets a search field and filters. */
 private const val SEARCH_THRESHOLD = 12
@@ -349,12 +364,13 @@ private fun CatalogFilters(
 private fun PluginRow(
     plugin: PluginListing,
     busy: Boolean,
-    onInstall: (PluginListing) -> Unit,
-    onUninstall: (PluginListing) -> Unit,
-    onOpenSite: (PluginListing) -> Unit,
+    actions: RowActions,
     selection: Selection? = null,
     onStartSelecting: (PluginListing) -> Unit = {},
 ) {
+    val onInstall = actions.install
+    val onUninstall = actions.uninstall
+    val onOpenSite = actions.openSite
     val installed = plugin.installedVersion != null
     val version = when {
         plugin.hasUpdate -> "v${plugin.installedVersion} → v${plugin.version}"
@@ -382,6 +398,11 @@ private fun PluginRow(
                 )
                 plugin.description?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) }
                 when {
+                    plugin.extension -> Text(
+                        "Extension from ${plugin.repoName}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                     plugin.reader != null -> Text(
                         "From ${plugin.repoName}, read with Noctra's ${plugin.reader} reader",
                         style = MaterialTheme.typography.bodySmall,
@@ -394,7 +415,11 @@ private fun PluginRow(
                     )
                 }
                 if (!plugin.compatible) {
-                    Text("Needs a newer app version", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        if (plugin.extension) "Built for another extension version" else "Needs a newer app version",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
         },
@@ -411,7 +436,12 @@ private fun PluginRow(
                             Text("Open", Modifier.padding(start = 6.dp))
                         }
                     plugin.hasUpdate -> Button(onClick = { onInstall(plugin) }) { Text("Update") }
-                    plugin.installedVersion != null -> OutlinedButton(onClick = { onUninstall(plugin) }) { Text("Remove") }
+                    plugin.installedVersion != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (plugin.id in actions.withSettings) {
+                            IconButton(onClick = { actions.openSettings(plugin) }) { Icon(Icons.Outlined.Settings, "Settings") }
+                        }
+                        OutlinedButton(onClick = { onUninstall(plugin) }) { Text("Remove") }
+                    }
                     else -> FilledTonalButton(onClick = { onInstall(plugin) }) { Text("Install") }
                 }
             }
@@ -457,7 +487,12 @@ private fun ReposDialog(
                     value = input,
                     onValueChange = { input = it },
                     label = { Text("GitHub owner/repo or index URL") },
-                    supportingText = { Text("Mihon extension lists work too, such as github.com/keiyoushi/extensions") },
+                    supportingText = {
+                        Text(
+                            "Mihon extension lists work too, such as github.com/keiyoushi/extensions. " +
+                                "Extensions run on your phone, so only add lists you trust.",
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

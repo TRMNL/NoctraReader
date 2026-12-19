@@ -63,6 +63,11 @@ impl App {
         if let Some(local) = self.local_file_bytes(&page.url).await {
             return local;
         }
+        if let Some(image) = self.plugins.extension_image(&page.url, None).await {
+            let bytes = image?;
+            imaging::sniff_image(&bytes)?;
+            return Ok(bytes);
+        }
         let headers: Vec<(String, String)> = page.headers.iter().map(|h| (h.name.clone(), h.value.clone())).collect();
         let bytes = if save_data {
             self.http.image_saving_data(&page.url, &headers, PAGE_MAX_WIDTH).await?
@@ -77,6 +82,9 @@ impl App {
     pub async fn image_bytes(&self, url: &str, source_id: Option<&str>) -> Result<Vec<u8>> {
         if let Some(local) = self.local_file_bytes(url).await {
             return local;
+        }
+        if let Some(image) = self.plugins.extension_image(url, source_id).await {
+            return image;
         }
         let referer = match source_id {
             Some(id) => self.db.installed_plugin(id)?.map(|p| format!("{}/", p.base_url.trim_end_matches('/'))),

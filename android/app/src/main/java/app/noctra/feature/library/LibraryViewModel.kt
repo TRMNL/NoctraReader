@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Library tab showing every series. Category tabs use the category's id. */
@@ -50,6 +51,34 @@ enum class LibraryFilter(val label: String) {
         }
     }
 }
+
+/** Category names that count as "Plan to read", compared without case, spaces or dashes. */
+private val PLAN_TO_READ_NAMES = setOf("plantoread", "toread", "planned", "readlater", "backlog")
+
+private fun normalName(name: String) = name.lowercase().filter { it.isLetterOrDigit() }
+
+/** The user's "Plan to read" category, if they made one. */
+fun planToReadCategory(categories: List<Category>): Category? =
+    categories.firstOrNull { normalName(it.name) == "plantoread" }
+        ?: categories.firstOrNull { normalName(it.name) in PLAN_TO_READ_NAMES }
+
+/**
+ * Series "Surprise me" picks from: the "Plan to read" category when there is one,
+ * otherwise every series not started yet.
+ */
+fun surprisePool(all: List<LibraryItem>, categories: List<Category>): List<LibraryItem> {
+    val plan = planToReadCategory(categories)
+    return if (plan != null) all.filter { plan.id in it.categoryIds } else all.filter(LibraryFilter.Planned::matches)
+}
+
+/** A random series from [pool], not [lastPick] again unless it is the only one. */
+fun pickSurprise(pool: List<LibraryItem>, lastPick: Long?, random: Random = Random): LibraryItem? {
+    val choices = pool.filter { it.mangaId != lastPick }.ifEmpty { pool }
+    return choices.randomOrNull(random)
+}
+
+/** Drops series that have no chapters, for the "Hide series with no chapters" setting. */
+internal fun withoutEmpty(items: List<LibraryItem>): List<LibraryItem> = items.filter { it.totalChapters > 0u }
 
 /** The "Continue reading" card: the chapter to open next. */
 data class ContinueReading(
@@ -98,9 +127,12 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
     val updating = _updating.asStateFlow()
 
     val items: StateFlow<Loadable<List<LibraryItem>>> =
-        combine(_query.debounce(150.milliseconds), _sort, reloads) { q, s, _ -> q to s }
-            .mapLatest { (q, s) ->
+        combine(_query.debounce(150.milliseconds), _sort, reloads, container.settings.hideNoChapters.flow) { q, s, _, hide ->
+            Triple(q, s, hide)
+        }
+            .mapLatest { (q, s, hide) ->
                 runCatching { io { core.library(s, q.ifBlank { null }) } }
+                    .map { all -> if (hide) withoutEmpty(all) else all }
                     .fold({ Loadable.Ready(it) }, { Loadable.Failed(it) })
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)
@@ -159,6 +191,28 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    private var lastSurprise: Long? = null
+
+    /**
+     * Picks a random series from "Plan to read" (or, with no such category, from series
+     * not started yet) and opens it. Says so when there is nothing to pick.
+     */
+    fun surpriseMe(onOpenManga: (Long) -> Unit) {
+        val all = (items.value as? Loadable.Ready)?.value ?: return
+        val plan = planToReadCategory(_categories.value)
+        val pick = pickSurprise(surprisePool(all, _categories.value), lastSurprise)
+        if (pick == null) {
+            container.messages.show(
+                if (plan != null) "\"${plan.name}\" is empty. Add some series to it first."
+                else "Nothing to pick: every series has been started. Make a \"Plan to read\" category to choose from.",
+            )
+            return
+        }
+        lastSurprise = pick.mangaId
+        container.messages.show("Surprise! ${pick.title}")
+        onOpenManga(pick.mangaId)
+    }
+
     /** Checks every library entry for new chapters. */
     fun updateLibrary() {
         if (_updating.value) return
@@ -180,7 +234,7 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
                     // Show what arrived: jump to the New tab when there is something in it.
                     if (r.newChapters > 0u) _tab.value = NEW_TAB
                 }
-                .onFailure { container.messages.show(it.userMessage()) }
+                .onFailure { container.messages.showError(it) }
             _updating.value = false
             reload()
         }
