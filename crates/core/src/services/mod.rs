@@ -22,8 +22,6 @@ use std::sync::Arc;
 
 pub use browse::{Listing, MangaWithChapters};
 
-/// Image cache budget; trimmed on every start.
-const IMAGE_CACHE_BYTES: u64 = 512 * 1024 * 1024;
 const KEY_REPOS_SEEDED: &str = "plugins.default_repo_seeded";
 
 pub struct App {
@@ -44,7 +42,6 @@ impl App {
 
         let db = Arc::new(Database::open(&data.join("noctra.db"))?);
         let images = DiskCache::new(cache.join("images"))?;
-        images.trim(IMAGE_CACHE_BYTES);
         let http = Arc::new(Http::new(&config.user_agent, images)?);
         for (url, header) in db.all_cookies()? {
             if let Err(e) = http.set_cookies(&url, &header) {
@@ -65,6 +62,7 @@ impl App {
 
         let app = Arc::new(Self { config, db, http, plugins, trackers, rt });
         app.load_network_options()?;
+        app.load_image_cache_options()?;
         app.seed_default_repo()?;
         app.seed_default_theme_repo()?;
         Ok(app)

@@ -93,6 +93,22 @@ enum class DataSaverQuality(val percent: Int, val label: String) {
     High(80, "High (saves the least)"),
 }
 
+/** How much memory the reader may use to keep pages ready; more means fewer reloads when paging back. */
+enum class ReaderMemory(val factor: Double, val label: String) {
+    Low(0.5, "Low (for phones that close apps often)"),
+    Normal(1.0, "Normal"),
+    High(2.0, "High (keeps more pages ready)"),
+}
+
+/** Choices for the image cache size limit, in MiB; 0 is no limit. Must include the core's default (512). */
+val ImageCacheLimits = listOf(128, 256, 512, 1024, 2048, 5120, 0)
+
+/** Choices for removing cached images that haven't been used, in days; 0 keeps them. */
+val ImageCacheAges = listOf(0, 1, 3, 7, 14, 30)
+
+/** Choices for the request timeout, in seconds; 0 is the core's default (60). */
+val NetworkTimeouts = listOf(15, 30, 0, 120, 300)
+
 /**
  * User preferences, stored in the core's settings table so they live next to
  * the library data and survive reinstalls via backup.
@@ -172,6 +188,12 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     /** How warm (amber) the night filter makes pages, in percent. */
     val filterWarmth = intPref("reader.filter_warmth", 40)
 
+    /** Pages downloaded ahead of the one on screen (the data saver lowers it to 2). */
+    val pagesAhead = intPref("reader.pages_ahead", 6)
+    /** Near the end of a chapter, load the next chapter's first pages. */
+    val preloadNextChapter = boolPref("reader.preload_next", true)
+    val readerMemory = enumPref("reader.memory", ReaderMemory.Normal)
+
     /** The reading mode chosen for one series, or null to use [readerMode]. Read off the main thread. */
     fun seriesReaderMode(mangaId: Long): ReaderMode? =
         runCatching { core.getSetting(seriesModeKey(mangaId)) }.getOrNull()
@@ -211,6 +233,15 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     val dnsOverHttps = Pref("network.doh", "") { it }
     /** Custom user agent, empty for the WebView's. */
     val userAgent = Pref("network.user_agent", "") { it }
+    /** Request timeout in seconds, 0 for the default. Change it with NoctraCore.setNetworkTimeout. */
+    val networkTimeout = intPref("network.timeout_secs", 0)
+
+    // Image cache. The core reads these at startup; apply changes with NoctraCore.setImageCacheOptions.
+    /** Size limit in MiB, 0 for none. The default matches the core's. */
+    val imageCacheLimit = intPref("cache.image_limit_mb", 512)
+    /** Cached images unused for this many days are removed; 0 keeps them. */
+    val imageCacheMaxAge = intPref("cache.image_max_age_days", 0)
+    val clearCacheOnStart = boolPref("cache.clear_on_start", false)
 
     // Automatic backups. These stay on this device: a restored backup doesn't bring them along.
     val autoBackup = enumPref("backup.auto_interval", BackupInterval.Off)

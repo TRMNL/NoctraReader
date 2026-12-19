@@ -109,7 +109,7 @@ private enum class SettingsPage(val title: String, val summary: String, val icon
     Security("Security and privacy", "Incognito, app lock, crash reports", Icons.Outlined.Security),
     Storage("Data and storage", "Downloads, backup, cache", Icons.Outlined.Storage),
     DataSaver("Data saver", "Smaller images and fewer preloaded pages on mobile data", Icons.Outlined.DataSaverOn),
-    Advanced("Advanced", "DNS over HTTPS, user agent, clean-up, logs", Icons.Outlined.Build),
+    Advanced("Advanced", "Cache limits, reader loading, network, clean-up, logs", Icons.Outlined.Build),
     About("About", "Version, what's new, updates, source code", Icons.Outlined.Info),
 }
 

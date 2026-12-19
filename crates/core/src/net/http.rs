@@ -36,7 +36,12 @@ pub struct NetworkOptions {
     pub user_agent: String,
     /// DNS over HTTPS resolver, or None for the system's DNS.
     pub doh: Option<DohProvider>,
+    /// Longest a request may take, in seconds; 0 for [`DEFAULT_TIMEOUT_SECS`].
+    pub timeout_secs: u32,
 }
+
+/// How long a request may take when no other limit is set.
+pub const DEFAULT_TIMEOUT_SECS: u32 = 60;
 
 pub struct Http {
     client: RwLock<reqwest::Client>,
@@ -93,6 +98,11 @@ impl Http {
     /// The WebView's own user agent.
     pub fn default_user_agent(&self) -> &str {
         &self.default_user_agent
+    }
+
+    /// The network settings in use.
+    pub fn options(&self) -> NetworkOptions {
+        self.options.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// Applies new network settings. Cookies are kept.
@@ -290,12 +300,13 @@ fn effective_user_agent(default: &str, options: &NetworkOptions) -> String {
 }
 
 fn build_client(default_user_agent: &str, options: &NetworkOptions, jar: Arc<Jar>) -> Result<reqwest::Client> {
+    let timeout_secs = u64::from(if options.timeout_secs == 0 { DEFAULT_TIMEOUT_SECS } else { options.timeout_secs });
     let mut builder = reqwest::Client::builder()
         .tls_backend_preconfigured(tls_config())
         .user_agent(effective_user_agent(default_user_agent, options))
         .cookie_provider(jar)
-        .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(60))
+        .connect_timeout(Duration::from_secs(15.min(timeout_secs)))
+        .timeout(Duration::from_secs(timeout_secs))
         .pool_idle_timeout(Duration::from_secs(90));
     if let Some(provider) = options.doh {
         builder = builder.dns_resolver(DohResolver::new(provider, tls_config())?);
@@ -371,9 +382,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let http = Http::new("WebView UA", DiskCache::new(dir.path().to_path_buf()).unwrap()).unwrap();
         assert_eq!(http.user_agent(), "WebView UA");
-        http.set_options(NetworkOptions { user_agent: "Custom/1.0".into(), doh: Some(DohProvider::Quad9) }).unwrap();
+        http.set_options(NetworkOptions {
+            user_agent: "Custom/1.0".into(),
+            doh: Some(DohProvider::Quad9),
+            timeout_secs: 0,
+        })
+        .unwrap();
         assert_eq!(http.user_agent(), "Custom/1.0");
-        http.set_options(NetworkOptions { user_agent: "  ".into(), doh: None }).unwrap();
+        http.set_options(NetworkOptions { user_agent: "  ".into(), doh: None, timeout_secs: 0 }).unwrap();
         assert_eq!(http.user_agent(), "WebView UA");
         http.clear_cookies().unwrap();
     }
