@@ -48,6 +48,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import app.noctra.data.verifyUrl
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -169,8 +172,16 @@ fun GlobalSearchScreen(
     /** Set to pick a new source for this series instead of opening results. */
     migrateFrom: Long? = null,
     initialQuery: String = "",
+    /** Opens a site in the app's browser, to pass a Cloudflare check. */
+    onOpenWebView: (String) -> Unit = {},
 ) {
     val vm = noctraViewModel(key = "search:$migrateFrom:$initialQuery") { GlobalSearchViewModel(it) }
+    // The source whose site was opened to pass a browser check; searched again on return.
+    var verifying by rememberSaveable { mutableStateOf<String?>(null) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        verifying?.let(vm::retry)
+        verifying = null
+    }
     val rows by vm.rows.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -285,6 +296,9 @@ fun GlobalSearchScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Box(Modifier.weight(1f)) { Message(results.error.userMessage()) }
+                                results.error.verifyUrl(row.source.baseUrl)?.let { url ->
+                                    TextButton(onClick = { verifying = row.source.id; onOpenWebView(url) }) { Text("Verify") }
+                                }
                                 TextButton(onClick = { vm.retry(row.source.id) }) { Text("Retry") }
                             }
                             is Loadable.Ready -> if (results.value.isEmpty()) {

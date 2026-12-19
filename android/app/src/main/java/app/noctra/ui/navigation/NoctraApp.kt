@@ -30,8 +30,10 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -96,7 +98,18 @@ inline fun <reified VM : ViewModel> noctraViewModel(
 fun NoctraApp(navController: NavHostController = rememberNavController()) {
     val container = appContainer()
     val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(Unit) { container.messages.flow.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) {
+        container.messages.flow.collect { message ->
+            val verifyUrl = message.verifyUrl
+            if (verifyUrl == null) {
+                snackbar.showSnackbar(message.text)
+            } else {
+                // A browser check: offer to open the site, Komikku-style.
+                val result = snackbar.showSnackbar(message.text, actionLabel = "Verify", duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) navController.navigate(Route.WebView(verifyUrl))
+            }
+        }
+    }
 
     val backStack by navController.currentBackStackEntryAsState()
     val destination = backStack?.destination
@@ -264,6 +277,7 @@ private fun NoctraNavHost(nav: NavHostController) {
                 onOpenManga = { nav.navigate(Route.Details(it)) },
                 onOpenSource = { source, query -> nav.navigate(Route.Source(source.id, source.name, query)) },
                 initialQuery = entry.toRoute<Route.GlobalSearch>().query,
+                onOpenWebView = openWebView,
             )
         }
         composable<Route.Settings> {
@@ -316,6 +330,7 @@ private fun NoctraNavHost(nav: NavHostController) {
                 onOpenSource = { source, query -> nav.navigate(Route.Source(source.id, source.name, query)) },
                 migrateFrom = route.mangaId,
                 initialQuery = route.title,
+                onOpenWebView = openWebView,
             )
         }
         composable<Route.Reader> { entry ->

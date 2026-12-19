@@ -274,9 +274,21 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
 
 /** One-shot messages for the app-wide snackbar host. */
 class UserMessages {
-    private val channel = Channel<String>(Channel.BUFFERED)
+    /** A snackbar; [verifyUrl] adds a "Verify" action that opens that site in the app's browser. */
+    data class Message(val text: String, val verifyUrl: String? = null)
+
+    private val channel = Channel<Message>(Channel.BUFFERED)
     val flow = channel.receiveAsFlow()
     fun show(message: String) {
-        channel.trySend(message)
+        channel.trySend(Message(message))
+    }
+
+    /**
+     * Shows [error]. When it looks like a Cloudflare (or similar) check, the snackbar
+     * offers to open the site so the person can pass it; [siteUrl] is used when the
+     * error itself names no address.
+     */
+    fun showError(error: Throwable, siteUrl: String? = null) {
+        channel.trySend(Message(error.userMessage(), error.verifyUrl(siteUrl)))
     }
 }

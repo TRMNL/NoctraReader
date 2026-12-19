@@ -358,10 +358,35 @@ pub(crate) fn is_challenge(status: u16, headers: &[(String, String)], body: &str
     if !matches!(status, 403 | 429 | 503) {
         return false;
     }
-    let head = &body[..body.len().min(4096)];
-    ["<title>Just a moment...</title>", "challenges.cloudflare.com", "cf-browser-verification", "DDoS-Guard"]
-        .iter()
-        .any(|marker| head.contains(marker))
+    // Cloudflare's own error pages for blocked or unchecked visitors are HTML
+    // from its servers; the site's real 403s and 503s come from the site.
+    let from_cloudflare = header("server").is_some_and(|s| s.to_ascii_lowercase().starts_with("cloudflare"));
+    let html = header("content-type").is_some_and(|t| t.contains("text/html"));
+    if from_cloudflare && html && matches!(status, 403 | 503) {
+        return true;
+    }
+    let head = &body[..floor_char_boundary(body, 8192)];
+    [
+        "<title>Just a moment...</title>",
+        "challenges.cloudflare.com",
+        "cdn-cgi/challenge-platform",
+        "_cf_chl_opt",
+        "cf-browser-verification",
+        "cf-turnstile",
+        "Attention Required! | Cloudflare",
+        "DDoS-Guard",
+    ]
+    .iter()
+    .any(|marker| head.contains(marker))
+}
+
+/// The largest char boundary at or below `at`, so slicing never splits a character.
+fn floor_char_boundary(s: &str, at: usize) -> usize {
+    let mut i = at.min(s.len());
+    while !s.is_char_boundary(i) {
+        i -= 1;
+    }
+    i
 }
 
 #[cfg(test)]
@@ -401,6 +426,29 @@ mod tests {
         assert!(!is_challenge(200, &[], body), "normal pages that mention it are fine");
         assert!(is_challenge(200, &[("CF-Mitigated".into(), "challenge".into())], ""));
         assert!(!is_challenge(404, &[], "<title>Not found</title>"));
+    }
+
+    #[test]
+    fn detects_cloudflare_block_pages_by_server() {
+        let cf = |status| {
+            is_challenge(
+                status,
+                &[("Server".into(), "cloudflare".into()), ("Content-Type".into(), "text/html; charset=UTF-8".into())],
+                "<html>…</html>",
+            )
+        };
+        assert!(cf(403));
+        assert!(cf(503));
+        assert!(!cf(404));
+        let json_403 = [("server".into(), "cloudflare".into()), ("content-type".into(), "application/json".into())];
+        assert!(!is_challenge(403, &json_403, "{}"), "an API's own refusal is not a check");
+        assert!(is_challenge(403, &[], "<script src=\"/cdn-cgi/challenge-platform/h/b/orchestrate\"></script>"));
+    }
+
+    #[test]
+    fn long_bodies_are_cut_on_a_character_boundary() {
+        let body = "é".repeat(5000);
+        assert!(!is_challenge(503, &[], &body));
     }
 
     #[test]

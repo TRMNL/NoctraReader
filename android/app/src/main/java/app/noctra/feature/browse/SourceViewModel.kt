@@ -138,7 +138,7 @@ class SourceViewModel(
                     }
                 }
                 setInLibrary(card, manga.id, !card.inLibrary)
-            }.onFailure { container.messages.show(it.userMessage()) }
+            }.onFailure { container.messages.showError(it, _state.value.siteUrl) }
         }
     }
 

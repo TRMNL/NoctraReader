@@ -14,7 +14,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
@@ -76,7 +75,7 @@ class TestApp(val core: FakeCore = FakeCore(), scope: CoroutineScope) {
     /** The snackbar messages shown from now on, collected in the background of [test]. */
     fun messagesShown(test: TestScope): List<String> {
         val shown = mutableListOf<String>()
-        test.backgroundScope.launch { messages.flow.toList(shown) }
+        test.backgroundScope.launch { messages.flow.collect { shown += it.text } }
         return shown
     }
 }
