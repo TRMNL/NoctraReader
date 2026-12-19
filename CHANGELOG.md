@@ -39,6 +39,16 @@ How to write an entry:
 - "Surprise me" picks your next read. In the Library menu (the sliders button), tap
   Surprise me to open a random series from your "Plan to read" category. No such
   category? It picks from series you haven't started yet.
+- More control over caching in Settings > Advanced. Pick how big the image cache may
+  grow (128 MB up to 5 GB, or no limit), have images you haven't opened for a while
+  removed by themselves, or start every session with an empty cache. "Clear all caches"
+  empties the image cache, the built-in browser's cache and temporary files in one go,
+  and the cache line now shows how many images it holds.
+- New reader loading options in Settings > Advanced: how many pages load ahead of the one
+  you're reading (2 to 20), whether the next chapter loads early, and how much memory the
+  reader may use to keep pages ready.
+- Request timeout in Settings > Advanced > Network, so slow sites get more time before
+  Noctra gives up.
 
 ### Improved
 
@@ -53,6 +63,9 @@ How to write an entry:
   at once when your connection comes back. Tap "Retry now" to skip the wait, or turn
   it off in Settings > Reader > "Retry failed pages automatically". Pages that need a
   browser check show "Verify in browser" and load again when you come back.
+- The image cache now keeps the pages and covers you open most and removes the ones you
+  haven't looked at, instead of the oldest downloads, and it stays within its limit while
+  you read instead of only when the app starts.
 - Global search is easier to use. Sources that found something move to the top, a bar
   shows how many sources are done, and you can show only sources with results or only
   certain languages. Tap a source's name to open its own search with more results, tap
