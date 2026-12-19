@@ -143,6 +143,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     val pureBlack = boolPref("ui.pure_black", false)
     /** Tint series pages and the reader menu with the cover's colour. */
     val coverColors = boolPref("ui.cover_colors", true)
+    /** Play animated covers (GIF, animated WebP) while they're on screen. */
+    val animatedCovers = boolPref("ui.animated_covers", true)
 
     // Library
     val libraryDisplay = enumPref("library.display", LibraryDisplay.ComfortableGrid)

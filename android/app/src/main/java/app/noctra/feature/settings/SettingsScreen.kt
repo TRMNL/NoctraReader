@@ -99,6 +99,7 @@ import app.noctra.feature.update.UpdateState
 import app.noctra.feature.update.updateViewModel
 import app.noctra.ui.components.SectionHeader
 import app.noctra.ui.navigation.appContainer
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 
@@ -206,6 +207,15 @@ private fun AppearanceSettings(onOpenThemes: () -> Unit) {
     }
     SwitchPref("Pure black dark mode", "True black backgrounds, easier on OLED screens and battery", settings.pureBlack)
     SwitchPref("Cover colors", "Series pages and the reader menu take their accent color from the cover", settings.coverColors)
+    val context = LocalContext.current
+    SwitchPref(
+        "Animated covers",
+        "Covers that move on the site (GIF, animated WebP) play while they're on screen. Data saver keeps them still.",
+        settings.animatedCovers,
+    ) {
+        // Covers already in memory were decoded the other way; load them again.
+        SingletonImageLoader.get(context).memoryCache?.clear()
+    }
 }
 
 @Composable
