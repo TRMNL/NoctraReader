@@ -46,6 +46,21 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun `hides series with no chapters when the setting is on`() = test { app, vm ->
+        app.core.libraryItems = listOf(libraryItem(1, total = 3), libraryItem(2, total = 0))
+        advanceUntilIdle()
+        assertEquals(2, (vm.items.value as Loadable.Ready).value.size)
+
+        app.settings.hideNoChapters.set(true)
+        advanceUntilIdle()
+        assertEquals(listOf(1L), (vm.items.value as Loadable.Ready).value.map { it.mangaId })
+
+        app.settings.hideNoChapters.set(false)
+        advanceUntilIdle()
+        assertEquals(2, (vm.items.value as Loadable.Ready).value.size)
+    }
+
+    @Test
     fun `typing searches once, after a pause`() = test { app, vm ->
         advanceUntilIdle()
         app.core.calls.clear()

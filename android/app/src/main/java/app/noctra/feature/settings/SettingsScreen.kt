@@ -234,6 +234,7 @@ private fun LibrarySettings() {
     }
     SwitchPref("Unread badges", "Show how many chapters are unread", settings.unreadBadges)
     SwitchPref("New chapter badges", "Mark series with new chapters until you read them", settings.newBadges)
+    SwitchPref("Hide series with no chapters", "Leave out series that have no chapters yet", settings.hideNoChapters)
 
     SectionHeader("New chapters")
     ChoicePref(

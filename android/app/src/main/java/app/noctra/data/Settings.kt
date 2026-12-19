@@ -152,6 +152,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     val libraryColumns = intPref("library.columns", 0)
     val unreadBadges = boolPref("library.unread_badges", true)
     val unreadOnly = boolPref("library.unread_only", false)
+    /** Leave series with no chapters out of the library. */
+    val hideNoChapters = boolPref("library.hide_no_chapters", false)
     val updateInterval = enumPref(
         "library.update_interval",
         // Carries over the old on/off switch.

@@ -77,6 +77,9 @@ fun pickSurprise(pool: List<LibraryItem>, lastPick: Long?, random: Random = Rand
     return choices.randomOrNull(random)
 }
 
+/** Drops series that have no chapters, for the "Hide series with no chapters" setting. */
+internal fun withoutEmpty(items: List<LibraryItem>): List<LibraryItem> = items.filter { it.totalChapters > 0u }
+
 /** The "Continue reading" card: the chapter to open next. */
 data class ContinueReading(
     val mangaId: Long,
@@ -124,9 +127,12 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
     val updating = _updating.asStateFlow()
 
     val items: StateFlow<Loadable<List<LibraryItem>>> =
-        combine(_query.debounce(150.milliseconds), _sort, reloads) { q, s, _ -> q to s }
-            .mapLatest { (q, s) ->
+        combine(_query.debounce(150.milliseconds), _sort, reloads, container.settings.hideNoChapters.flow) { q, s, _, hide ->
+            Triple(q, s, hide)
+        }
+            .mapLatest { (q, s, hide) ->
                 runCatching { io { core.library(s, q.ifBlank { null }) } }
+                    .map { all -> if (hide) withoutEmpty(all) else all }
                     .fold({ Loadable.Ready(it) }, { Loadable.Failed(it) })
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)

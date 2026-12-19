@@ -9,7 +9,9 @@ How to write an entry:
 
 - Add a `## Unreleased` section at the top while you work, and rename it to
   `## X.Y.Z — YYYY-MM-DD` before you push the `vX.Y.Z` tag.
-- Group items under `### New`, `### Improved` and `### Fixed`.
+- Group items under `### New`,- Hide series with no chapters: turn it on under Settings > Library to leave out series
+  that have no chapters yet, so they don't clutter your library.
+ `### Improved` and `### Fixed`.
 - Write each item for readers of the app, not for developers: say what changed for them.
 
 ## Unreleased
