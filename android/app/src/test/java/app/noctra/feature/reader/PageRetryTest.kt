@@ -26,5 +26,6 @@ class PageRetryTest {
     fun `browser checks and missing pages wait for the user`() {
         assertFalse(CoreException.Challenge("https://example.com").worthAutoRetry())
         assertFalse(CoreException.NotFound("page 4").worthAutoRetry())
+        assertFalse(CoreException.Source("Failed to bypass Cloudflare").worthAutoRetry())
     }
 }

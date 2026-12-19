@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.rememberUpdatedState
 import app.noctra.core.Chapter
 import app.noctra.data.userMessage
+import app.noctra.data.verifyUrl
+import app.noctra.ui.components.rememberSiteUrl
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -215,12 +217,14 @@ fun ReaderScreen(
         onDispose { ReaderKeys.onReaderHidden() }
     }
 
+    // Where "Verify in browser" goes when a failure looks like a Cloudflare check.
+    val siteUrl = state.chapter?.url?.takeIf { it.startsWith("http") } ?: rememberSiteUrl(state.sourceId)
     Box(Modifier.fillMaxSize().background(pageColor)) {
-        CompositionLocalProvider(LocalOpenWebView provides onOpenWebView) {
+        CompositionLocalProvider(LocalOpenWebView provides onOpenWebView, LocalSiteUrl provides siteUrl) {
             when (val pages = state.pages) {
                 Loadable.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 is Loadable.Failed -> Surface(Modifier.fillMaxSize()) {
-                    ErrorState(pages.error, onRetry = vm::loadPages, onOpenWebView = onOpenWebView)
+                    ErrorState(pages.error, onRetry = vm::loadPages, onOpenWebView = onOpenWebView, siteUrl = siteUrl)
                 }
                 is Loadable.Ready -> {
                     val count = pages.value.size
@@ -337,6 +341,7 @@ fun ReaderScreen(
 
 /** Opens a site's browser check from deep inside the reader, where a page fails to load. */
 private val LocalOpenWebView = staticCompositionLocalOf<(String) -> Unit> { {} }
+private val LocalSiteUrl = staticCompositionLocalOf<String?> { null }
 
 /** One row of the webtoon strip. Keys are strings, so the list can keep its place across changes. */
 private sealed interface StripItem {
@@ -522,7 +527,12 @@ private fun ChapterDivider(gap: StripItem.Gap, textColor: Color, onRetry: (Long)
         when (val pages = pending.pages) {
             is Loadable.Failed -> {
                 Text(pages.error.userMessage(), color = textColor.copy(alpha = 0.7f), textAlign = TextAlign.Center)
-                FilledTonalButton(onClick = { onRetry(pending.chapter.id) }) { Text("Try again") }
+                val verifyUrl = pages.error.verifyUrl(pending.chapter.url ?: LocalSiteUrl.current)
+                val openWebView = LocalOpenWebView.current
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (verifyUrl != null) Button(onClick = { openWebView(verifyUrl) }) { Text("Verify in browser") }
+                    FilledTonalButton(onClick = { onRetry(pending.chapter.id) }) { Text("Try again") }
+                }
             }
             else -> CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
         }
@@ -757,6 +767,7 @@ private fun PageView(vm: ReaderViewModel, chapterId: Long, index: Int, width: In
                 retrying = retrying,
                 onRetry = { if (!retrying) attempt++ },
                 onOpenWebView = LocalOpenWebView.current,
+                siteUrl = LocalSiteUrl.current,
             )
         }
         is Loadable.Ready -> {

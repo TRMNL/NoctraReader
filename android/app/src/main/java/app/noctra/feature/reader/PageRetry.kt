@@ -34,7 +34,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.noctra.core.CoreException
-import app.noctra.data.challengeUrl
+import app.noctra.data.BrowserCheck
+import app.noctra.data.browserCheck
+import app.noctra.data.verifyUrl
 import app.noctra.data.userMessage
 import app.noctra.ui.navigation.appContainer
 import kotlinx.coroutines.delay
@@ -43,7 +45,8 @@ import kotlinx.coroutines.delay
 internal fun autoRetryDelaySecs(retry: Int): Int = if (retry >= 4) 30 else 2 shl retry
 
 /** Whether retrying on its own can help: a browser check needs the user, and a missing page stays missing. */
-internal fun Throwable.worthAutoRetry(): Boolean = this !is CoreException.Challenge && this !is CoreException.NotFound
+internal fun Throwable.worthAutoRetry(): Boolean =
+    this !is CoreException.NotFound && browserCheck != BrowserCheck.Needed
 
 /**
  * Shown in place of a page that failed to load. While [autoRetry] is on it keeps
@@ -63,6 +66,7 @@ internal fun PageError(
     retrying: Boolean,
     onRetry: () -> Unit,
     onOpenWebView: (String) -> Unit,
+    siteUrl: String? = null,
     textColor: Color = Color.White,
     modifier: Modifier = Modifier,
 ) {
@@ -72,7 +76,8 @@ internal fun PageError(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     val visible = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
-    val challenge = error.challengeUrl
+    val needsCheck = error.browserCheck == BrowserCheck.Needed
+    val challenge = error.verifyUrl(siteUrl)
     val automatic = autoRetry && error.worthAutoRetry()
     var countdown by remember { mutableIntStateOf(0) }
     var verifying by remember { mutableStateOf(false) }
@@ -119,7 +124,7 @@ internal fun PageError(
         ) {
             Icon(
                 when {
-                    challenge != null -> Icons.Outlined.VerifiedUser
+                    needsCheck -> Icons.Outlined.VerifiedUser
                     error is CoreException.Image -> Icons.Outlined.BrokenImage
                     else -> Icons.Outlined.CloudOff
                 },
@@ -128,7 +133,7 @@ internal fun PageError(
                 modifier = Modifier.size(40.dp),
             )
             Text(
-                if (challenge != null) "Page $pageNumber needs a browser check" else "Page $pageNumber couldn't load",
+                if (needsCheck) "Page $pageNumber needs a browser check" else "Page $pageNumber couldn't load",
                 style = MaterialTheme.typography.titleMedium,
                 color = textColor,
                 textAlign = TextAlign.Center,

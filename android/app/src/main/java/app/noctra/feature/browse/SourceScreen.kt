@@ -60,7 +60,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.noctra.core.FilterSelection
 import app.noctra.data.BrowseCardSize
 import app.noctra.core.Listing
-import app.noctra.data.userMessage
 import app.noctra.ui.components.CoverGrid
 import app.noctra.ui.components.DuplicateDialog
 import app.noctra.ui.components.EmptyState
@@ -222,7 +221,7 @@ fun SourceScreen(
             val error = state.error
             when {
                 state.items.isEmpty() && error != null ->
-                    ErrorState(error, onRetry = vm::retry, onOpenWebView = onOpenWebView)
+                    ErrorState(error, onRetry = vm::retry, onOpenWebView = onOpenWebView, siteUrl = state.siteUrl)
                 state.items.isEmpty() && state.loading -> LoadingState()
                 state.items.isEmpty() && !state.hasNext -> EmptyState(
                     Icons.Outlined.SearchOff,
@@ -252,7 +251,7 @@ fun SourceScreen(
                                 scope.launch {
                                     runCatching { vm.open(card) }
                                         .onSuccess(onOpenManga)
-                                        .onFailure { messages.show(it.userMessage()) }
+                                        .onFailure { messages.showError(it, state.siteUrl) }
                                 }
                             },
                             onLongClick = { vm.toggleLibrary(card) },

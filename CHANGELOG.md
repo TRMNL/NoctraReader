@@ -9,15 +9,21 @@ How to write an entry:
 
 - Add a `## Unreleased` section at the top while you work, and rename it to
   `## X.Y.Z — YYYY-MM-DD` before you push the `vX.Y.Z` tag.
-- Group items under `### New`,- Hide series with no chapters: turn it on under Settings > Library to leave out series
-  that have no chapters yet, so they don't clutter your library.
- `### Improved` and `### Fixed`.
+- Group items under `### New`, `### Improved` and `### Fixed`.
 - Write each item for readers of the app, not for developers: say what changed for them.
 
 ## Unreleased
 
 ### New
 
+- Cloudflare checks are easier to get past. When a source fails because the site wants
+  you to prove you're human, Noctra now says so and shows a Verify in browser button that
+  opens the site, like Komikku does. Pass the check, come back, and it loads again by
+  itself. This works on source, series and reader screens, in Search all sources, and on
+  error pop-ups, and Noctra spots more kinds of Cloudflare pages than before, including
+  ones from Mihon extensions.
+- Hide series with no chapters: turn it on under Settings > Library to leave out series
+  that have no chapters yet, so they don't clutter your library.
 - Data folder: keep your library through a reinstall. Pick a folder when you first open
   Noctra, or later under Settings > Data folder. Your library, reading progress, plugins,
   themes, settings and downloads are kept there, so after reinstalling you pick the same

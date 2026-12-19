@@ -234,7 +234,7 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
                     // Show what arrived: jump to the New tab when there is something in it.
                     if (r.newChapters > 0u) _tab.value = NEW_TAB
                 }
-                .onFailure { container.messages.show(it.userMessage()) }
+                .onFailure { container.messages.showError(it) }
             _updating.value = false
             reload()
         }

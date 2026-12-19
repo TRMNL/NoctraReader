@@ -54,19 +54,34 @@ private class UserAgentInterceptor(private val userAgent: () -> String) : Interc
     }
 }
 
-/** Turns Cloudflare's "checking your browser" pages into a [ChallengeException]. */
+/**
+ * Turns Cloudflare's "checking your browser" pages into a [ChallengeException].
+ * Like Komikku, any HTML 403/503 that Cloudflare's servers send counts: those are
+ * its check and block pages, which a person can usually pass in the browser.
+ */
 private class ChallengeInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val response = chain.proceed(chain.request())
         if (response.code != 403 && response.code != 503) return response
-        val cloudflare = response.header("Server").orEmpty().contains("cloudflare", ignoreCase = true)
+        val cloudflare = response.header("Server").orEmpty().startsWith("cloudflare", ignoreCase = true)
+        val html = response.header("Content-Type").orEmpty().contains("text/html", ignoreCase = true)
         val challenge = response.header("cf-mitigated") == "challenge" ||
-            (cloudflare && response.peekBody(64 * 1024).string().let { "challenge-platform" in it || "cf-chl" in it })
+            (cloudflare && html) ||
+            response.peekBody(64 * 1024).string().let { body -> CHALLENGE_MARKERS.any { it in body } }
         if (!challenge) return response
         response.close()
         throw ChallengeException(chain.request().url.toString())
     }
 }
+
+private val CHALLENGE_MARKERS = listOf(
+    "challenge-platform",
+    "cf-chl",
+    "_cf_chl_opt",
+    "challenges.cloudflare.com",
+    "<title>Just a moment...</title>",
+    "DDoS-Guard",
+)
 
 /** Shares cookies with the app's WebView. */
 private class WebViewCookieJar : CookieJar {
