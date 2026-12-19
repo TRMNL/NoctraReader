@@ -223,7 +223,10 @@ mod tests {
         db.record_reading(b[0], 900, 30, false).unwrap();
         db.record_reading(b[0], 0, 0, false).unwrap(); // nothing to record
 
-        let s = db.reading_stats(0, i64::MAX, 0).unwrap();
+        // Sessions start up to 15 minutes before now: count days in a time zone where it is
+        // midday now, so they all fall on one day whatever time the test runs.
+        let midday = (43_200 - now().rem_euclid(86_400)) as i32;
+        let s = db.reading_stats(0, i64::MAX, midday).unwrap();
         assert_eq!(s.chapters_read, 2);
         assert_eq!(s.seconds, 1860);
         assert_eq!(s.pages, 62);
