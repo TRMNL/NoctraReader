@@ -16,6 +16,10 @@ How to write an entry:
 
 ### New
 
+- Double tap to zoom: double tap a page to zoom in on the spot you tapped, and double
+  tap again to zoom back out. It works in every reading mode now, webtoon included, where
+  you can also pinch to zoom and drag the zoomed strip around. Zooming in and out is
+  animated, and a zoomed page can't be dragged off the screen any more.
 - Cloudflare checks are easier to get past. When a source fails because the site wants
   you to prove you're human, Noctra now says so and shows a Verify in browser button that
   opens the site, like Komikku does. Pass the check, come back, and it loads again by
