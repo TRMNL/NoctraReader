@@ -1,5 +1,19 @@
 package app.noctra.feature.reader
 
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
+import kotlin.math.abs
 import app.noctra.ui.theme.CoverColors
 import app.noctra.ui.components.TopBarInsets
 import android.app.Activity
@@ -76,6 +90,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -474,37 +489,119 @@ private fun WebtoonReader(
             launch { list.scrollBy(pixels) }.join()
         }
     }
-    LazyColumn(
-        state = list,
-        modifier = Modifier.fillMaxSize().pointerInput(tapZones) {
-            detectTapGestures(onLongPress = { pos ->
-                // The page under the finger (rows are laid out from the top of the list).
-                val row = list.layoutInfo.visibleItemsInfo.firstOrNull { pos.y.toInt() in it.offset until it.offset + it.size }
-                val parts = (row?.key as? String)?.split(':')
-                if (parts != null && parts.size == 3 && parts[0] == "p") onLongPressPage(PagePick(parts[1].toLong(), parts[2].toInt()))
-            }, onTap = { pos ->
-                // Top and bottom thirds scroll; the middle shows the menu.
-                val third = size.height / 3f
-                val zone = when {
-                    pos.y < third -> false
-                    pos.y > 2 * third -> true
-                    else -> null
-                }
-                when {
-                    tapZones == TapZones.Off || zone == null -> onTapCenter()
-                    else -> scrollBy(zone != (tapZones == TapZones.Inverted))
-                }
-            })
-        },
+    // Zoom covers the whole strip: sideways pans move it, up and down scrolls the list.
+    val zoom = remember { PageZoom(doubleTapScale = WEBTOON_DOUBLE_TAP_SCALE) }
+    val panStrip: (Offset) -> Unit = { pan ->
+        // Finger movement on screen is [zoom.scale] times the list's own pixels.
+        val wanted = -pan.y / zoom.scale
+        val scrolled = if (wanted == 0f) 0f else list.dispatchRawDelta(wanted)
+        // At either end of the strip, the rest moves the zoomed view instead.
+        zoom.transform(1f, Offset(pan.x, -(wanted - scrolled) * zoom.scale))
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { zoom.size = it }
+            .pointerInput(Unit) { detectStripZoom(zoom, panStrip) { velocity -> scope.launch { list.flingBy(velocity) } } }
+            .graphicsLayer(scaleX = zoom.scale, scaleY = zoom.scale, translationX = zoom.offset.x, translationY = zoom.offset.y),
     ) {
-        items(items, key = { it.key }, contentType = { it::class.simpleName }) { item ->
-            when (item) {
-                is StripItem.Page -> Box(Modifier.fillMaxWidth().padding(horizontal = (LocalConfiguration.current.screenWidthDp * sidePaddingPercent / 100).dp)) {
-                    PageView(vm, item.chapterId, item.index, width, fitHeight = false)
+        LazyColumn(
+            state = list,
+            // While zoomed, the zoom handler above does the scrolling.
+            userScrollEnabled = !zoom.zoomed,
+            modifier = Modifier.fillMaxSize().pointerInput(tapZones) {
+                detectTapGestures(onDoubleTap = { pos ->
+                    // Unzoomed, the list's own coordinates are the screen's.
+                    scope.launch { zoom.toggle(pos) }
+                }, onLongPress = { pos ->
+                    // The page under the finger (rows are laid out from the top of the list).
+                    val row = list.layoutInfo.visibleItemsInfo.firstOrNull { pos.y.toInt() in it.offset until it.offset + it.size }
+                    val parts = (row?.key as? String)?.split(':')
+                    if (parts != null && parts.size == 3 && parts[0] == "p") onLongPressPage(PagePick(parts[1].toLong(), parts[2].toInt()))
+                }, onTap = { pos ->
+                    // Top and bottom thirds scroll; the middle shows the menu.
+                    val third = size.height / 3f
+                    val zone = when {
+                        pos.y < third -> false
+                        pos.y > 2 * third -> true
+                        else -> null
+                    }
+                    when {
+                        tapZones == TapZones.Off || zone == null -> onTapCenter()
+                        else -> scrollBy(zone != (tapZones == TapZones.Inverted))
+                    }
+                })
+            },
+        ) {
+            items(items, key = { it.key }, contentType = { it::class.simpleName }) { item ->
+                when (item) {
+                    is StripItem.Page -> Box(Modifier.fillMaxWidth().padding(horizontal = (LocalConfiguration.current.screenWidthDp * sidePaddingPercent / 100).dp)) {
+                        PageView(vm, item.chapterId, item.index, width, fitHeight = false)
+                    }
+                    is StripItem.Gap -> ChapterDivider(item, textColor, onRetry = vm::retryStrip)
+                    StripItem.End -> end()
                 }
-                is StripItem.Gap -> ChapterDivider(item, textColor, onRetry = vm::retryStrip)
-                StripItem.End -> end()
             }
+        }
+    }
+}
+
+private const val WEBTOON_DOUBLE_TAP_SCALE = 2f
+
+/**
+ * Pinch to zoom the webtoon strip, and drag it around while zoomed. Unzoomed, one finger
+ * is left alone so the list scrolls as usual; a second finger starts a pinch. Runs before
+ * the list sees the touch, and only takes over a drag once it passes the touch slop, so
+ * taps and double taps still reach the list.
+ */
+private suspend fun PointerInputScope.detectStripZoom(
+    zoom: PageZoom,
+    onPan: (Offset) -> Unit,
+    onFling: (velocityY: Float) -> Unit,
+) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val velocity = VelocityTracker()
+        var dragging = false
+        var slop = Offset.Zero
+        var pinched = false
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.changes.none { it.pressed }) break
+            val fingers = event.changes.count { it.pressed }
+            if (fingers < 2 && !zoom.zoomed) continue
+            val pan = event.calculatePan()
+            if (fingers >= 2) {
+                pinched = true
+                zoom.transform(event.calculateZoom(), Offset.Zero, event.calculateCentroid(useCurrent = true))
+            }
+            if (!dragging) {
+                slop += pan
+                dragging = fingers >= 2 || slop.getDistance() > viewConfiguration.touchSlop
+                if (!dragging) continue
+            }
+            if (zoom.zoomed) onPan(pan)
+            event.changes.firstOrNull { it.pressed }?.let { velocity.addPosition(it.uptimeMillis, it.position) }
+            event.changes.forEach { if (it.positionChanged()) it.consume() }
+        }
+        if (dragging && !pinched && zoom.zoomed) {
+            // The tracked positions are in screen pixels; the list scrolls in its own.
+            val vy = velocity.calculateVelocity().y
+            onFling(-vy / zoom.scale)
+        }
+    }
+}
+
+/** Carries on scrolling the list after a drag that let go at [velocity] pixels a second. */
+private suspend fun LazyListState.flingBy(velocity: Float) {
+    if (velocity == 0f) return
+    scroll {
+        var last = 0f
+        AnimationState(0f, velocity).animateDecay(exponentialDecay()) {
+            val delta = value - last
+            last = value
+            // Stop at either end of the strip.
+            if (abs(delta - scrollBy(delta)) > 0.5f) cancelAnimation()
         }
     }
 }
@@ -702,7 +799,10 @@ private fun shownPages(first: Int, last: Int, count: Int): String {
     return if (from < to) "$from-$to" else "$to"
 }
 
-/** Pinch and double-tap zoom; panning is enabled only while zoomed so page swipes keep working. */
+/**
+ * Pinch and double-tap zoom. A double tap zooms in on the spot that was tapped and a
+ * second one zooms back out. Panning is enabled only while zoomed so page swipes keep working.
+ */
 @Composable
 private fun ZoomablePage(
     onTapEdge: (forward: Boolean) -> Unit,
@@ -712,23 +812,21 @@ private fun ZoomablePage(
     content: @Composable () -> Unit,
 ) {
     val currentLongPress by rememberUpdatedState(onLongPress)
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-    val transform = rememberTransformableState { zoom, pan, _ ->
-        scale = (scale * zoom).coerceIn(1f, 5f)
-        offset = if (scale == 1f) Offset.Zero else offset + pan
-    }
+    val zoom = remember { PageZoom() }
+    val scope = rememberCoroutineScope()
+    val transform = rememberTransformableState { change, pan, _ -> zoom.transform(change, pan) }
     Box(
         Modifier
             .fillMaxSize()
+            .onSizeChanged { zoom.size = it }
             .pointerInput(rtl) {
                 detectTapGestures(
                     onLongPress = { pos -> currentLongPress(pos, size) },
-                    onDoubleTap = { if (scale > 1f) { scale = 1f; offset = Offset.Zero } else scale = 2.5f },
+                    onDoubleTap = { pos -> scope.launch { zoom.toggle(pos) } },
                     onTap = { pos ->
                         val third = size.width / 3f
                         when {
-                            scale > 1f -> onTapCenter()
+                            zoom.zoomed -> onTapCenter()
                             pos.x < third -> onTapEdge(rtl)
                             pos.x > 2 * third -> onTapEdge(!rtl)
                             else -> onTapCenter()
@@ -736,10 +834,10 @@ private fun ZoomablePage(
                     },
                 )
             }
-            .transformable(transform, canPan = { scale > 1f }),
+            .transformable(transform, canPan = { zoom.zoomed }),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y)) {
+        Box(Modifier.graphicsLayer(scaleX = zoom.scale, scaleY = zoom.scale, translationX = zoom.offset.x, translationY = zoom.offset.y)) {
             content()
         }
     }
