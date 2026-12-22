@@ -1117,8 +1117,16 @@ private fun ReaderSettingsSheet(
             }
             if (mode != ReaderMode.Webtoon) Choices("Page scale", PageScale.entries, scale, { it.label }, settings.pageScale::set)
             Choices("Background", ReaderBackground.entries, background, { it.label }, settings.readerBackground::set)
-            Choices("Tap zones", TapZones.entries, tapZones, { if (it == TapZones.Off) "Off" else if (it == TapZones.Inverted) "Inverted" else "Normal" }, settings.tapZones::set)
             Spacer(Modifier.height(8.dp))
+            // Off, every tap opens this menu; the middle of the screen always does.
+            Toggle("Tap left or right to turn pages", tapZones != TapZones.Off) { on ->
+                settings.tapZones.set(if (on) TapZones.Default else TapZones.Off)
+            }
+            if (tapZones != TapZones.Off) {
+                Toggle("Swap left and right", tapZones == TapZones.Inverted) { swap ->
+                    settings.tapZones.set(if (swap) TapZones.Inverted else TapZones.Default)
+                }
+            }
             Toggle("Show page number", pageNumber, settings.showPageNumber::set)
             Toggle("Fullscreen", fullscreen, settings.fullscreen::set)
             Toggle("Trim page margins", trim, settings.trimBorders::set)
