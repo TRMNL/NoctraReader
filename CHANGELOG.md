@@ -16,6 +16,11 @@ How to write an entry:
 
 ### New
 
+- Tap the sides of the screen to turn pages in every mode, like Komikku: the left third
+  goes to the previous page, the right third to the next, and the middle opens the menu.
+  Webtoon mode now uses the left and right sides too (instead of the top and bottom), and
+  the sides keep turning pages while you're zoomed in. Right to left mode swaps the sides,
+  and Inverted or Off under Tap zones still work as before.
 - Double tap to zoom: double tap a page to zoom in on the spot you tapped, and double
   tap again to zoom back out. It works in every reading mode now, webtoon included, where
   you can also pinch to zoom and drag the zoomed strip around. Zooming in and out is

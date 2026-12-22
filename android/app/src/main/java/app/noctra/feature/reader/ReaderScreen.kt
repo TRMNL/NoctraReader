@@ -437,9 +437,12 @@ private fun WebtoonReader(
         },
     )
     val scope = rememberCoroutineScope()
+    // Zoom covers the whole strip: sideways pans move it, up and down scrolls the list.
+    val zoom = remember { PageZoom(doubleTapScale = WEBTOON_DOUBLE_TAP_SCALE) }
     val scrollBy: (Boolean) -> Unit = { forward ->
         scope.launch {
-            val step = list.layoutInfo.viewportSize.height * SCROLL_FRACTION
+            // While zoomed, less of the strip fits on screen, so each step is shorter.
+            val step = list.layoutInfo.viewportSize.height * SCROLL_FRACTION / zoom.scale
             list.animateScrollBy(if (forward) step else -step)
         }
     }
@@ -489,8 +492,6 @@ private fun WebtoonReader(
             launch { list.scrollBy(pixels) }.join()
         }
     }
-    // Zoom covers the whole strip: sideways pans move it, up and down scrolls the list.
-    val zoom = remember { PageZoom(doubleTapScale = WEBTOON_DOUBLE_TAP_SCALE) }
     val panStrip: (Offset) -> Unit = { pan ->
         // Finger movement on screen is [zoom.scale] times the list's own pixels.
         val wanted = -pan.y / zoom.scale
@@ -519,11 +520,14 @@ private fun WebtoonReader(
                     val parts = (row?.key as? String)?.split(':')
                     if (parts != null && parts.size == 3 && parts[0] == "p") onLongPressPage(PagePick(parts[1].toLong(), parts[2].toInt()))
                 }, onTap = { pos ->
-                    // Top and bottom thirds scroll; the middle shows the menu.
-                    val third = size.height / 3f
+                    // Left third goes back, right third goes on, the middle shows the menu
+                    // (the same zones as Komikku). Measured on the screen, so zoom doesn't move them.
+                    val half = size.width / 2f
+                    val x = half + (pos.x - half) * zoom.scale + zoom.offset.x
+                    val third = size.width / 3f
                     val zone = when {
-                        pos.y < third -> false
-                        pos.y > 2 * third -> true
+                        x < third -> false
+                        x > 2 * third -> true
                         else -> null
                     }
                     when {
@@ -825,8 +829,8 @@ private fun ZoomablePage(
                     onDoubleTap = { pos -> scope.launch { zoom.toggle(pos) } },
                     onTap = { pos ->
                         val third = size.width / 3f
+                        // Edges turn the page even while zoomed, like Komikku.
                         when {
-                            zoom.zoomed -> onTapCenter()
                             pos.x < third -> onTapEdge(rtl)
                             pos.x > 2 * third -> onTapEdge(!rtl)
                             else -> onTapCenter()
