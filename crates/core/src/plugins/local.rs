@@ -959,10 +959,13 @@ mod tests {
         local.set_scratch_dir(scratch.path().join("local"));
         assert_eq!(page_shades(&local, "Night Train/Chapter 2.cbr"), [21, 22]);
         assert_eq!(page_shades(&local, "Night Train/Chapter 1.cbr"), [1, 2, 10]);
-        assert!(
-            std::fs::read_dir(scratch.path().join("local")).unwrap().next().is_none(),
-            "moving on cleans up the unpacked pages"
-        );
+        // The unpacking thread removes its folder once it sees it was cancelled, so give it a moment.
+        let unpacked = scratch.path().join("local");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while std::fs::read_dir(&unpacked).unwrap().next().is_some() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(std::fs::read_dir(&unpacked).unwrap().next().is_none(), "moving on cleans up the unpacked pages");
 
         let details: MangaDetails = call(&local, Request::Details { key: "Moon Book.epub".into() });
         assert_eq!(details.title, "Moon Book");
