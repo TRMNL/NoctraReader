@@ -137,7 +137,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import android.Manifest
 import android.content.pm.PackageManager
@@ -436,6 +438,16 @@ private fun WebtoonReader(
             rows.getOrNull(startPage) ?: rows.lastOrNull() ?: 0
         },
     )
+    // Until a page loads it takes up the size it had before, or a whole screen: with short
+    // placeholders one swipe would run past every page that failed and into the next chapter.
+    val window = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val pageHeight: (chapter: Long, index: Int, failed: Boolean) -> Dp = { chapter, index, failed ->
+        val known = vm.pageAspectRatio(chapter, index)?.let { window.width * (100 - 2 * sidePaddingPercent) / 100f / it }
+        val height = known ?: window.height.toFloat()
+        // The error message and its buttons need room, even in place of a short page.
+        with(density) { (if (failed) maxOf(height, window.height.toFloat()) else height).toDp() }
+    }
     val scope = rememberCoroutineScope()
     // Zoom covers the whole strip: sideways pans move it, up and down scrolls the list.
     val zoom = remember { PageZoom(doubleTapScale = WEBTOON_DOUBLE_TAP_SCALE) }
@@ -485,6 +497,10 @@ private fun WebtoonReader(
                 }
                 continue
             }
+            // Waits for a page that hasn't loaded, instead of scrolling past it unseen.
+            val top = list.layoutInfo.visibleItemsInfo.firstOrNull()?.key
+            val topPage = currentItems.firstOrNull { it.key == top } as? StripItem.Page
+            if (topPage != null && vm.pageAspectRatio(topPage.chapterId, topPage.index) == null) continue
             // Let a drag or fling by the reader finish; auto-scroll carries on afterwards.
             if (list.isScrollInProgress) continue
             val pixels = list.layoutInfo.viewportSize.height * autoScrollSpeed * AUTO_SCROLL_SCREENS_PER_SECOND * seconds
@@ -540,7 +556,20 @@ private fun WebtoonReader(
             items(items, key = { it.key }, contentType = { it::class.simpleName }) { item ->
                 when (item) {
                     is StripItem.Page -> Box(Modifier.fillMaxWidth().padding(horizontal = (LocalConfiguration.current.screenWidthDp * sidePaddingPercent / 100).dp)) {
-                        PageView(vm, item.chapterId, item.index, width, fitHeight = false)
+                        PageView(
+                            vm, item.chapterId, item.index, width,
+                            fitHeight = false,
+                            placeholderHeight = { failed -> pageHeight(item.chapterId, item.index, failed) },
+                            onFirstLoad = {
+                                // The page takes its real size now. If the reader had scrolled into the
+                                // blank page, start it from the top so no part of it is missed.
+                                val scrolledInto = list.firstVisibleItemScrollOffset > 0 &&
+                                    currentItems.getOrNull(list.firstVisibleItemIndex)?.key == item.key
+                                if (scrolledInto && !list.isScrollInProgress && !list.lastScrolledBackward) {
+                                    list.requestScrollToItem(list.firstVisibleItemIndex)
+                                }
+                            },
+                        )
                     }
                     is StripItem.Gap -> ChapterDivider(item, textColor, onRetry = vm::retryStrip)
                     StripItem.End -> end()
@@ -847,21 +876,39 @@ private fun ZoomablePage(
     }
 }
 
+/**
+ * One page, or a placeholder of [placeholderHeight] while it loads or after it failed.
+ * [onFirstLoad] runs just before a page that never loaded before is shown.
+ */
 @Composable
-private fun PageView(vm: ReaderViewModel, chapterId: Long, index: Int, width: Int, fitHeight: Boolean) {
+private fun PageView(
+    vm: ReaderViewModel,
+    chapterId: Long,
+    index: Int,
+    width: Int,
+    fitHeight: Boolean,
+    placeholderHeight: (failed: Boolean) -> Dp = { failed -> if (failed) 420.dp else 560.dp },
+    onFirstLoad: () -> Unit = {},
+) {
+    val currentOnFirstLoad by rememberUpdatedState(onFirstLoad)
     // Each retry bumps [attempt]; the last result stays on screen while the next one runs.
     var attempt by remember { mutableIntStateOf(0) }
     var retrying by remember { mutableStateOf(false) }
-    val page by produceState<Loadable<PageImage>>(Loadable.Loading, chapterId, index, attempt) {
+    val sizeKnown = remember { vm.pageAspectRatio(chapterId, index) != null }
+    // A page still in memory shows at once, so scrolling back to it doesn't move the strip.
+    val initial = remember { vm.cachedPage(chapterId, index)?.let { Loadable.Ready(it) } ?: Loadable.Loading }
+    val page by produceState<Loadable<PageImage>>(initial, chapterId, index, attempt) {
         retrying = attempt > 0
-        value = runCatching { vm.page(chapterId, index, width) }.fold({ Loadable.Ready(it) }, { Loadable.Failed(it) })
+        val result = runCatching { vm.page(chapterId, index, width) }
+        if (result.isSuccess && !sizeKnown) currentOnFirstLoad()
+        value = result.fold({ Loadable.Ready(it) }, { Loadable.Failed(it) })
         retrying = false
     }
     when (val p = page) {
-        Loadable.Loading -> Box(Modifier.fillMaxWidth().height(560.dp), contentAlignment = Alignment.Center) {
+        Loadable.Loading -> Box(Modifier.fillMaxWidth().height(placeholderHeight(false)), contentAlignment = Alignment.Center) {
             Text("${index + 1}", style = MaterialTheme.typography.displaySmall, color = Color.White.copy(alpha = 0.3f))
         }
-        is Loadable.Failed -> Surface(Modifier.fillMaxWidth().height(420.dp), color = Color.Black) {
+        is Loadable.Failed -> Surface(Modifier.fillMaxWidth().height(placeholderHeight(true)), color = Color.Black) {
             PageError(
                 p.error,
                 pageNumber = index + 1,

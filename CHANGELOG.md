@@ -104,6 +104,13 @@ How to write an entry:
   ones you want gone (or tap Select all) and remove them together. You can also
   long-press an installed plugin to start picking.
 
+### Fixed
+
+- Pages that don't load no longer send you to the next chapter. In webtoon mode each one
+  now holds its place as a full black screen with its page number and a Retry button, and
+  when it loads it starts from its top. Auto-scroll waits for it too. If a source sends no
+  pages at all for a chapter, you see an error with Retry instead of being moved on.
+
 ## 0.4.1 — 2026-12-18
 
 ### New
