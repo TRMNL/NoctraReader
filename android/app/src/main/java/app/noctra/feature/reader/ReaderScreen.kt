@@ -438,6 +438,7 @@ private fun WebtoonReader(
             rows.getOrNull(startPage) ?: rows.lastOrNull() ?: 0
         },
     )
+    KeepStripPlace(list, remember(items) { items.map { it.key } })
     // Until a page loads it takes up the size it had before, or a whole screen: with short
     // placeholders one swipe would run past every page that failed and into the next chapter.
     val window = LocalWindowInfo.current.containerSize
