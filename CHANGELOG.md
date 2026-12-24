@@ -106,6 +106,8 @@ How to write an entry:
 
 ### Fixed
 
+- Webtoon mode no longer skips a whole chapter's worth of pages when you scroll on into
+  another chapter. This happened in series with long chapters (about 100 pages or more).
 - Pages that don't load no longer send you to the next chapter. In webtoon mode each one
   now holds its place as a full black screen with its page number and a Retry button, and
   when it loads it starts from its top. Auto-scroll waits for it too. If a source sends no
