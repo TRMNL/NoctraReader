@@ -35,9 +35,12 @@ class StripPlaceTest {
         var keys by mutableStateOf(before)
         val list = LazyListState(before.indexOf(key), 30)
         compose.setContent {
-            if (keep) KeepStripPlace(list, keys)
+            // Read here, as the reader does: read inside the list, the change would be laid
+            // out before this is composed again.
+            val now = keys
+            if (keep) KeepStripPlace(list, now)
             LazyColumn(Modifier.fillMaxSize(), state = list) {
-                items(keys, key = { it }) { Box(Modifier.fillMaxWidth().height(400.dp)) }
+                items(now, key = { it }) { Box(Modifier.fillMaxWidth().height(400.dp)) }
             }
         }
         compose.waitForIdle()
@@ -58,8 +61,8 @@ class StripPlaceTest {
     fun `short chapters keep the place too`() =
         assertEquals("p:5:0" to 30, afterChange(rows(3..6, 20), rows(4..6, 20), "p:5:0"))
 
-    // Temporary: the same change without the fix, to see it fail.
+    /** Why [KeepStripPlace] is needed. If this starts to fail, the list may no longer need the help. */
     @Test
-    fun `control without the fix`() =
-        assertEquals("p:5:0" to 30, afterChange(rows(3..6, 150), rows(4..6, 150), "p:5:0", keep = false))
+    fun `on its own the list skips a whole long chapter`() =
+        assertEquals("p:6:0" to 30, afterChange(rows(3..6, 150), rows(4..6, 150), "p:5:0", keep = false))
 }
