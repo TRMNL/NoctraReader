@@ -63,6 +63,9 @@ data class StripChapter(
     val next: Chapter?,
 )
 
+/** The source answered, but its list of pages for the chapter was empty. */
+internal class NoPagesException : Exception("The source didn't send any pages for this chapter. Try again in a moment.")
+
 /** A page of one chapter: the reader can hold pages of several chapters at once. */
 private data class PageKey(val chapterId: Long, val index: Int)
 
@@ -87,6 +90,8 @@ class ReaderViewModel(private val container: AppContainer, openedChapterId: Long
     private val encoded = object : LruCache<PageKey, ByteArray>((ENCODED_CACHE_BYTES * memory).toInt()) {
         override fun sizeOf(key: PageKey, value: ByteArray) = value.size
     }
+    /** Width over height of every page loaded so far, kept after the page itself leaves [cache]. */
+    private val aspectRatios = HashMap<PageKey, Float>()
     private val inFlight = HashMap<PageKey, Deferred<PageImage>>()
     private val downloads = HashMap<PageKey, Deferred<ByteArray>>()
 
@@ -165,7 +170,9 @@ class ReaderViewModel(private val container: AppContainer, openedChapterId: Long
     private fun loadChapterPages(id: Long) {
         setPages(id, Loadable.Loading)
         viewModelScope.launch {
-            val result = runCatching { core.chapterPages(id) }
+            // A chapter with no pages is a failure too. Shown as an empty chapter, the webtoon
+            // strip would run straight on into the next one without the reader doing anything.
+            val result = runCatching { core.chapterPages(id).ifEmpty { throw NoPagesException() } }
             result.onSuccess { pageLists[id] = it }
             setPages(id, result.fold({ p -> Loadable.Ready(p) }, { e -> Loadable.Failed(e) }))
         }
@@ -205,6 +212,12 @@ class ReaderViewModel(private val container: AppContainer, openedChapterId: Long
     /** Tries again to load a chapter in the strip that failed. */
     fun retryStrip(id: Long) = loadChapterPages(id)
 
+    /** Page [index] of chapter [chapter] if it is in memory, without loading it. */
+    fun cachedPage(chapter: Long, index: Int): PageImage? = cache.get(PageKey(chapter, index))
+
+    /** Width over height of page [index] of chapter [chapter], or null if it never loaded. */
+    fun pageAspectRatio(chapter: Long, index: Int): Float? = aspectRatios[PageKey(chapter, index)]
+
     /** Loads (or returns cached) page [index] of the open chapter. */
     suspend fun page(index: Int, width: Int): PageImage = page(chapterId, index, width)
 
@@ -225,6 +238,7 @@ class ReaderViewModel(private val container: AppContainer, openedChapterId: Long
                         )
                     }.also {
                         cache.put(key, it)
+                        aspectRatios[key] = it.aspectRatio
                         if (it.aspectRatio > WIDE_PAGE_RATIO && chapter == chapterId) _widePages.update { wide -> wide + index }
                     }
                 }

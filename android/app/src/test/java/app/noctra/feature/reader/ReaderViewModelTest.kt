@@ -288,6 +288,44 @@ class ReaderViewModelTest {
     }
 
     @Test
+    fun `a chapter without pages is an error, not an empty chapter to run past`() = test(setUp = { core.pageCount = 0 }) { app, vm ->
+        assertTrue(vm.state.value.pages is Loadable.Failed)
+
+        vm.extendStrip(from = 3, forward = true)
+        advanceUntilIdle()
+        assertEquals(listOf(3L), vm.stripIds)
+        assertEquals(3L, vm.state.value.chapter!!.id)
+
+        app.core.pageCount = 10
+        vm.loadPages()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.pages is Loadable.Ready)
+    }
+
+    @Test
+    fun `the strip stops at a next chapter without pages`() = test { app, vm ->
+        app.core.pageCount = 0
+        scrollTo(vm, 3, 9)
+        vm.extendStrip(from = 4, forward = true)
+        advanceUntilIdle()
+
+        assertEquals(listOf(3L, 4L), vm.stripIds)
+        assertTrue(vm.state.value.strip.last().pages is Loadable.Failed)
+        assertEquals(3L, vm.state.value.chapter!!.id)
+    }
+
+    @Test
+    fun `a page's shape is known only once it has loaded`() = test { app, vm ->
+        app.core.pageError = CoreException.Network("offline")
+        assertTrue(runCatching { vm.page(3, 0, width = 1080) }.isFailure)
+        assertEquals(null, vm.pageAspectRatio(3, 0))
+
+        app.core.pageError = null
+        vm.page(3, 0, width = 1080)
+        assertEquals(1f, vm.pageAspectRatio(3, 0))
+    }
+
+    @Test
     fun `chapters two away are unloaded`() = test { _, vm ->
         scrollTo(vm, 3, 8)
         scrollTo(vm, 4, 0)
