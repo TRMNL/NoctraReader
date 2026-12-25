@@ -139,6 +139,7 @@ class AppScreenshots {
             every { this@mockk.messages } returns messages
             every { this@mockk.scope } returns scope
             every { this@mockk.pendingRoute } returns MutableStateFlow<Route?>(null)
+            every { this@mockk.deviceSync } returns mockk { every { changes } returns MutableStateFlow(0) }
             // Not a fresh install: the data folder setup stays closed.
             every { this@mockk.dataFolder } returns UserDataFolder(app).apply { setupOffered = true }
         }

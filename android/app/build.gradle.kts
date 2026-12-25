@@ -250,6 +250,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.coil.compose)
     implementation(libs.coil.gif)
+    implementation(libs.zxing.android)
 
     // Mihon extensions: they are built against these and use the app's copies.
     implementation(libs.kotlinx.serialization.protobuf)

@@ -18,6 +18,13 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
+    <!-- Device sync: hear the other device looking for this one on Wi-Fi, and scan its pairing code. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
     <!-- Lets the MAL login open in a Custom Tab on Android 11+. -->
     <queries>
         <intent>
@@ -59,6 +66,12 @@
                 <data android:scheme="noctra" android:host="anilist-auth" />
             </intent-filter>
         </activity>
+
+        <!-- The pairing code scanner turns with the device, instead of staying sideways. -->
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:screenOrientation="fullSensor"
+            tools:replace="android:screenOrientation" />
 
         <!-- "Mark read" on new-chapter notifications. -->
         <receiver

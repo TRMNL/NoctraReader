@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.DataSaverOn
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Palette
@@ -94,6 +95,7 @@ import app.noctra.feature.backup.AutoBackup
 import app.noctra.feature.datafolder.DataFolderSettings
 import app.noctra.feature.library.LibraryUpdateWorker
 import app.noctra.feature.security.AppLock
+import app.noctra.feature.sync.DeviceSyncSettings
 import app.noctra.feature.tracking.TrackerLogin
 import app.noctra.feature.update.UpdateState
 import app.noctra.feature.update.updateViewModel
@@ -108,6 +110,7 @@ private enum class SettingsPage(val title: String, val summary: String, val icon
     Library("Library", "Layout, badges, new chapter checks", Icons.Outlined.CollectionsBookmark),
     Reader("Reader", "Reading mode, navigation, display", Icons.AutoMirrored.Outlined.ChromeReaderMode),
     Tracking("Tracking", "MyAnimeList, AniList", Icons.Outlined.Sync),
+    DeviceSync("Sync between devices", "Same library and progress on your phone and tablet, over Wi-Fi or hotspot", Icons.Outlined.Devices),
     Security("Security and privacy", "Incognito, app lock, crash reports", Icons.Outlined.Security),
     Storage("Data and storage", "Downloads, backup, cache", Icons.Outlined.Storage),
     DataSaver("Data saver", "Smaller images and fewer preloaded pages on mobile data", Icons.Outlined.DataSaverOn),
@@ -135,6 +138,7 @@ fun SettingsScreen(
                     SettingsPage.Library -> LibrarySettings()
                     SettingsPage.Reader -> ReaderSettings()
                     SettingsPage.Tracking -> TrackingSettings()
+                    SettingsPage.DeviceSync -> DeviceSyncSettings()
                     SettingsPage.Security -> SecuritySettings()
                     SettingsPage.Storage -> StorageSettings()
                     SettingsPage.DataSaver -> DataSaverSettings()

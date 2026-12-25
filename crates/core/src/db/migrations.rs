@@ -171,6 +171,102 @@ const MIGRATIONS: &[&str] = &[
         UNIQUE (chapter_id, page)
     );
     "#,
+    // 8: device sync. When each thing last changed, in milliseconds, so two devices can
+    // tell which one is newer. Triggers keep these up to date, whichever query makes the
+    // change; the sync itself sets them to the other device's times.
+    r#"
+    ALTER TABLE chapters ADD COLUMN progress_at INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE chapters ADD COLUMN reset_at INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE chapters ADD COLUMN bookmark_at INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE chapters ADD COLUMN history_cleared_at INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE page_bookmarks ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;
+    UPDATE chapters SET progress_at = last_read_at * 1000 WHERE last_read_at > 0;
+    UPDATE page_bookmarks SET updated_at = created_at * 1000;
+
+    -- Kept apart from `manga`, so a removal is remembered after the series is cleaned up.
+    CREATE TABLE sync_library (
+        source_id     TEXT NOT NULL,
+        key           TEXT NOT NULL,
+        library_at    INTEGER NOT NULL DEFAULT 0,
+        categories_at INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (source_id, key)
+    ) WITHOUT ROWID;
+    INSERT INTO sync_library (source_id, key, library_at)
+    SELECT source_id, key, COALESCE(added_at, 0) * 1000 FROM manga WHERE in_library = 1;
+
+    CREATE TABLE page_bookmark_deletions (
+        chapter_id INTEGER NOT NULL REFERENCES chapters (id) ON DELETE CASCADE,
+        page       INTEGER NOT NULL,
+        deleted_at INTEGER NOT NULL,
+        PRIMARY KEY (chapter_id, page)
+    ) WITHOUT ROWID;
+
+    CREATE TRIGGER sync_chapter_insert AFTER INSERT ON chapters
+    WHEN NEW.progress_at = 0 AND (NEW.read OR NEW.last_page > 0)
+    BEGIN
+        UPDATE chapters SET progress_at = COALESCE(NEW.last_read_at * 1000, 1) WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER sync_chapter_progress AFTER UPDATE OF read, last_page ON chapters
+    WHEN (NEW.read <> OLD.read OR NEW.last_page <> OLD.last_page) AND NEW.progress_at = OLD.progress_at
+    BEGIN
+        UPDATE chapters SET progress_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER sync_chapter_bookmark AFTER UPDATE OF bookmarked ON chapters
+    WHEN NEW.bookmarked <> OLD.bookmarked AND NEW.bookmark_at = OLD.bookmark_at
+    BEGIN
+        UPDATE chapters SET bookmark_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER sync_chapter_history AFTER UPDATE OF last_read_at ON chapters
+    WHEN OLD.last_read_at > 0 AND NEW.last_read_at IS NULL AND NEW.history_cleared_at = OLD.history_cleared_at
+    BEGIN
+        UPDATE chapters SET history_cleared_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE id = NEW.id;
+    END;
+
+    CREATE TRIGGER sync_page_bookmark_insert AFTER INSERT ON page_bookmarks WHEN NEW.updated_at = 0
+    BEGIN
+        UPDATE page_bookmarks SET updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER sync_page_bookmark_note AFTER UPDATE OF note ON page_bookmarks
+    WHEN NEW.note <> OLD.note AND NEW.updated_at = OLD.updated_at
+    BEGIN
+        UPDATE page_bookmarks SET updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE id = NEW.id;
+    END;
+    -- Not when the whole chapter goes: its row is already gone by then.
+    CREATE TRIGGER sync_page_bookmark_delete AFTER DELETE ON page_bookmarks
+    WHEN EXISTS (SELECT 1 FROM chapters WHERE id = OLD.chapter_id)
+    BEGIN
+        DELETE FROM page_bookmark_deletions WHERE chapter_id = OLD.chapter_id AND page = OLD.page;
+        INSERT INTO page_bookmark_deletions (chapter_id, page, deleted_at)
+        VALUES (OLD.chapter_id, OLD.page, CAST(unixepoch('subsec') * 1000 AS INTEGER));
+    END;
+
+    CREATE TRIGGER sync_manga_insert AFTER INSERT ON manga WHEN NEW.in_library
+    BEGIN
+        INSERT INTO sync_library (source_id, key) SELECT NEW.source_id, NEW.key
+        WHERE NOT EXISTS (SELECT 1 FROM sync_library WHERE source_id = NEW.source_id AND key = NEW.key);
+        UPDATE sync_library SET library_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
+        WHERE source_id = NEW.source_id AND key = NEW.key;
+    END;
+    CREATE TRIGGER sync_manga_library AFTER UPDATE OF in_library ON manga WHEN NEW.in_library <> OLD.in_library
+    BEGIN
+        INSERT INTO sync_library (source_id, key) SELECT NEW.source_id, NEW.key
+        WHERE NOT EXISTS (SELECT 1 FROM sync_library WHERE source_id = NEW.source_id AND key = NEW.key);
+        UPDATE sync_library SET library_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
+        WHERE source_id = NEW.source_id AND key = NEW.key;
+    END;
+    CREATE TRIGGER sync_category_insert AFTER INSERT ON manga_categories
+    BEGIN
+        INSERT INTO sync_library (source_id, key) SELECT source_id, key FROM manga m WHERE m.id = NEW.manga_id
+        AND NOT EXISTS (SELECT 1 FROM sync_library s WHERE s.source_id = m.source_id AND s.key = m.key);
+        UPDATE sync_library SET categories_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
+        WHERE (source_id, key) = (SELECT source_id, key FROM manga WHERE id = NEW.manga_id);
+    END;
+    CREATE TRIGGER sync_category_delete AFTER DELETE ON manga_categories
+    BEGIN
+        UPDATE sync_library SET categories_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
+        WHERE (source_id, key) = (SELECT source_id, key FROM manga WHERE id = OLD.manga_id);
+    END;
+    "#,
 ];
 
 pub fn run(conn: &mut Connection) -> Result<()> {

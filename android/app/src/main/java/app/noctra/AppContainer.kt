@@ -14,6 +14,7 @@ import app.noctra.data.UserMessages
 import app.noctra.data.WebViewFetcher
 import app.noctra.extensions.ExtensionRunner
 import app.noctra.extensions.Injection
+import app.noctra.feature.sync.DeviceSync
 import eu.kanade.tachiyomi.network.NetworkHelper
 import app.noctra.ui.navigation.Route
 import kotlinx.coroutines.CoroutineScope
@@ -77,6 +78,9 @@ class AppContainer(context: Context) {
             core.setExtensionHost(extensions)
         }
     }
+
+    /** Keeps the library the same on paired devices, over Wi-Fi or a hotspot. */
+    val deviceSync: DeviceSync by lazy { DeviceSync(this.context, scope) { core } }
 
     val settings: Settings by lazy { Settings(core, scope) }
 

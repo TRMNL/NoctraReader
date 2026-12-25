@@ -76,6 +76,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.noctra.core.Category
 import app.noctra.core.LibraryItem
 import app.noctra.core.LibrarySort
+import app.noctra.feature.sync.OnSynced
 import app.noctra.data.CoreImage
 import app.noctra.data.LibraryDisplay
 import app.noctra.data.Loadable
@@ -138,6 +139,7 @@ fun LibraryScreen(
     val visible = remember(all, currentTab, filter, unreadOnly) { visibleItems(all, currentTab, filter, unreadOnly) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.reload() }
+    OnSynced { vm.reload() }
     BackHandler(enabled = selecting) { vm.clearSelection() }
 
     Scaffold(
