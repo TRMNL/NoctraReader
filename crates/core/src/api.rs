@@ -9,8 +9,9 @@ use crate::db::MigrationResult;
 use crate::error::Result;
 use crate::imaging;
 use crate::model::*;
+use crate::plugins::extensions::ExtensionHost;
 use crate::plugins::local::LocalStorage;
-use crate::services::{App, MangaWithChapters};
+use crate::services::{App, DataFolder, MangaWithChapters};
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -288,6 +289,39 @@ impl NoctraCore {
         self.app.downloads_size()
     }
 
+    // ------------------------------------------------------------ data folder
+
+    /// Sends downloads to the user's data folder from now on, or back to private
+    /// storage with `None`. Call right after creating the core when one is set.
+    pub fn set_data_folder(&self, folder: Option<Arc<dyn DataFolder>>) {
+        self.app.set_data_folder(folder);
+    }
+
+    /// Writes the library, settings and the rest to the data folder.
+    pub fn save_to_data_folder(&self) -> Result<()> {
+        self.app.save_to_data_folder()
+    }
+
+    /// What the data folder holds from an earlier install, if anything.
+    pub fn data_folder_backup(&self) -> Result<Option<DataFolderBackup>> {
+        self.app.data_folder_backup()
+    }
+
+    /// Restores the data folder's library and settings (merging) and its downloads.
+    pub async fn restore_from_data_folder(&self) -> Result<BackupSummary> {
+        self.run(move |app| async move { app.restore_from_data_folder().await }).await
+    }
+
+    /// Picks up downloads in the data folder that the library doesn't know about.
+    pub fn relink_downloads(&self) -> Result<u32> {
+        self.app.relink_downloads()
+    }
+
+    /// Moves chapters downloaded to private storage into the data folder.
+    pub fn move_downloads_to_data_folder(&self) -> Result<u32> {
+        self.app.move_downloads_to_data_folder()
+    }
+
     // ------------------------------------------------------------------ themes
 
     pub fn theme_repos(&self) -> Result<Vec<ThemeRepo>> {
@@ -463,6 +497,12 @@ impl NoctraCore {
         self.app.plugins.local.set_storage(storage);
     }
 
+    /// Lets the core run Mihon extensions through the app. Call once, right after
+    /// creating the core.
+    pub fn set_extension_host(&self, host: Arc<dyn ExtensionHost>) {
+        self.app.plugins.set_extension_host(host);
+    }
+
     pub fn set_cookies(&self, url: String, cookie_header: String) -> Result<()> {
         self.app.set_cookies(&url, &cookie_header)
     }
@@ -513,6 +553,27 @@ impl NoctraCore {
 
     pub fn clear_image_cache(&self) {
         self.app.http.image_cache().clear()
+    }
+
+    /// How many images the cache holds and their total size.
+    pub fn image_cache_usage(&self) -> ImageCacheUsage {
+        let stats = self.app.http.image_cache().stats();
+        ImageCacheUsage { files: stats.files, bytes: stats.bytes }
+    }
+
+    /// The image cache's size limit, age limit and clear-on-start choice.
+    pub fn image_cache_options(&self) -> Result<ImageCacheOptions> {
+        self.app.image_cache_options()
+    }
+
+    /// Stores and applies image cache options; a smaller limit takes effect at once.
+    pub fn set_image_cache_options(&self, options: ImageCacheOptions) -> Result<()> {
+        self.app.set_image_cache_options(options)
+    }
+
+    /// How long a request may take before it fails, in seconds (at most 600); 0 for the default 60.
+    pub fn set_network_timeout(&self, secs: u32) -> Result<()> {
+        self.app.set_network_timeout(secs)
     }
 
     pub fn get_setting(&self, key: String) -> Result<Option<String>> {

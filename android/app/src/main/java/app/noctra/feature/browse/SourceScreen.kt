@@ -3,7 +3,13 @@ package app.noctra.feature.browse
 import app.noctra.data.LOCAL_SOURCE_ID
 import app.noctra.ui.components.TopBarInsets
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.AssistChip
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,16 +21,21 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,14 +58,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.noctra.core.FilterSelection
+import app.noctra.data.BrowseCardSize
 import app.noctra.core.Listing
-import app.noctra.data.userMessage
 import app.noctra.ui.components.CoverGrid
 import app.noctra.ui.components.DuplicateDialog
 import app.noctra.ui.components.EmptyState
 import app.noctra.ui.components.ErrorState
 import app.noctra.ui.components.LoadingState
-import app.noctra.ui.components.MangaTile
+import app.noctra.ui.components.BrowseCard
 import app.noctra.ui.navigation.appContainer
 import app.noctra.ui.navigation.noctraViewModel
 import kotlinx.coroutines.launch
@@ -67,13 +78,15 @@ fun SourceScreen(
     onBack: () -> Unit,
     onOpenManga: (Long) -> Unit,
     onOpenWebView: (String) -> Unit,
+    /** Opens the source already searching for this, as from global search. */
+    initialQuery: String = "",
 ) {
-    val vm = noctraViewModel(key = sourceId) { SourceViewModel(it, sourceId) }
+    val vm = noctraViewModel(key = "$sourceId:$initialQuery") { SourceViewModel(it, sourceId, initialQuery) }
     val state by vm.state.collectAsStateWithLifecycle()
     val messages = appContainer().messages
     val scope = rememberCoroutineScope()
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
+    var searchOpen by rememberSaveable { mutableStateOf(initialQuery.isNotBlank()) }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
     var filtersOpen by remember { mutableStateOf(false) }
     val appliedFilters = (state.mode as? BrowseMode.Search)?.filters.orEmpty()
     // Filters and text search combine; with neither, the source's popular list shows.
@@ -84,6 +97,9 @@ fun SourceScreen(
         )
     }
     val grid = rememberLazyGridState()
+    val settings = appContainer().settings
+    val cardSize by settings.browseCardSize.flow.collectAsStateWithLifecycle()
+    var sizeMenu by remember { mutableStateOf(false) }
 
     // Infinite scroll: fetch the next page when the last rows come into view.
     val nearEnd by remember {
@@ -140,26 +156,54 @@ fun SourceScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (!searchOpen || state.filters.isNotEmpty()) {
-                Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                    if (!searchOpen) {
-                        val labels = if (sourceId == LOCAL_SOURCE_ID) "A–Z" to "Recently changed" else "Popular" to "Latest"
-                        listOf(Listing.POPULAR to labels.first, Listing.LATEST to labels.second).forEach { (listing, label) ->
-                            FilterChip(
-                                selected = state.mode == BrowseMode.List(listing),
-                                onClick = { vm.setMode(BrowseMode.List(listing)) },
-                                label = { Text(label) },
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            ) {
+                // Card size sits first, at the top left, so it's easy to find.
+                Box {
+                    AssistChip(
+                        onClick = { sizeMenu = true },
+                        leadingIcon = { Icon(Icons.Outlined.GridView, null, Modifier.size(18.dp)) },
+                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, null, Modifier.size(18.dp)) },
+                        label = { Text(cardSize.label) },
+                    )
+                    DropdownMenu(expanded = sizeMenu, onDismissRequest = { sizeMenu = false }) {
+                        Text(
+                            "Card size",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                        BrowseCardSize.entries.forEach { size ->
+                            DropdownMenuItem(
+                                text = { Text(size.label) },
+                                onClick = {
+                                    settings.browseCardSize.set(size)
+                                    sizeMenu = false
+                                },
+                                trailingIcon = { if (size == cardSize) Icon(Icons.Default.Check, null) },
                             )
                         }
                     }
-                    if (state.filters.isNotEmpty()) {
+                }
+                if (!searchOpen) {
+                    val labels = if (sourceId == LOCAL_SOURCE_ID) "A–Z" to "Recently changed" else "Popular" to "Latest"
+                    listOf(Listing.POPULAR to labels.first, Listing.LATEST to labels.second).forEach { (listing, label) ->
                         FilterChip(
-                            selected = appliedFilters.isNotEmpty(),
-                            onClick = { filtersOpen = true },
-                            leadingIcon = { Icon(Icons.Default.Tune, null) },
-                            label = { Text(if (appliedFilters.isEmpty()) "Filters" else "Filters · ${appliedFilters.size}") },
+                            selected = state.mode == BrowseMode.List(listing),
+                            onClick = { vm.setMode(BrowseMode.List(listing)) },
+                            label = { Text(label) },
                         )
                     }
+                }
+                if (state.filters.isNotEmpty()) {
+                    FilterChip(
+                        selected = appliedFilters.isNotEmpty(),
+                        onClick = { filtersOpen = true },
+                        leadingIcon = { Icon(Icons.Default.Tune, null) },
+                        label = { Text(if (appliedFilters.isEmpty()) "Filters" else "Filters · ${appliedFilters.size}") },
+                    )
                 }
             }
             if (filtersOpen) {
@@ -177,7 +221,7 @@ fun SourceScreen(
             val error = state.error
             when {
                 state.items.isEmpty() && error != null ->
-                    ErrorState(error, onRetry = vm::retry, onOpenWebView = onOpenWebView)
+                    ErrorState(error, onRetry = vm::retry, onOpenWebView = onOpenWebView, siteUrl = state.siteUrl)
                 state.items.isEmpty() && state.loading -> LoadingState()
                 state.items.isEmpty() && !state.hasNext -> EmptyState(
                     Icons.Outlined.SearchOff,
@@ -186,23 +230,28 @@ fun SourceScreen(
                         appliedFilters.isNotEmpty() -> "Try other filters."
                         state.mode is BrowseMode.Search -> "Try a different title."
                         sourceId == LOCAL_SOURCE_ID ->
-                            "Put each series in its own folder inside the chosen folder, with CBZ, CBR or EPUB files or folders of images as chapters."
+                            "Put each series in its own folder inside the chosen folder, with CBZ, CBR, EPUB or PDF files or folders of images as chapters."
                         else -> "This source returned no titles."
                     },
                 )
-                else -> CoverGrid(state = grid) {
+                else -> CoverGrid(
+                    state = grid,
+                    minCellWidth = cardSize.minWidth.dp,
+                    spacing = if (cardSize == BrowseCardSize.Large) 14.dp else 10.dp,
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 14.dp),
+                ) {
                     items(state.items, key = { it.key }) { card ->
-                        MangaTile(
+                        BrowseCard(
                             title = card.title,
                             coverUrl = card.coverUrl,
                             sourceId = card.sourceId,
-                            dimmed = card.inLibrary,
-                            badge = if (card.inLibrary) "In library" else null,
+                            inLibrary = card.inLibrary,
+                            large = cardSize == BrowseCardSize.Large,
                             onClick = {
                                 scope.launch {
                                     runCatching { vm.open(card) }
                                         .onSuccess(onOpenManga)
-                                        .onFailure { messages.show(it.userMessage()) }
+                                        .onFailure { messages.showError(it, state.siteUrl) }
                                 }
                             },
                             onLongClick = { vm.toggleLibrary(card) },

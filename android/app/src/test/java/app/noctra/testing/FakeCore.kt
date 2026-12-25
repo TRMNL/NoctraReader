@@ -86,7 +86,11 @@ class FakeCore : NoctraCore(NoHandle) {
     var pageCount = 10
     override suspend fun chapterPages(chapterId: Long): List<PageRef> =
         List(pageCount) { PageRef(index = it.toUInt(), url = "https://example.org/$chapterId/$it.jpg", headers = emptyList()) }
-    override suspend fun pageBytes(page: PageRef): ByteArray = ByteArray(0)
+    var pageError: Throwable? = null
+    override suspend fun pageBytes(page: PageRef): ByteArray {
+        pageError?.let { throw it }
+        return ByteArray(0)
+    }
     override fun setProgress(chapterId: Long, page: UInt) {
         calls += "setProgress($chapterId, $page)"
     }

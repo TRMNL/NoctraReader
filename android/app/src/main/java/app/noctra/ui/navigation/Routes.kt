@@ -19,11 +19,14 @@ sealed interface Route {
     @Serializable data object Browse : Route
     @Serializable data object Settings : Route
 
-    @Serializable data object GlobalSearch : Route
+    /** Searches every installed source; a non-blank [query] starts searching right away. */
+    @Serializable data class GlobalSearch(val query: String = "") : Route
     @Serializable data object Themes : Route
     @Serializable data object Changelog : Route
     @Serializable data object Stats : Route
-    @Serializable data class Source(val sourceId: String, val name: String) : Route
+    @Serializable data object Downloads : Route
+    /** A non-blank [query] opens the source already searching for it. */
+    @Serializable data class Source(val sourceId: String, val name: String, val query: String = "") : Route
     @Serializable data class Details(val mangaId: Long) : Route
     /** Picks another source for a series and moves it there. */
     @Serializable data class Migrate(val mangaId: Long, val title: String) : Route

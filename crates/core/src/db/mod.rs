@@ -19,6 +19,7 @@ pub use backup::{
     BackupChapter, BackupChapterRead, BackupManga, BackupPageBookmark, BackupReadingSession, BackupSeriesStats,
     BackupTrack, is_portable_setting,
 };
+pub use chapters::ChapterOrigin;
 pub use migrate::MigrationResult;
 pub use plugins::InstalledPlugin;
 

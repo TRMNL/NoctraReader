@@ -16,6 +16,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import app.noctra.feature.datafolder.DataFolderSetup
 import app.noctra.feature.library.UpdateNotifications
 import app.noctra.feature.reader.ReaderKeys
 import app.noctra.feature.security.AppLock
@@ -96,6 +97,8 @@ class MainActivity : FragmentActivity() {
         backgroundedAt = SystemClock.elapsedRealtime()
         // Whatever was read or updated just now shows on the home screen widget.
         container.scope.launch { ReadingWidget.refresh(applicationContext) }
+        // Keep the data folder's copy of the library and settings up to date.
+        DataFolderSetup.saveInBackground(container)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
