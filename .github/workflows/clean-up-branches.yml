@@ -1,0 +1,103 @@
+name: Clean up branches
+
+# Deletes the leftover branches listed below, and nothing else. Run it by hand from the
+# Actions tab. A branch is skipped if it has new commits since the list was made
+# (2026-12-25) or has an open pull request, so running it twice is harmless.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: clean-up-branches
+
+jobs:
+  delete:
+    name: Delete leftover branches
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Delete
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Branch, then the last commit it must still be at. To restore one:
+          # git push origin <commit>:refs/heads/<branch>
+          BRANCHES: |
+            claude/project-thread-2glqat 097f7e6d7ba4266faa274126d11d0e398a7820b5
+            claude/project-thread-3wndhu 75a2e9a0162c4f541b3df4be22c9738f681dbeb0
+            claude/project-thread-4w4i8r 4f08c5382742381856d77de41fc948870c108dc7
+            claude/project-thread-5kme6o 6949bf00dc28a16d609ce0958077a43acad72fce
+            claude/project-thread-79yt70 b9feca586f2ee69214fdb3802e8a20283f425522
+            claude/project-thread-7yjiw8 e37c3309becec11a691fe98b4a35ac75f0d2cd8b
+            claude/project-thread-98qrtg e605cc140618c62a5ffc9b580443d2f415bef6f6
+            claude/project-thread-9sdvxu c0a420c3e50f962972a1087420b7d9d66bb22a92
+            claude/project-thread-aa3fe2 2170a0e3b74a0c6c69fabe2466eeaa60457908bf
+            claude/project-thread-as780h 014a52267a188553235f4d765a8773b2f44ee464
+            claude/project-thread-ay3hew 27b963ece69bbf1ea3cbe2940cb180ec501c2bfd
+            claude/project-thread-b4x6my 45a1eb0202b891c18044e4813a7339b3d1195ff8
+            claude/project-thread-bm9s1x 10c17f185076d78cb41857268b41ccba87cc1603
+            claude/project-thread-cm3qnh 149612cb96cd914fcec370e5b82d260aa561b38d
+            claude/project-thread-czuf72 b52d2b5ea0d5641092751ebbd465892ced7a8ded
+            claude/project-thread-e8okmn 6136b2b0107d6af58d127b2f01efa9a5bfc094a4
+            claude/project-thread-edp5b4 1c85d604c087db3850353719fb323961a2b28be9
+            claude/project-thread-et9lup b6fbce308099e532858600ddc4ccbfa4be36d728
+            claude/project-thread-fvfoby 494b267b3d854239992458fd43efe198b8a1da4a
+            claude/project-thread-h5ja2l 9de29c5406257e7e536ad3b0d1165088fb065d84
+            claude/project-thread-hl95m8 1d8c6d49fc265786d1eab1edf953c4578b2eeedf
+            claude/project-thread-j6u9mr 2e552181eac673524040683049a4e5373cfd6511
+            claude/project-thread-kxeb1h a10f7c83b6c6e1805963febd0e1d4e541bf21b9e
+            claude/project-thread-ll5npp e4c1b7b57d2ca913e40c914227298be1de95a3dd
+            claude/project-thread-m7frnv 990e675aa88f629f9ef8e0b9048c400e3f8faa24
+            claude/project-thread-mkzwum bcbcf00c9c1441e42e2b9242d64be0fd42b24829
+            claude/project-thread-nrhbw1 9fd54116e19ace883798f225dc068800a7258ccc
+            claude/project-thread-o4vw2w 51dc85472e0c2411355170c9f31b8aa7f451b64c
+            claude/project-thread-p2e767 58f567a1e4faceb9e8535993a27811c03afa3ef8
+            claude/project-thread-pms3sw 36dd194151daecc99f618f574d3c933598875084
+            claude/project-thread-q1urmz 2f0daee1f0a806e7e2872bb1faa6eaab0573e76a
+            claude/project-thread-qmpzo0 d3874a52110d3f47176b8ca5297b2c2d0ccd0efd
+            claude/project-thread-r4c1uj 96a85d1df3d583b189b3072916816cd2d0c885a6
+            claude/project-thread-s0mlje cce95315345157604b01014a3e24c28cc4eebbf4
+            claude/project-thread-s5dy76 adfaa6d3abda4a9b755aa050008ac4f60b69f06d
+            claude/project-thread-sqm3l9 cb39f8fbc51cb0de201499630c05a14d1cbd90bd
+            claude/project-thread-syieo2 95851f31afa209150ff6e29581a1153eee08156d
+            claude/project-thread-t1do34 206323f9b32bf324b4a4da4dcd755df8cf238400
+            claude/project-thread-u1of7a 1ea4283f28cceecd4ba9b628ee708dc452752c0c
+            claude/project-thread-vpqy96 342b50afc7432538accbb6d752dfe5020c08c379
+            claude/project-thread-wm8qyb b414b28e895f861bf58e14b68765eb5b93b3cf77
+            claude/project-thread-xf5s9l 26273dac6d09540a2177eacc081265869abf9f38
+            claude/project-thread-xg2hh1 2540ae27b5c9ebf2f191e22d8858f786f99678fd
+            claude/project-thread-y1lvfp 520ab270a9d53600e896da99714b4be63bd705bd
+            claude/project-thread-yb4jw8 a272e01355736d8b1ac4218e003764b7f2239584
+            claude/project-thread-yjnhix 5230e31ff2a317d12a6d231dadefb9478990e0c5
+            claude/project-thread-ym3gve a9f3ec5bf15b731d8b8d2ae791a0c163788ee33e
+            claude/project-thread-yplmcj c8bb2b68c901f1620cb330658698c1548e147c45
+            claude/project-thread-awsami 9b55dfd19ae8891cd1ee099156c272b8897186cd
+            claude/project-thread-m7frnv-main a5b845275447322117c88218c459c2d86a6ffbf4
+            claude/screenshots-skip-nightly-1797508868 f7333e45600e1a5101e8579d2f633c7f66098a59
+        run: |
+          set -euo pipefail
+          open=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+            --jq '.[] | .head.ref, .base.ref')
+          heads=$(git ls-remote --heads origin)
+          failed=0
+          say() { echo "$1"; echo "- $1" >> "$GITHUB_STEP_SUMMARY"; }
+          while read -r branch commit; do
+            [ -n "$branch" ] || continue
+            now=$(awk -v ref="refs/heads/$branch" '$2 == ref { print $1 }' <<< "$heads")
+            if [ -z "$now" ]; then
+              say "Already gone: $branch"
+            elif [ "$now" != "$commit" ]; then
+              say "Kept, it has new commits: $branch"
+            elif grep -qxF -- "$branch" <<< "$open"; then
+              say "Kept, it has an open pull request: $branch"
+            elif git push --quiet --force-with-lease="refs/heads/$branch:$commit" \
+                origin ":refs/heads/$branch" < /dev/null; then
+              say "Deleted: $branch ($commit)"
+            else
+              say "Could not delete: $branch"
+              failed=1
+            fi
+          done <<< "$BRANCHES"
+          exit "$failed"
