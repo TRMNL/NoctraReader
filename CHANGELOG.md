@@ -12,7 +12,7 @@ How to write an entry:
 - Group items under `### New`, `### Improved` and `### Fixed`.
 - Write each item for readers of the app, not for developers: say what changed for them.
 
-## Unreleased
+## 0.5.0 — 2026-12-25
 
 ### New
 
@@ -80,7 +80,6 @@ How to write an entry:
   reader may use to keep pages ready.
 - Request timeout in Settings > Advanced > Network, so slow sites get more time before
   Noctra gives up.
-
 - Animated covers. Covers that move on the site (GIF or animated WebP) now play in the
   app while they're on screen, in your library, when browsing and on series pages, and
   stop when you scroll past them. Turn it off in Settings > Appearance > Animated covers.
