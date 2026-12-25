@@ -1,0 +1,59 @@
+# Copies docs/wiki to the repository's GitHub wiki. Edit the pages in docs/wiki: changes
+# made in the wiki itself are overwritten. GitHub only creates the wiki's git repository
+# once somebody saves a first page in the browser, so that has to happen once by hand.
+name: Wiki
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/wiki/**
+      - .github/scripts/build_wiki.py
+      - .github/workflows/wiki.yml
+  pull_request:
+    paths:
+      - docs/wiki/**
+      - .github/scripts/build_wiki.py
+      - .github/workflows/wiki.yml
+  workflow_dispatch:
+
+concurrency:
+  group: wiki-${{ github.ref }}
+
+jobs:
+  check:
+    name: Check links
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/build_wiki.py
+
+  publish:
+    name: Publish
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy the pages to the wiki
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          wiki="$RUNNER_TEMP/wiki"
+          if ! git clone --depth 1 "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.wiki.git" "$wiki"; then
+            echo "::error title=Wiki::Couldn't open the wiki. If it has no pages yet, save a first page at https://github.com/$GITHUB_REPOSITORY/wiki/_new and run this again."
+            exit 1
+          fi
+          find "$wiki" -maxdepth 1 -name '*.md' -delete
+          python3 .github/scripts/build_wiki.py "$wiki"
+          cd "$wiki"
+          git add -A
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update from docs/wiki ($GITHUB_SHA)"
+          git push
