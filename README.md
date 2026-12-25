@@ -25,11 +25,7 @@
   <a href="docs/DEVELOPING.md">For developers</a>
 </p>
 
-**NoctraReader** (Noctra for short) is a free manga reader app for Android phones, tablets and
-foldables. Read manga, manhwa, manhua and webtoons from hundreds of sites, download chapters to
-read offline, open your own CBZ, CBR, EPUB and PDF files, and track your progress on MyAnimeList and
-AniList. There are no ads and you don't need an account. If you've used Mihon or Tachiyomi,
-you'll feel at home, and you can install the same extensions.
+**NoctraReader** free manga reader app for Android. Read manga, manhwa and webtoons, download chapters offline, use Mihon/Tachiyomi extension lists, and track on MyAnimeList and AniList.
 
 ## Screenshots
 
@@ -85,6 +81,8 @@ recents and screenshots, and automatic backups that never include your account s
 
 🆕 **Always improving.** Noctra updates itself from GitHub and shows what's new after every
 update. Want features early? Turn on *Settings → About → Nightly builds*.
+
+
 
 ## Download and install NoctraReader
 
