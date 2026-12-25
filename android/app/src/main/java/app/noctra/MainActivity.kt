@@ -90,6 +90,7 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         val away = SystemClock.elapsedRealtime() - backgroundedAt
         if (backgroundedAt > 0 && away > AppLock.GRACE_MS && settings.appLock.value) locked = true
+        container.deviceSync.onStart()
     }
 
     override fun onStop() {
@@ -97,6 +98,7 @@ class MainActivity : FragmentActivity() {
         backgroundedAt = SystemClock.elapsedRealtime()
         // Whatever was read or updated just now shows on the home screen widget.
         container.scope.launch { ReadingWidget.refresh(applicationContext) }
+        container.deviceSync.onStop()
         // Keep the data folder's copy of the library and settings up to date.
         DataFolderSetup.saveInBackground(container)
     }

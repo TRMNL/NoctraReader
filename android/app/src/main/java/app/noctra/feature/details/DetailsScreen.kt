@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import app.noctra.feature.sync.OnSynced
 import app.noctra.ui.components.DuplicateDialog
 import app.noctra.ui.components.statusBarSpace
 import androidx.compose.foundation.layout.width
@@ -124,6 +125,7 @@ fun DetailsScreen(
     var showTracking by rememberSaveable { mutableStateOf(false) }
     var showPageBookmarks by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.loadLocal() }
+    OnSynced { vm.loadLocal() }
     val list = rememberLazyListState()
     // The bar gets a background once the cover has scrolled away.
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }

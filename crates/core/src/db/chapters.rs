@@ -164,7 +164,10 @@ impl Database {
                 let mut stmt = tx.prepare_cached(
                     "UPDATE chapters SET read = ?2, last_page = CASE WHEN ?2 THEN last_page ELSE 0 END,
                         last_read_at = CASE WHEN ?2 AND ?4 THEN ?3 ELSE last_read_at END,
-                        is_new = CASE WHEN ?2 THEN 0 ELSE is_new END
+                        is_new = CASE WHEN ?2 THEN 0 ELSE is_new END,
+                        -- For device sync: marking unread also undoes the other device's progress.
+                        progress_at = CAST(unixepoch('subsec') * 1000 AS INTEGER),
+                        reset_at = CASE WHEN ?2 THEN reset_at ELSE CAST(unixepoch('subsec') * 1000 AS INTEGER) END
                      WHERE id = ?1",
                 )?;
                 for id in ids {

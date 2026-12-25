@@ -1,5 +1,6 @@
 package app.noctra.feature.history
 
+import app.noctra.feature.sync.OnSynced
 import app.noctra.ui.components.TopBarInsets
 import android.content.Context
 import android.text.format.DateUtils
@@ -60,6 +61,7 @@ fun HistoryScreen(onOpenManga: (Long) -> Unit, onRead: (chapterId: Long) -> Unit
     var confirmClear by remember { mutableStateOf(false) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { reloads++ }
+    OnSynced { reloads++ }
     LaunchedEffect(reloads) {
         items = runCatching { io { core.history(LIMIT) } }.fold({ Loadable.Ready(it) }, { Loadable.Failed(it) })
     }

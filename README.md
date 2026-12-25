@@ -70,6 +70,9 @@ genres, with a yearly recap.
 
 🔄 **Tracking built in.** Sync your progress to MyAnimeList and AniList as you read.
 
+📱 **Two devices, one library.** Pair your phone and tablet, and your library and progress stay
+the same on both, straight over Wi-Fi or a hotspot, with no account and no server.
+
 🔒 **Private by design.** Incognito mode, app lock with your fingerprint, content hidden from
 recents and screenshots, and automatic backups that never include your account sign-ins.
 

@@ -11,7 +11,7 @@ use crate::imaging;
 use crate::model::*;
 use crate::plugins::extensions::ExtensionHost;
 use crate::plugins::local::LocalStorage;
-use crate::services::{App, DataFolder, MangaWithChapters};
+use crate::services::{App, DataFolder, MangaWithChapters, SyncHost};
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -481,6 +481,62 @@ impl NoctraCore {
             crate::updater::download(&app.http, &info, &PathBuf::from(dest_path), progress.as_ref()).await
         })
         .await
+    }
+
+    // ---------------------------------------------------------------- device sync
+
+    /// Loads device sync from `dir`, a folder that is never backed up: it holds the keys
+    /// shared with paired devices. Call once, before the other `sync_` functions.
+    pub fn sync_open(&self, dir: String, device_name: String, host: Arc<dyn SyncHost>) -> Result<()> {
+        self.app.sync_open(&PathBuf::from(dir), &device_name, host)
+    }
+
+    pub fn sync_status(&self) -> Result<SyncStatus> {
+        self.app.sync_status()
+    }
+
+    pub fn sync_set_enabled(&self, enabled: bool) -> Result<()> {
+        self.app.sync_set_enabled(enabled)
+    }
+
+    /// Lets paired devices find and reach this one, if sync is on. Call while the app is
+    /// on screen, and [`Self::sync_stop`] when it no longer is.
+    pub fn sync_start(&self) {
+        self.app.sync_start()
+    }
+
+    pub fn sync_stop(&self) {
+        self.app.sync_stop()
+    }
+
+    /// Looks for every paired device and syncs with the ones that answer.
+    pub async fn sync_now(&self) -> Result<SyncResult> {
+        self.run(|app| async move { app.sync_now().await }).await
+    }
+
+    /// Makes a code for pairing another device, and waits for that device to use it.
+    pub async fn sync_create_code(&self) -> Result<PairingCode> {
+        self.run(|app| async move { app.sync_create_code().await }).await
+    }
+
+    pub fn sync_cancel_code(&self) {
+        self.app.sync_cancel_code()
+    }
+
+    /// Pairs with the device showing `code` (typed in, or the text of its QR code), then
+    /// syncs with it.
+    pub async fn sync_pair(&self, code: String) -> Result<SyncReport> {
+        self.run(move |app| async move { app.sync_pair(&code).await }).await
+    }
+
+    pub fn sync_remove_device(&self, device_id: String) -> Result<()> {
+        self.app.sync_remove_device(&device_id)
+    }
+
+    /// Installs the sources synced series need, from this device's plugin lists and the
+    /// other devices'. Returns the names of those it couldn't install.
+    pub async fn sync_install_sources(&self) -> Result<Vec<String>> {
+        self.run(|app| async move { app.sync_install_sources().await }).await
     }
 
     // ---------------------------------------------------------------- network & storage
