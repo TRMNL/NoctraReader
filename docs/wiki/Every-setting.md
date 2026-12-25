@@ -51,6 +51,10 @@ Everything under the **More** tab, with what it's set to on a new install.
 
 Sign in and out of MyAnimeList and AniList. See [Tracking](Tracking.md).
 
+## Sync between devices
+
+Pair a second device and choose whether the two sync. See [Sync between devices](Sync-between-devices.md).
+
 ## Security and privacy
 
 | Setting | Default | What it does |

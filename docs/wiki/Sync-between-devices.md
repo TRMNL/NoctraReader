@@ -1,6 +1,6 @@
 # Sync between devices
 
-> This is only in [nightly builds](Installing-and-updating.md#nightly-builds) for now, and it's new. Make a [backup](Backups-and-new-phones.md) on both devices before you try it.
+> You need version 0.5.1 or newer on both devices. Sync is new, so make a [backup](Backups-and-new-phones.md) on each before you pair them.
 
 If you read on a phone and a tablet, Noctra can keep the two in step. There's no account and no server. The devices talk to each other directly, encrypted, so they have to be on the same Wi-Fi, or one has to join the other's hotspot. The hotspot way doesn't need an internet connection.
 

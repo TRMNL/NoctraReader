@@ -6,7 +6,7 @@ Noctra (the repo is called NoctraReader) is a manga reader for Android phones an
 
 If you just installed it, read [Getting started](Getting-started.md). It covers everything up to your first chapter. If something broke, go to [Fixing problems](Fixing-problems.md).
 
-This wiki is written for version 0.5.0. If a button mentioned here isn't on your screen, check your version under **More > About** first.
+This wiki is written for version 0.5.1. If a button mentioned here isn't on your screen, check your version under **More > About** first.
 
 ## Setting up
 
@@ -30,6 +30,6 @@ This wiki is written for version 0.5.0. If a button mentioned here isn't on your
 - [Privacy](Privacy.md): what leaves your phone, app lock, incognito
 - [Fixing problems](Fixing-problems.md)
 - [Every setting](Every-setting.md): the full list with defaults
-- [Sync between devices](Sync-between-devices.md): nightly builds only for now
+- [Sync between devices](Sync-between-devices.md): the same library on your phone and tablet
 
 Want to add a site or make a theme? See [Making sources and themes](Making-sources-and-themes.md).
