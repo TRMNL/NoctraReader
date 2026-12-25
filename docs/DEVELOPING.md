@@ -153,6 +153,13 @@ which Keiyoushi extensions they read. Every other site opens in the browser.
 run `cargo update` in NoctraReaderPlugins and push there. Plugins are then rebuilt and
 checked against the new SDK.
 
+## Website
+
+https://trmnl.github.io/NoctraReader/ is built by `.github/scripts/build_site.py` and
+published by the Website workflow on every push to `main` that touches it. The home page
+is `site/home.html`. The guides are `docs/wiki` and "What's new" is `CHANGELOG.md`, so
+edit those and the site follows. The top of the script says how to look at it locally.
+
 ## Where to change things
 
 - **Add a screen:** add a route in `ui/navigation/Routes.kt` and a `feature/<name>/`
