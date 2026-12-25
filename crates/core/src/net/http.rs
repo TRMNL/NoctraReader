@@ -36,7 +36,12 @@ pub struct NetworkOptions {
     pub user_agent: String,
     /// DNS over HTTPS resolver, or None for the system's DNS.
     pub doh: Option<DohProvider>,
+    /// Longest a request may take, in seconds; 0 for [`DEFAULT_TIMEOUT_SECS`].
+    pub timeout_secs: u32,
 }
+
+/// How long a request may take when no other limit is set.
+pub const DEFAULT_TIMEOUT_SECS: u32 = 60;
 
 pub struct Http {
     client: RwLock<reqwest::Client>,
@@ -93,6 +98,11 @@ impl Http {
     /// The WebView's own user agent.
     pub fn default_user_agent(&self) -> &str {
         &self.default_user_agent
+    }
+
+    /// The network settings in use.
+    pub fn options(&self) -> NetworkOptions {
+        self.options.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// Applies new network settings. Cookies are kept.
@@ -290,12 +300,13 @@ fn effective_user_agent(default: &str, options: &NetworkOptions) -> String {
 }
 
 fn build_client(default_user_agent: &str, options: &NetworkOptions, jar: Arc<Jar>) -> Result<reqwest::Client> {
+    let timeout_secs = u64::from(if options.timeout_secs == 0 { DEFAULT_TIMEOUT_SECS } else { options.timeout_secs });
     let mut builder = reqwest::Client::builder()
         .tls_backend_preconfigured(tls_config())
         .user_agent(effective_user_agent(default_user_agent, options))
         .cookie_provider(jar)
-        .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(60))
+        .connect_timeout(Duration::from_secs(15.min(timeout_secs)))
+        .timeout(Duration::from_secs(timeout_secs))
         .pool_idle_timeout(Duration::from_secs(90));
     if let Some(provider) = options.doh {
         builder = builder.dns_resolver(DohResolver::new(provider, tls_config())?);
@@ -347,10 +358,35 @@ pub(crate) fn is_challenge(status: u16, headers: &[(String, String)], body: &str
     if !matches!(status, 403 | 429 | 503) {
         return false;
     }
-    let head = &body[..body.len().min(4096)];
-    ["<title>Just a moment...</title>", "challenges.cloudflare.com", "cf-browser-verification", "DDoS-Guard"]
-        .iter()
-        .any(|marker| head.contains(marker))
+    // Cloudflare's own error pages for blocked or unchecked visitors are HTML
+    // from its servers; the site's real 403s and 503s come from the site.
+    let from_cloudflare = header("server").is_some_and(|s| s.to_ascii_lowercase().starts_with("cloudflare"));
+    let html = header("content-type").is_some_and(|t| t.contains("text/html"));
+    if from_cloudflare && html && matches!(status, 403 | 503) {
+        return true;
+    }
+    let head = &body[..floor_char_boundary(body, 8192)];
+    [
+        "<title>Just a moment...</title>",
+        "challenges.cloudflare.com",
+        "cdn-cgi/challenge-platform",
+        "_cf_chl_opt",
+        "cf-browser-verification",
+        "cf-turnstile",
+        "Attention Required! | Cloudflare",
+        "DDoS-Guard",
+    ]
+    .iter()
+    .any(|marker| head.contains(marker))
+}
+
+/// The largest char boundary at or below `at`, so slicing never splits a character.
+fn floor_char_boundary(s: &str, at: usize) -> usize {
+    let mut i = at.min(s.len());
+    while !s.is_char_boundary(i) {
+        i -= 1;
+    }
+    i
 }
 
 #[cfg(test)]
@@ -371,9 +407,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let http = Http::new("WebView UA", DiskCache::new(dir.path().to_path_buf()).unwrap()).unwrap();
         assert_eq!(http.user_agent(), "WebView UA");
-        http.set_options(NetworkOptions { user_agent: "Custom/1.0".into(), doh: Some(DohProvider::Quad9) }).unwrap();
+        http.set_options(NetworkOptions {
+            user_agent: "Custom/1.0".into(),
+            doh: Some(DohProvider::Quad9),
+            timeout_secs: 0,
+        })
+        .unwrap();
         assert_eq!(http.user_agent(), "Custom/1.0");
-        http.set_options(NetworkOptions { user_agent: "  ".into(), doh: None }).unwrap();
+        http.set_options(NetworkOptions { user_agent: "  ".into(), doh: None, timeout_secs: 0 }).unwrap();
         assert_eq!(http.user_agent(), "WebView UA");
         http.clear_cookies().unwrap();
     }
@@ -385,6 +426,29 @@ mod tests {
         assert!(!is_challenge(200, &[], body), "normal pages that mention it are fine");
         assert!(is_challenge(200, &[("CF-Mitigated".into(), "challenge".into())], ""));
         assert!(!is_challenge(404, &[], "<title>Not found</title>"));
+    }
+
+    #[test]
+    fn detects_cloudflare_block_pages_by_server() {
+        let cf = |status| {
+            is_challenge(
+                status,
+                &[("Server".into(), "cloudflare".into()), ("Content-Type".into(), "text/html; charset=UTF-8".into())],
+                "<html>…</html>",
+            )
+        };
+        assert!(cf(403));
+        assert!(cf(503));
+        assert!(!cf(404));
+        let json_403 = [("server".into(), "cloudflare".into()), ("content-type".into(), "application/json".into())];
+        assert!(!is_challenge(403, &json_403, "{}"), "an API's own refusal is not a check");
+        assert!(is_challenge(403, &[], "<script src=\"/cdn-cgi/challenge-platform/h/b/orchestrate\"></script>"));
+    }
+
+    #[test]
+    fn long_bodies_are_cut_on_a_character_boundary() {
+        let body = "é".repeat(5000);
+        assert!(!is_challenge(503, &[], &body));
     }
 
     #[test]

@@ -23,6 +23,13 @@ enum class LibraryDisplay(val label: String) {
     List("List"),
 }
 
+/** How big covers are when browsing a source; [minWidth] is the smallest card width in dp. */
+enum class BrowseCardSize(val label: String, val minWidth: Int) {
+    Large("Large", 160),
+    Medium("Medium", 124),
+    Small("Small", 100),
+}
+
 enum class UpdateInterval(val hours: Long, val label: String) {
     Off(0, "Never"),
     Every6Hours(6, "Every 6 hours"),
@@ -86,6 +93,22 @@ enum class DataSaverQuality(val percent: Int, val label: String) {
     High(80, "High (saves the least)"),
 }
 
+/** How much memory the reader may use to keep pages ready; more means fewer reloads when paging back. */
+enum class ReaderMemory(val factor: Double, val label: String) {
+    Low(0.5, "Low (for phones that close apps often)"),
+    Normal(1.0, "Normal"),
+    High(2.0, "High (keeps more pages ready)"),
+}
+
+/** Choices for the image cache size limit, in MiB; 0 is no limit. Must include the core's default (512). */
+val ImageCacheLimits = listOf(128, 256, 512, 1024, 2048, 5120, 0)
+
+/** Choices for removing cached images that haven't been used, in days; 0 keeps them. */
+val ImageCacheAges = listOf(0, 1, 3, 7, 14, 30)
+
+/** Choices for the request timeout, in seconds; 0 is the core's default (60). */
+val NetworkTimeouts = listOf(15, 30, 0, 120, 300)
+
 /**
  * User preferences, stored in the core's settings table so they live next to
  * the library data and survive reinstalls via backup.
@@ -120,6 +143,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     val pureBlack = boolPref("ui.pure_black", false)
     /** Tint series pages and the reader menu with the cover's colour. */
     val coverColors = boolPref("ui.cover_colors", true)
+    /** Play animated covers (GIF, animated WebP) while they're on screen. */
+    val animatedCovers = boolPref("ui.animated_covers", true)
 
     // Library
     val libraryDisplay = enumPref("library.display", LibraryDisplay.ComfortableGrid)
@@ -127,6 +152,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     val libraryColumns = intPref("library.columns", 0)
     val unreadBadges = boolPref("library.unread_badges", true)
     val unreadOnly = boolPref("library.unread_only", false)
+    /** Leave series with no chapters out of the library. */
+    val hideNoChapters = boolPref("library.hide_no_chapters", false)
     val updateInterval = enumPref(
         "library.update_interval",
         // Carries over the old on/off switch.
@@ -145,6 +172,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     /** Shows the first page (the cover) on its own in two-page mode, so the pages after it pair up like the printed book. */
     val coverAlone = boolPref("reader.cover_alone", true)
     val trimBorders = boolPref("reader.trim_borders", true)
+    /** Pages that fail to load try again by themselves, with growing waits, until they load. */
+    val autoRetryPages = boolPref("reader.auto_retry", true)
     val keepScreenOn = boolPref("reader.keep_screen_on", true)
     val fullscreen = boolPref("reader.fullscreen", true)
     val showPageNumber = boolPref("reader.page_number", true)
@@ -163,6 +192,12 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     /** How warm (amber) the night filter makes pages, in percent. */
     val filterWarmth = intPref("reader.filter_warmth", 40)
 
+    /** Pages downloaded ahead of the one on screen (the data saver lowers it to 2). */
+    val pagesAhead = intPref("reader.pages_ahead", 6)
+    /** Near the end of a chapter, load the next chapter's first pages. */
+    val preloadNextChapter = boolPref("reader.preload_next", true)
+    val readerMemory = enumPref("reader.memory", ReaderMemory.Normal)
+
     /** The reading mode chosen for one series, or null to use [readerMode]. Read off the main thread. */
     fun seriesReaderMode(mangaId: Long): ReaderMode? =
         runCatching { core.getSetting(seriesModeKey(mangaId)) }.getOrNull()
@@ -179,6 +214,8 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     // Browse
     /** The language last picked in the plugin list; empty for all languages. */
     val pluginLanguage = Pref("browse.plugin_language", "") { it }
+    /** Card size in source browsing (Large: 2 per row on phones, Medium: 3, Small: 4). */
+    val browseCardSize = enumPref("browse.card_size", BrowseCardSize.Medium)
 
     // Downloads
     val downloadOnlyOnWifi = boolPref("downloads.wifi_only", false)
@@ -200,6 +237,15 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
     val dnsOverHttps = Pref("network.doh", "") { it }
     /** Custom user agent, empty for the WebView's. */
     val userAgent = Pref("network.user_agent", "") { it }
+    /** Request timeout in seconds, 0 for the default. Change it with NoctraCore.setNetworkTimeout. */
+    val networkTimeout = intPref("network.timeout_secs", 0)
+
+    // Image cache. The core reads these at startup; apply changes with NoctraCore.setImageCacheOptions.
+    /** Size limit in MiB, 0 for none. The default matches the core's. */
+    val imageCacheLimit = intPref("cache.image_limit_mb", 512)
+    /** Cached images unused for this many days are removed; 0 keeps them. */
+    val imageCacheMaxAge = intPref("cache.image_max_age_days", 0)
+    val clearCacheOnStart = boolPref("cache.clear_on_start", false)
 
     // Automatic backups. These stay on this device: a restored backup doesn't bring them along.
     val autoBackup = enumPref("backup.auto_interval", BackupInterval.Off)
@@ -228,9 +274,21 @@ class Settings(private val core: NoctraCore, private val scope: CoroutineScope) 
 
 /** One-shot messages for the app-wide snackbar host. */
 class UserMessages {
-    private val channel = Channel<String>(Channel.BUFFERED)
+    /** A snackbar; [verifyUrl] adds a "Verify" action that opens that site in the app's browser. */
+    data class Message(val text: String, val verifyUrl: String? = null)
+
+    private val channel = Channel<Message>(Channel.BUFFERED)
     val flow = channel.receiveAsFlow()
     fun show(message: String) {
-        channel.trySend(message)
+        channel.trySend(Message(message))
+    }
+
+    /**
+     * Shows [error]. When it looks like a Cloudflare (or similar) check, the snackbar
+     * offers to open the site so the person can pass it; [siteUrl] is used when the
+     * error itself names no address.
+     */
+    fun showError(error: Throwable, siteUrl: String? = null) {
+        channel.trySend(Message(error.userMessage(), error.verifyUrl(siteUrl)))
     }
 }

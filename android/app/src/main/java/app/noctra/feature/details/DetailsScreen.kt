@@ -97,6 +97,7 @@ import app.noctra.feature.downloads.DownloadState
 import app.noctra.feature.library.CategoryPickerDialog
 import app.noctra.feature.tracking.TrackingSheet
 import app.noctra.ui.components.ErrorState
+import app.noctra.ui.components.rememberSiteUrl
 import app.noctra.ui.components.LoadingState
 import app.noctra.ui.navigation.noctraViewModel
 import androidx.compose.ui.draw.blur
@@ -115,6 +116,7 @@ fun DetailsScreen(
     onReadAt: (chapterId: Long, page: Int) -> Unit,
     onOpenWebView: (String) -> Unit,
     onMigrate: (mangaId: Long, title: String) -> Unit,
+    onOpenDownloads: () -> Unit = {},
 ) {
     val vm = noctraViewModel(key = "details:$mangaId") { DetailsViewModel(it, mangaId) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -128,13 +130,15 @@ fun DetailsScreen(
 
     val banner = LocalThemeLayout.current.bannerDetails
     val data = state.data
+    // Where "Verify in browser" goes when a failure looks like a Cloudflare check.
+    val siteUrl = data?.manga?.url?.takeIf { it.startsWith("http") } ?: rememberSiteUrl(data?.manga?.sourceId)
     Scaffold(contentWindowInsets = WindowInsets(0)) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             // Tablets and open foldables: the series info on the left, its chapters on the right.
             val wide = maxWidth >= TWO_COLUMN_WIDTH
             when {
                 data == null && state.error != null ->
-                    ErrorState(state.error!!, onRetry = vm::refresh, onOpenWebView = onOpenWebView, modifier = Modifier.statusBarSpace().padding(top = 56.dp))
+                    ErrorState(state.error!!, onRetry = vm::refresh, onOpenWebView = onOpenWebView, siteUrl = siteUrl, modifier = Modifier.statusBarSpace().padding(top = 56.dp))
                 data == null -> LoadingState()
                 else -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
                     val chapters = if (state.newestFirst) data.chapters else data.chapters.asReversed()
@@ -152,7 +156,7 @@ fun DetailsScreen(
                                 onTracking = { showTracking = true },
                             )
                             state.error?.let { error ->
-                                ErrorState(error, onRetry = vm::refresh, onOpenWebView = onOpenWebView, modifier = Modifier.heightIn(min = 260.dp))
+                                ErrorState(error, onRetry = vm::refresh, onOpenWebView = onOpenWebView, siteUrl = siteUrl, modifier = Modifier.heightIn(min = 260.dp))
                             }
                             if (state.pageBookmarks.isNotEmpty()) {
                                 PageBookmarksRow(state.pageBookmarks, onClick = { showPageBookmarks = true })
@@ -226,6 +230,7 @@ fun DetailsScreen(
                 onMarkAllRead = { data?.let { vm.setRead(it.chapters, true) } },
                 onDeleteDownloads = { data?.let { vm.deleteDownloads(it.chapters) } },
                 onCancelDownloads = vm::cancelDownloads,
+                onOpenDownloads = onOpenDownloads,
             )
         }
     }
@@ -282,6 +287,7 @@ private fun TopButtons(
     onMarkAllRead: () -> Unit,
     onDeleteDownloads: () -> Unit,
     onCancelDownloads: () -> Unit,
+    onOpenDownloads: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val tint = if (plain) MaterialTheme.colorScheme.onSurface else Color.White
@@ -324,7 +330,10 @@ private fun TopButtons(
                         DropdownMenuItem(text = { Text("Open in browser") }, onClick = { menu = false; onOpenWebView(url) })
                     }
                     DropdownMenuItem(text = { Text("Mark all as read") }, onClick = { menu = false; onMarkAllRead() })
-                    if (downloading) DropdownMenuItem(text = { Text("Cancel downloads") }, onClick = { menu = false; onCancelDownloads() })
+                    if (downloading) {
+                        DropdownMenuItem(text = { Text("Download queue") }, onClick = { menu = false; onOpenDownloads() })
+                        DropdownMenuItem(text = { Text("Cancel downloads") }, onClick = { menu = false; onCancelDownloads() })
+                    }
                     if (hasDownloads) DropdownMenuItem(text = { Text("Delete downloads") }, onClick = { menu = false; onDeleteDownloads() })
                 }
             }

@@ -43,9 +43,16 @@ data class BrowseState(
 /** The series being added ([card], local id [mangaId]) and the library entry it matches. */
 data class PendingDuplicate(val card: MangaCard, val mangaId: Long, val existing: LibraryDuplicate)
 
-class SourceViewModel(private val container: AppContainer, private val sourceId: String) : ViewModel() {
+/** [initialQuery], when not blank, starts with a search instead of the popular list. */
+class SourceViewModel(
+    private val container: AppContainer,
+    private val sourceId: String,
+    initialQuery: String = "",
+) : ViewModel() {
     private val core get() = container.core
-    private val _state = MutableStateFlow(BrowseState())
+    private val _state = MutableStateFlow(
+        BrowseState(mode = initialQuery.trim().takeIf { it.isNotEmpty() }?.let { BrowseMode.Search(it) } ?: BrowseMode.List(Listing.POPULAR)),
+    )
     val state = _state.asStateFlow()
     private var job: Job? = null
 
@@ -131,7 +138,7 @@ class SourceViewModel(private val container: AppContainer, private val sourceId:
                     }
                 }
                 setInLibrary(card, manga.id, !card.inLibrary)
-            }.onFailure { container.messages.show(it.userMessage()) }
+            }.onFailure { container.messages.showError(it, _state.value.siteUrl) }
         }
     }
 

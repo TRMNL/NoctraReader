@@ -413,6 +413,9 @@ pub struct PluginListing {
     /// For a site from an extension list: the name of the Noctra reader that reads it
     /// (for example "Madara"). `None` when Noctra can't read it, so it opens in the browser.
     pub reader: Option<String>,
+    /// A Mihon extension, which installs all of its sources at once. Its id is `ext:`
+    /// and the package name.
+    pub extension: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -548,10 +551,38 @@ pub struct InstalledTheme {
 
 // ---------------------------------------------------------------- backup
 
+/// The backup file found in a data folder, described before restoring it.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct DataFolderBackup {
+    /// When it was written, in seconds since the Unix epoch.
+    pub saved_at: i64,
+    pub app_version: String,
+    /// Series in its library.
+    pub manga: u32,
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct BackupSummary {
     pub manga: u32,
     pub chapters: u32,
     /// Sources the backup uses that could not be installed (no repository offers them).
     pub missing_sources: Vec<String>,
+}
+
+/// How the image cache (covers and pages read online) is managed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct ImageCacheOptions {
+    /// Size limit in MiB; 0 for no limit.
+    pub limit_mb: u32,
+    /// Remove images not used for this many days; 0 keeps them until the limit is reached.
+    pub max_age_days: u32,
+    /// Empty the cache every time the app starts.
+    pub clear_on_start: bool,
+}
+
+/// How much the image cache holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct ImageCacheUsage {
+    pub files: u64,
+    pub bytes: u64,
 }

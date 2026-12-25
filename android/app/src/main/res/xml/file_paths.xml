@@ -4,4 +4,6 @@
     <cache-path name="updates" path="updates/" />
     <!-- App logs, shared from Settings > Advanced. -->
     <cache-path name="logs" path="logs/" />
+    <!-- Reader pages shared or handed to another app to set as wallpaper. -->
+    <cache-path name="shared-pages" path="shared-pages/" />
 </paths>

@@ -1,5 +1,7 @@
 package app.noctra.feature.settings
 
+import app.noctra.feature.downloads.DownloadQueueItem
+import app.noctra.feature.downloads.Downloads
 import app.noctra.feature.crash.CrashLogDialog
 import app.noctra.feature.crash.CrashReporter
 import app.noctra.ui.components.TopBarInsets
@@ -89,6 +91,7 @@ import app.noctra.data.UpdateInterval
 import app.noctra.data.io
 import app.noctra.data.userMessage
 import app.noctra.feature.backup.AutoBackup
+import app.noctra.feature.datafolder.DataFolderSettings
 import app.noctra.feature.library.LibraryUpdateWorker
 import app.noctra.feature.security.AppLock
 import app.noctra.feature.tracking.TrackerLogin
@@ -96,6 +99,7 @@ import app.noctra.feature.update.UpdateState
 import app.noctra.feature.update.updateViewModel
 import app.noctra.ui.components.SectionHeader
 import app.noctra.ui.navigation.appContainer
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 
@@ -107,18 +111,23 @@ private enum class SettingsPage(val title: String, val summary: String, val icon
     Security("Security and privacy", "Incognito, app lock, crash reports", Icons.Outlined.Security),
     Storage("Data and storage", "Downloads, backup, cache", Icons.Outlined.Storage),
     DataSaver("Data saver", "Smaller images and fewer preloaded pages on mobile data", Icons.Outlined.DataSaverOn),
-    Advanced("Advanced", "DNS over HTTPS, user agent, clean-up, logs", Icons.Outlined.Build),
+    Advanced("Advanced", "Cache limits, reader loading, network, clean-up, logs", Icons.Outlined.Build),
     About("About", "Version, what's new, updates, source code", Icons.Outlined.Info),
 }
 
 /** The "More" tab: settings grouped into pages. */
 @Composable
-fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit, onOpenStats: () -> Unit) {
+fun SettingsScreen(
+    onOpenThemes: () -> Unit,
+    onOpenChangelog: () -> Unit,
+    onOpenStats: () -> Unit,
+    onOpenDownloads: () -> Unit = {},
+) {
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     BackHandler(enabled = page != null) { page = null }
     AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "settings") { current ->
         if (current == null) {
-            SettingsHome(onOpen = { page = it }, onOpenStats = onOpenStats)
+            SettingsHome(onOpen = { page = it }, onOpenStats = onOpenStats, onOpenDownloads = onOpenDownloads)
         } else {
             SettingsPageScaffold(current.title, onBack = { page = null }) {
                 when (current) {
@@ -139,7 +148,7 @@ fun SettingsScreen(onOpenThemes: () -> Unit, onOpenChangelog: () -> Unit, onOpen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsHome(onOpen: (SettingsPage) -> Unit, onOpenStats: () -> Unit) {
+private fun SettingsHome(onOpen: (SettingsPage) -> Unit, onOpenStats: () -> Unit, onOpenDownloads: () -> Unit) {
     Scaffold(topBar = { TopAppBar(windowInsets = TopBarInsets, title = { Text("More") }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             IncognitoPref(icon = true)
@@ -150,6 +159,7 @@ private fun SettingsHome(onOpen: (SettingsPage) -> Unit, onOpenStats: () -> Unit
                 supportingContent = { Text("Chapters read, time spent, top series and your yearly recap") },
                 modifier = Modifier.clickable(onClick = onOpenStats),
             )
+            DownloadQueueItem(onOpenDownloads)
             SettingsPage.entries.forEach { page ->
                 ListItem(
                     leadingContent = { Icon(page.icon, null, tint = MaterialTheme.colorScheme.primary) },
@@ -197,6 +207,15 @@ private fun AppearanceSettings(onOpenThemes: () -> Unit) {
     }
     SwitchPref("Pure black dark mode", "True black backgrounds, easier on OLED screens and battery", settings.pureBlack)
     SwitchPref("Cover colors", "Series pages and the reader menu take their accent color from the cover", settings.coverColors)
+    val context = LocalContext.current
+    SwitchPref(
+        "Animated covers",
+        "Covers that move on the site (GIF, animated WebP) play while they're on screen. Data saver keeps them still.",
+        settings.animatedCovers,
+    ) {
+        // Covers already in memory were decoded the other way; load them again.
+        SingletonImageLoader.get(context).memoryCache?.clear()
+    }
 }
 
 @Composable
@@ -215,6 +234,7 @@ private fun LibrarySettings() {
     }
     SwitchPref("Unread badges", "Show how many chapters are unread", settings.unreadBadges)
     SwitchPref("New chapter badges", "Mark series with new chapters until you read them", settings.newBadges)
+    SwitchPref("Hide series with no chapters", "Leave out series that have no chapters yet", settings.hideNoChapters)
 
     SectionHeader("New chapters")
     ChoicePref(
@@ -272,6 +292,7 @@ private fun ReaderSettings() {
         if (it == 0) "None" else "$it%"
     }
     SwitchPref("Trim page margins", "Crop uniform white or black borders", settings.trimBorders)
+    SwitchPref("Retry failed pages automatically", "Keep trying a page that didn't load, and try again as soon as you're back online", settings.autoRetryPages)
     SwitchPref("Keep screen on", "While reading", settings.keepScreenOn)
     SwitchPref("Night filter", "Dim and warm the pages. Adjust it from the reader's settings.", settings.nightFilter)
 }
@@ -430,6 +451,8 @@ private fun StorageSettings() {
         }
     }
 
+    DataFolderSettings()
+
     SectionHeader("Backup")
     ListItem(
         headlineContent = { Text("Create backup") },
@@ -519,7 +542,9 @@ private fun StorageSettings() {
     )
 
     SectionHeader("Downloads")
-    SwitchPref("Download only on Wi-Fi", "Queued chapters wait for Wi-Fi", settings.downloadOnlyOnWifi)
+    SwitchPref("Download only on Wi-Fi", "Queued chapters wait for Wi-Fi", settings.downloadOnlyOnWifi) {
+        Downloads.start(context)
+    }
     SwitchPref("Delete after reading", "Remove a downloaded chapter once you finish it", settings.deleteAfterReading)
     val autoDownload by settings.autoDownloadNew.flow.collectAsStateWithLifecycle()
     SwitchPref(

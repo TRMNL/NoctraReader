@@ -12,6 +12,7 @@ import app.noctra.AppContainer
 import app.noctra.NoctraApplication
 import app.noctra.data.Settings
 import app.noctra.data.ThemeStore
+import app.noctra.data.UserDataFolder
 import app.noctra.data.UserMessages
 import app.noctra.feature.crash.CrashReporter
 import app.noctra.ui.navigation.NoctraApp
@@ -138,6 +139,8 @@ class AppScreenshots {
             every { this@mockk.messages } returns messages
             every { this@mockk.scope } returns scope
             every { this@mockk.pendingRoute } returns MutableStateFlow<Route?>(null)
+            // Not a fresh install: the data folder setup stays closed.
+            every { this@mockk.dataFolder } returns UserDataFolder(app).apply { setupOffered = true }
         }
     }
 }

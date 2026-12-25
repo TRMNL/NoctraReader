@@ -14,11 +14,104 @@ How to write an entry:
 
 ## Unreleased
 
+### New
+
+- Tap the sides of the screen to turn pages in every mode, like Komikku: the left third
+  goes to the previous page, the right third to the next, and the middle opens the menu.
+  Webtoon mode now uses the left and right sides too (instead of the top and bottom), and
+  the sides keep turning pages while you're zoomed in. Right to left mode swaps the sides.
+  To turn it off, tap the middle of the screen, open the reader settings and switch off
+  "Tap left or right to turn pages". "Swap left and right" is there too.
+- Double tap to zoom: double tap a page to zoom in on the spot you tapped, and double
+  tap again to zoom back out. It works in every reading mode now, webtoon included, where
+  you can also pinch to zoom and drag the zoomed strip around. Zooming in and out is
+  animated, and a zoomed page can't be dragged off the screen any more.
+- Cloudflare checks are easier to get past. When a source fails because the site wants
+  you to prove you're human, Noctra now says so and shows a Verify in browser button that
+  opens the site, like Komikku does. Pass the check, come back, and it loads again by
+  itself. This works on source, series and reader screens, in Search all sources, and on
+  error pop-ups, and Noctra spots more kinds of Cloudflare pages than before, including
+  ones from Mihon extensions.
+- Hide series with no chapters: turn it on under Settings > Library to leave out series
+  that have no chapters yet, so they don't clutter your library.
+- Data folder: keep your library through a reinstall. Pick a folder when you first open
+  Noctra, or later under Settings > Data folder. Your library, reading progress, plugins,
+  themes, settings and downloads are kept there, so after reinstalling you pick the same
+  folder and Noctra offers to bring everything back. New downloads are saved in the folder,
+  and chapters you downloaded before are moved there. Tracker sign-ins aren't kept, so sign
+  in again after a restore.
+- Download queue. More > Download queue shows every chapter waiting to download, in
+  order, with progress for the one downloading now. Drag a chapter by its handle to change
+  the order, or use its menu to move it (or its whole series) to the top. Pause and resume
+  all downloads from the top bar or the notification, retry or remove failed chapters, and
+  tick "Only on Wi-Fi" to keep downloads off mobile data. The queue is kept when you close
+  the app, and a series page links to it while chapters are downloading.
+- Long-press a page in the reader to save it to your gallery (Pictures/Noctra), share it,
+  or set it as your home or lock screen wallpaper. "Crop in another app" lets your gallery
+  or wallpaper app frame it first.
+- PDF files in Local files. Put a .pdf in your Local files folder and it shows up like
+  any other chapter or book: one PDF on its own is a one-chapter series, and PDFs inside
+  a series folder are its chapters. Pages are drawn sharp enough to zoom into, and the
+  first page becomes the cover. A PDF that's locked with a password or damaged shows a
+  message saying so instead of blank pages.
+- Real Mihon extensions. Add an extension list such as Keiyoushi's and every extension
+  in it can be installed from Browse > Plugins, the same ones Mihon uses, so far more
+  sites work than before. Each extension shows once with all its languages, updates
+  like any plugin, and the ones with settings (such as a mirror or image quality) get a
+  settings button. Extensions only install when they're signed with their list's key.
+  Sites you installed before keep working as they are.
+- "Surprise me" picks your next read. In the Library menu (the sliders button), tap
+  Surprise me to open a random series from your "Plan to read" category. No such
+  category? It picks from series you haven't started yet.
+- More control over caching in Settings > Advanced. Pick how big the image cache may
+  grow (128 MB up to 5 GB, or no limit), have images you haven't opened for a while
+  removed by themselves, or start every session with an empty cache. "Clear all caches"
+  empties the image cache, the built-in browser's cache and temporary files in one go,
+  and the cache line now shows how many images it holds.
+- New reader loading options in Settings > Advanced: how many pages load ahead of the one
+  you're reading (2 to 20), whether the next chapter loads early, and how much memory the
+  reader may use to keep pages ready.
+- Request timeout in Settings > Advanced > Network, so slow sites get more time before
+  Noctra gives up.
+
+- Animated covers. Covers that move on the site (GIF or animated WebP) now play in the
+  app while they're on screen, in your library, when browsing and on series pages, and
+  stop when you scroll past them. Turn it off in Settings > Appearance > Animated covers.
+  Data saver keeps covers still.
+
 ### Improved
 
+- Long download queues no longer stop after ten minutes: downloads show an ongoing
+  notification and keep going in the background.
+- Choose how big covers are when browsing a source. The size button at the top left,
+  next to Popular and Latest, switches between Large (two per row on phones), Medium
+  (three) and Small (four), and Noctra remembers your pick. Covers sit on cleaner cards
+  with the title underneath, and series already in your library get a clear "In library" tag.
+- Pages that fail to load now try again by themselves. The reader shows what went
+  wrong and counts down to the next try, waiting a little longer each time, and tries
+  at once when your connection comes back. Tap "Retry now" to skip the wait, or turn
+  it off in Settings > Reader > "Retry failed pages automatically". Pages that need a
+  browser check show "Verify in browser" and load again when you come back.
+- The image cache now keeps the pages and covers you open most and removes the ones you
+  haven't looked at, instead of the oldest downloads, and it stays within its limit while
+  you read instead of only when the app starts.
+- Global search is easier to use. Sources that found something move to the top, a bar
+  shows how many sources are done, and you can show only sources with results or only
+  certain languages. Tap a source's name to open its own search with more results, tap
+  Retry on a source that failed, and series you already have are marked "In library".
+  When a library search finds nothing, "Search all sources" looks for it everywhere.
 - Pick which plugins to remove. "Remove all plugins" is now "Remove plugins": tick the
   ones you want gone (or tap Select all) and remove them together. You can also
   long-press an installed plugin to start picking.
+
+### Fixed
+
+- Webtoon mode no longer skips a whole chapter's worth of pages when you scroll on into
+  another chapter. This happened in series with long chapters (about 100 pages or more).
+- Pages that don't load no longer send you to the next chapter. In webtoon mode each one
+  now holds its place as a full black screen with its page number and a Retry button, and
+  when it loads it starts from its top. Auto-scroll waits for it too. If a source sends no
+  pages at all for a chapter, you see an error with Retry instead of being moved on.
 
 ## 0.4.1 — 2026-12-18
 
@@ -30,6 +123,17 @@ How to write an entry:
 - Remove all plugins. In Browse > Plugins, the menu at the top now has "Remove all
   plugins", which uninstalls every plugin at once after you confirm. Your library and
   repositories are kept.
+- Endless webtoon scrolling. In Webtoon mode you no longer tap "Next chapter": keep
+  scrolling and the next chapter loads right below, with a short divider showing which
+  chapter you finished and which one starts. Scroll up past the first page to go back
+  into the previous chapter. Chapters you've moved past are let go to save memory, and
+  progress, read marks and reading time follow the chapter you're on.
+
+### Fixed
+
+- The clock, battery and other status bar icons stay hidden while reading in fullscreen.
+  They used to come back after opening the next chapter, and on some phones after pulling
+  down the notification shade or closing a menu.
 
 ## 0.4.0 — 2026-12-17
 

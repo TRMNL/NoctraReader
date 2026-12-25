@@ -1,13 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The download queue runs as a foreground worker, so long queues aren't cut off. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- In-app updates hand the downloaded APK to the system installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Settings > Advanced asks to exempt the app, so library updates and downloads aren't stopped. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Long-press a page in the reader: set it as wallpaper, or save it (Android 8 and 9 need storage access for that). -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
     <!-- Lets the MAL login open in a Custom Tab on Android 11+. -->
     <queries>
@@ -26,6 +35,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Noctra.Splash">
 
+        <activity
+            android:name=".extensions.ExtensionSettingsActivity"
+            android:exported="false"
+            android:label="Extension settings"
+            android:theme="@style/Theme.Noctra.ExtensionSettings" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -50,6 +64,17 @@
         <receiver
             android:name=".feature.library.NotificationActionReceiver"
             android:exported="false" />
+
+        <!-- "Pause" on the downloading notification. -->
+        <receiver
+            android:name=".feature.downloads.DownloadNotification$PauseReceiver"
+            android:exported="false" />
+
+        <!-- WorkManager's foreground service, declared with the type the download queue uses. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
 
         <!-- Home screen widget: continue reading and new chapters. -->
         <receiver

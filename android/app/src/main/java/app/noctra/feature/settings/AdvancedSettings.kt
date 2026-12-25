@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
+import android.text.format.Formatter
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
@@ -23,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,15 +37,23 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import app.noctra.feature.downloads.Downloads
 import app.noctra.BuildConfig
 import app.noctra.data.DataSaverMode
 import app.noctra.data.DataSaverQuality
+import app.noctra.core.ImageCacheOptions
+import app.noctra.core.ImageCacheUsage
 import app.noctra.data.DnsProvider
+import app.noctra.data.ImageCacheAges
+import app.noctra.data.ImageCacheLimits
+import app.noctra.data.NetworkTimeouts
+import app.noctra.data.ReaderMemory
 import app.noctra.data.io
 import app.noctra.data.userMessage
 import app.noctra.feature.library.LibraryUpdateWorker
 import app.noctra.ui.components.SectionHeader
 import app.noctra.ui.navigation.appContainer
+import coil3.SingletonImageLoader
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -84,7 +94,9 @@ internal fun DataSaverSettings() {
     SwitchPref("Check for new chapters only on Wi-Fi", "Library updates skip mobile data", settings.updateOnlyOnWifi) {
         reschedule()
     }
-    SwitchPref("Download only on Wi-Fi", "Queued chapters wait for Wi-Fi", settings.downloadOnlyOnWifi)
+    SwitchPref("Download only on Wi-Fi", "Queued chapters wait for Wi-Fi", settings.downloadOnlyOnWifi) {
+        Downloads.start(context)
+    }
     SwitchPref(
         "Download new chapters only on Wi-Fi",
         "Automatic downloads of new chapters wait for Wi-Fi",
@@ -134,11 +146,20 @@ internal fun AdvancedSettings() {
         supportingContent = { Text(userAgent.ifBlank { "Default (this phone's browser)" }, maxLines = 2) },
         modifier = Modifier.clickable { editingUserAgent = true },
     )
+    ChoicePref("Request timeout", settings.networkTimeout, NetworkTimeouts, onChanged = { secs ->
+        scope.launch {
+            runCatching { io { core.setNetworkTimeout(secs.toUInt()) } }
+                .onFailure { container.messages.show(it.userMessage()) }
+        }
+    }) { secs -> timeoutLabel(secs) }
     ListItem(
         headlineContent = { Text("Clear WebView data") },
         supportingContent = { Text("Cookies, storage and cache of the built-in browser. Sites may ask you to verify again.") },
         modifier = Modifier.clickable { confirmWebView = true },
     )
+
+    ImageCacheSection()
+    ReaderLoadingSection()
 
     SectionHeader("Data")
     ListItem(
@@ -283,6 +304,124 @@ internal fun AdvancedSettings() {
     }
 }
 
+/** Size and age limits of the image cache, and ways to empty it. */
+@Composable
+private fun ImageCacheSection() {
+    val container = appContainer()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val settings = container.settings
+    val limit by settings.imageCacheLimit.flow.collectAsStateWithLifecycle()
+    var usage by remember { mutableStateOf<ImageCacheUsage?>(null) }
+    var version by remember { mutableIntStateOf(0) }
+    var confirmClearAll by remember { mutableStateOf(false) }
+    LaunchedEffect(version) {
+        usage = runCatching { io { container.core.imageCacheUsage() } }.getOrNull()
+    }
+
+    fun applyCacheOptions() {
+        val options = ImageCacheOptions(
+            limitMb = settings.imageCacheLimit.value.toUInt(),
+            maxAgeDays = settings.imageCacheMaxAge.value.toUInt(),
+            clearOnStart = settings.clearCacheOnStart.value,
+        )
+        scope.launch {
+            runCatching { io { container.core.setImageCacheOptions(options) } }
+                .onSuccess { version++ }
+                .onFailure { container.messages.show(it.userMessage()) }
+        }
+    }
+
+    SectionHeader("Image cache")
+    Note(
+        "Covers and pages you read online are kept on this phone, so they open instantly next time and " +
+            "don't use data again. Downloaded chapters are separate and never removed by these options.",
+    )
+    ListItem(
+        headlineContent = { Text("Clear image cache") },
+        supportingContent = {
+            val used = usage
+            Text(
+                when {
+                    used == null -> "Counting…"
+                    limit == 0 -> "${imageCount(used.files)}, ${size(context, used.bytes.toLong())} (no limit)"
+                    else -> "${imageCount(used.files)}, ${size(context, used.bytes.toLong())} of ${cacheLimitLabel(limit)}"
+                },
+            )
+        },
+        modifier = Modifier.clickable {
+            scope.launch {
+                io { container.core.clearImageCache() }
+                version++
+                container.messages.show("Image cache cleared")
+            }
+        },
+    )
+    ChoicePref("Cache size limit", settings.imageCacheLimit, ImageCacheLimits, onChanged = { applyCacheOptions() }) {
+        cacheLimitLabel(it)
+    }
+    ChoicePref(
+        "Remove images not opened for",
+        settings.imageCacheMaxAge,
+        ImageCacheAges,
+        onChanged = { applyCacheOptions() },
+    ) { days -> cacheAgeLabel(days) }
+    SwitchPref(
+        "Clear when Noctra starts",
+        "Start every session with an empty image cache. Pages load from the internet again.",
+        settings.clearCacheOnStart,
+    ) { applyCacheOptions() }
+    ListItem(
+        headlineContent = { Text("Clear all caches") },
+        supportingContent = {
+            Text("Image cache, the built-in browser's cache, covers held in memory and temporary files. Keeps cookies and downloads.")
+        },
+        modifier = Modifier.clickable { confirmClearAll = true },
+    )
+
+    if (confirmClearAll) {
+        AlertDialog(
+            onDismissRequest = { confirmClearAll = false },
+            title = { Text("Clear all caches?") },
+            text = { Text("Covers and pages load from the internet again. You stay signed in to sites, and downloads are kept.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearAll = false
+                    clearBrowserCache(context)
+                    SingletonImageLoader.get(context).memoryCache?.clear()
+                    scope.launch {
+                        val freed = io {
+                            val images = container.core.imageCacheUsage().bytes.toLong()
+                            container.core.clearImageCache()
+                            images + clearTemporaryFiles(context)
+                        }
+                        version++
+                        container.messages.show("Caches cleared, ${size(context, freed)} freed")
+                    }
+                }) { Text("Clear") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClearAll = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** How far ahead the reader loads, and how much it keeps in memory. */
+@Composable
+private fun ReaderLoadingSection() {
+    val settings = appContainer().settings
+    SectionHeader("Reader loading")
+    ChoicePref("Pages loaded ahead", settings.pagesAhead, PagesAheadChoices) { n ->
+        if (n == 6) "6 pages (default)" else "$n pages"
+    }
+    SwitchPref(
+        "Load the next chapter early",
+        "Near the end of a chapter, fetch the next one's first pages so it opens instantly",
+        settings.preloadNextChapter,
+    )
+    ChoicePref("Reader memory", settings.readerMemory, ReaderMemory.entries) { it.label }
+    Note("The data saver still limits loading to 2 pages ahead while it's on. Changes apply to the next chapter you open.")
+}
+
 /** Shows whether Android may stop background work, and asks to be left alone. */
 @SuppressLint("BatteryLife") // Sideloaded from GitHub; library updates and downloads need it.
 @Composable
@@ -329,6 +468,45 @@ private fun Note(text: String) {
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     )
 }
+
+private val PagesAheadChoices = listOf(2, 4, 6, 10, 15, 20)
+
+private fun size(context: Context, bytes: Long): String = Formatter.formatShortFileSize(context, bytes)
+
+private fun imageCount(n: ULong) = if (n == 1uL) "1 image" else "$n images"
+
+private fun cacheLimitLabel(mb: Int): String = when {
+    mb == 0 -> "No limit"
+    mb >= 1024 && mb % 1024 == 0 -> "${mb / 1024} GB"
+    else -> "$mb MB"
+} + if (mb == 512) " (default)" else ""
+
+private fun cacheAgeLabel(days: Int): String = when (days) {
+    0 -> "Never (only when the cache is full)"
+    1 -> "1 day"
+    else -> "$days days"
+}
+
+private fun timeoutLabel(secs: Int): String = when (secs) {
+    0 -> "1 minute (default)"
+    else -> if (secs % 60 == 0) "${secs / 60} minutes" else "$secs seconds"
+}
+
+/** Empties the built-in browser's cache only; cookies and site storage stay. */
+private fun clearBrowserCache(context: Context) {
+    WebView(context).apply {
+        clearCache(true)
+        destroy()
+    }
+}
+
+/** Deletes temporary files (shared logs, downloaded updates) outside the core's own cache. Returns bytes freed. */
+private fun clearTemporaryFiles(context: Context): Long =
+    listOf("logs", "updates").sumOf { name ->
+        val dir = context.cacheDir.resolve(name)
+        val bytes = dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+        if (dir.deleteRecursively()) bytes else 0L
+    }
 
 private fun clearWebViewData(context: Context) {
     CookieManager.getInstance().removeAllCookies(null)

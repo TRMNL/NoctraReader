@@ -8,7 +8,7 @@ use crate::model::BackupSummary;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-const FORMAT: &str = "noctra-backup";
+pub(super) const FORMAT: &str = "noctra-backup";
 const VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize)]
@@ -137,11 +137,9 @@ impl App {
         if !missing.is_empty() {
             let catalog = self.plugins.catalog().await.ok();
             for id in missing {
-                let offer = catalog.as_ref().and_then(|c| c.plugins.iter().find(|p| p.id == id));
-                let installed = match offer {
-                    Some(p) => self.plugins.install(&p.repo_url, &id).await.is_ok(),
-                    None => false,
-                };
+                // Installing an extension installs all of its sources: one may be here already.
+                let installed = self.db.installed_plugin(&id)?.is_some()
+                    || self.plugins.install_by_id(&id, catalog.as_ref()).await.is_ok();
                 if !installed {
                     summary.missing_sources.push(id);
                 }

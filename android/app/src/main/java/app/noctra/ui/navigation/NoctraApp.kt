@@ -30,8 +30,10 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,12 +56,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import app.noctra.feature.downloads.DownloadQueueScreen
 import app.noctra.AppContainer
 import app.noctra.NoctraApplication
 import app.noctra.feature.browse.GlobalSearchScreen
 import app.noctra.feature.changelog.ChangelogScreen
 import app.noctra.feature.changelog.WhatsNewPrompt
 import app.noctra.feature.crash.CrashPrompt
+import app.noctra.feature.datafolder.DataFolderFirstRun
 import app.noctra.feature.crash.CrashReporter
 import app.noctra.feature.browse.SourceScreen
 import app.noctra.feature.browse.BrowseScreen
@@ -94,7 +98,18 @@ inline fun <reified VM : ViewModel> noctraViewModel(
 fun NoctraApp(navController: NavHostController = rememberNavController()) {
     val container = appContainer()
     val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(Unit) { container.messages.flow.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) {
+        container.messages.flow.collect { message ->
+            val verifyUrl = message.verifyUrl
+            if (verifyUrl == null) {
+                snackbar.showSnackbar(message.text)
+            } else {
+                // A browser check: offer to open the site, Komikku-style.
+                val result = snackbar.showSnackbar(message.text, actionLabel = "Verify", duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) navController.navigate(Route.WebView(verifyUrl))
+            }
+        }
+    }
 
     val backStack by navController.currentBackStackEntryAsState()
     val destination = backStack?.destination
@@ -187,10 +202,12 @@ fun NoctraApp(navController: NavHostController = rememberNavController()) {
         }
     }
 
-    // "What's new" after an update first, then a crash from last time, then the update check.
-    val showingWhatsNew = WhatsNewPrompt(onOpenLog = { navController.navigate(Route.Changelog) })
-    val showingCrash = !showingWhatsNew && CrashPrompt()
-    if (!showingWhatsNew && !showingCrash) UpdatePrompt()
+    // A fresh install offers the data folder first. "What's new" after an update comes next,
+    // then a crash from last time, then the update check.
+    val showingSetup = DataFolderFirstRun()
+    val showingWhatsNew = !showingSetup && WhatsNewPrompt(onOpenLog = { navController.navigate(Route.Changelog) })
+    val showingCrash = !showingSetup && !showingWhatsNew && CrashPrompt()
+    if (!showingSetup && !showingWhatsNew && !showingCrash) UpdatePrompt()
 }
 
 /** Opens the series or chapter a widget tap asked for, on top of the current screen. */
@@ -251,18 +268,28 @@ private fun NoctraNavHost(nav: NavHostController) {
         composable<Route.Browse> {
             BrowseScreen(
                 onOpenSource = { nav.navigate(Route.Source(it.id, it.name)) },
-                onSearchAll = { nav.navigate(Route.GlobalSearch) },
+                onSearchAll = { nav.navigate(Route.GlobalSearch()) },
             )
         }
-        composable<Route.GlobalSearch> {
-            GlobalSearchScreen(onBack = nav::popBackStack, onOpenManga = { nav.navigate(Route.Details(it)) })
+        composable<Route.GlobalSearch> { entry ->
+            GlobalSearchScreen(
+                onBack = nav::popBackStack,
+                onOpenManga = { nav.navigate(Route.Details(it)) },
+                onOpenSource = { source, query -> nav.navigate(Route.Source(source.id, source.name, query)) },
+                initialQuery = entry.toRoute<Route.GlobalSearch>().query,
+                onOpenWebView = openWebView,
+            )
         }
         composable<Route.Settings> {
             SettingsScreen(
                 onOpenThemes = { nav.navigate(Route.Themes) },
                 onOpenChangelog = { nav.navigate(Route.Changelog) },
                 onOpenStats = { nav.navigate(Route.Stats) },
+                onOpenDownloads = { nav.navigate(Route.Downloads) },
             )
+        }
+        composable<Route.Downloads> {
+            DownloadQueueScreen(onBack = nav::popBackStack, onOpenManga = { nav.navigate(Route.Details(it)) })
         }
         composable<Route.Themes> { ThemesScreen(onBack = nav::popBackStack) }
         composable<Route.Changelog> { ChangelogScreen(onBack = nav::popBackStack) }
@@ -273,6 +300,7 @@ private fun NoctraNavHost(nav: NavHostController) {
             SourceScreen(
                 sourceId = route.sourceId,
                 sourceName = route.name,
+                initialQuery = route.query,
                 onBack = nav::popBackStack,
                 onOpenManga = { nav.navigate(Route.Details(it)) },
                 onOpenWebView = openWebView,
@@ -289,6 +317,7 @@ private fun NoctraNavHost(nav: NavHostController) {
                     onReadAt = { chapterId, page -> nav.navigate(Route.Reader(chapterId, page)) },
                     onOpenWebView = openWebView,
                     onMigrate = { id, title -> nav.navigate(Route.Migrate(id, title)) },
+                    onOpenDownloads = { nav.navigate(Route.Downloads) },
                 )
             }
         }
@@ -298,8 +327,10 @@ private fun NoctraNavHost(nav: NavHostController) {
                 onBack = nav::popBackStack,
                 // The old series' page is replaced by the new one.
                 onOpenManga = { id -> nav.navigate(Route.Details(id)) { popUpTo<Route.Details> { inclusive = true } } },
+                onOpenSource = { source, query -> nav.navigate(Route.Source(source.id, source.name, query)) },
                 migrateFrom = route.mangaId,
                 initialQuery = route.title,
+                onOpenWebView = openWebView,
             )
         }
         composable<Route.Reader> { entry ->
