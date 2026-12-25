@@ -12,7 +12,7 @@ How to write an entry:
 - Group items under `### New`, `### Improved` and `### Fixed`.
 - Write each item for readers of the app, not for developers: say what changed for them.
 
-## Unreleased
+## 0.5.1 — 2026-12-25
 
 ### New
 
