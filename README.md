@@ -13,6 +13,8 @@
 <p align="center">
   <a href="https://github.com/TRMNL/NoctraReader/releases/latest"><b>Download the latest APK</b></a>
   &nbsp;·&nbsp;
+  <a href="https://trmnl.github.io/NoctraReader/">Website</a>
+  &nbsp;·&nbsp;
   <a href="CHANGELOG.md">What's new</a>
   &nbsp;·&nbsp;
   <a href="docs/wiki/Home.md">Wiki</a>
