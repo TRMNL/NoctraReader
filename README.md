@@ -18,6 +18,8 @@
   &nbsp;·&nbsp;
   <a href="CHANGELOG.md">What's new</a>
   &nbsp;·&nbsp;
+  <a href="docs/wiki/Home.md">Wiki</a>
+  &nbsp;·&nbsp;
   <a href="docs/DEVELOPING.md">For developers</a>
 </p>
 
