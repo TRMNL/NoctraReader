@@ -1,0 +1,178 @@
+<section class="hero">
+  <div class="petals" aria-hidden="true"></div>
+  <div class="in">
+    <div class="say">
+      <h1>NoctraReader is a free manga reader for Android</h1>
+      <p>Read manga, manhwa and webtoons, download chapters offline, use Mihon/Tachiyomi extension lists, and track on MyAnimeList and AniList.</p>
+      <div class="act">
+        <a class="get" href="{repo}/releases/latest" data-apk>Download the APK</a>
+        <a href="#install">How to install it</a>
+      </div>
+      <p class="small" data-version>For Android 8.0 or newer. No ads and no account to make.</p>
+    </div>
+    <div class="art">
+      <div class="moon"></div>
+      <div class="blossom"></div>
+      <div class="phone screens">
+        {shot:app-library.png|Manga library in NoctraReader with category tabs and new chapter badges|eager}
+        {shot:app-stats.png|Manga reading stats with a yearly recap in NoctraReader}
+        {shot:app-themes.png|NoctraReader theme picker with the Abyss theme applied}
+      </div>
+    </div>
+  </div>
+  <button class="pause" type="button" hidden>Pause motion</button>
+</section>
+
+<section class="band pink">
+  <div class="in">
+    <h2>Pages, strips or spreads</h2>
+    <p class="lead">Pick how a series reads and Noctra remembers it for that series. Double tap to zoom, tap the sides to turn pages, and bookmark a page with a note to find it later.</p>
+    <svg class="defs" aria-hidden="true"><defs>
+      <symbol id="night" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><path class="ink" d="M0 0h100v100H0z"/><circle class="paper" cx="62" cy="36" r="19"/><path class="tone" d="M0 74 24 52l18 14 22-18 36 26v26H0z"/><path class="ink" d="M0 88l30-16 26 12 20-9 24 11v14H0z"/><path class="paper" d="M14 18h2v2h-2zM30 32h2v2h-2zM22 44h1v1h-1zM88 12h2v2h-2zM40 12h1v1h-1z"/></symbol>
+      <symbol id="cat" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><path class="paper" d="M0 0h100v100H0z"/><circle class="tone" cx="50" cy="42" r="33"/><path class="ink" d="M36 78c-3-16 2-26 7-31-4-7-4-13-3-22l8 6h7l8-6c1 9 1 15-3 22 6 6 10 17 8 31 8 0 13-5 11-14l5-1c4 14-6 21-18 21H36zM0 80h100v20H0z"/><path class="paper" d="M45 37h4v3h-4zM55 37h4v3h-4z"/></symbol>
+      <symbol id="rush" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><path class="paper" d="M0 0h100v100H0z"/><path class="ink" d="M50 50 0 0h7zM50 50 18 0h9zM50 50 44 0h5zM50 50 66 0h9zM50 50 90 0h10zM50 50l50-34v8zM50 50l50-6v7zM50 50l50 20v9zM50 50l50 50H90zM50 50l22 50h-9zM50 50l1 50h-7zM50 50 30 100h-9zM50 50 8 100H0zM50 50 0 78v-8zM50 50 0 52v-7zM50 50 0 27v-8z"/><path class="paper" d="m50 14 9 17 19-5-5 18 17 9-18 8 4 18-18-5-9 15-8-16-18 5 5-18-17-8 17-9-5-18 18 6z"/><path class="ink" d="M45 30h11l-3 25h-5zM46 60h9v9h-9z"/></symbol>
+      <symbol id="flower" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><path class="tone" d="M0 0h100v100H0z"/><g class="paper"><path id="pt" d="M50 50C34 38 34 18 44 9l6 7 6-7c10 9 10 29-6 41z"/><use href="#pt" transform="rotate(72 50 50)"/><use href="#pt" transform="rotate(144 50 50)"/><use href="#pt" transform="rotate(216 50 50)"/><use href="#pt" transform="rotate(288 50 50)"/></g><circle class="ink" cx="50" cy="50" r="5"/></symbol>
+      <symbol id="talk" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><path class="ink" d="M0 0h100v100H0z"/><path class="tone" d="M0 100V70l100-26v56z"/><path class="paper" d="M50 16c23 0 37 11 37 26S73 68 54 68L40 84l1-17C23 65 13 55 13 42c0-15 14-26 37-26z"/><path class="ink" d="M30 33h40v4H30zM26 42h48v4H26zM34 51h32v4H34z"/></symbol>
+      <symbol id="p1" viewBox="0 0 108 160"><path class="paper" d="M0 0h108v160H0z"/><use href="#night" x="5" y="5" width="98" height="62"/><use href="#cat" x="5" y="72" width="56" height="83"/><use href="#talk" x="66" y="72" width="37" height="39"/><use href="#flower" x="66" y="116" width="37" height="39"/></symbol><symbol id="p2" viewBox="0 0 108 160"><path class="paper" d="M0 0h108v160H0z"/><use href="#talk" x="5" y="5" width="46" height="70"/><use href="#rush" x="56" y="5" width="47" height="70"/><use href="#night" x="5" y="80" width="98" height="75"/></symbol><symbol id="p3" viewBox="0 0 108 160"><path class="paper" d="M0 0h108v160H0z"/><use href="#flower" x="5" y="5" width="98" height="45"/><use href="#rush" x="5" y="55" width="60" height="100"/><use href="#cat" x="70" y="55" width="33" height="48"/><use href="#talk" x="70" y="108" width="33" height="47"/></symbol>
+      <symbol id="long" viewBox="0 0 108 520"><path class="paper" d="M0 0h108v520H0z"/><use href="#night" x="0" y="0" width="108" height="130"/><use href="#talk" x="12" y="142" width="84" height="84"/><use href="#cat" x="0" y="238" width="108" height="120"/><use href="#rush" x="12" y="370" width="84" height="80"/><use href="#flower" x="0" y="462" width="108" height="58"/></symbol>
+      <clipPath id="glass"><rect x="6" y="6" width="108" height="208" rx="9"/></clipPath>
+      <clipPath id="slab"><rect x="7" y="7" width="220" height="160" rx="7"/></clipPath>
+    </defs></svg>
+    <ul class="modes rise">
+      <li><svg viewBox="0 0 120 220" aria-hidden="true"><rect class="case" width="120" height="220" rx="15"/><g clip-path="url(#glass)"><g class="scroll"><use href="#long" x="6" y="6" width="108" height="520"/></g></g></svg>
+        <h3>Webtoon</h3><p>One long strip you scroll down, or let it scroll by itself.</p></li>
+      <li><svg viewBox="0 0 120 220" aria-hidden="true"><rect class="case" width="120" height="220" rx="15"/><g clip-path="url(#glass)"><g class="rtl"><use href="#p1" x="6" y="30" width="108" height="160"/><use href="#p2" x="-110" y="30" width="108" height="160"/><use href="#p3" x="-226" y="30" width="108" height="160"/></g></g></svg>
+        <h3>Right to left</h3><p>The way Japanese manga is printed.</p></li>
+      <li><svg viewBox="0 0 120 220" aria-hidden="true"><rect class="case" width="120" height="220" rx="15"/><g clip-path="url(#glass)"><g class="ltr"><use href="#p1" x="6" y="30" width="108" height="160"/><use href="#p2" x="122" y="30" width="108" height="160"/><use href="#p3" x="238" y="30" width="108" height="160"/></g></g></svg>
+        <h3>Left to right</h3><p>For comics and anything else that reads that way.</p></li>
+      <li><svg viewBox="0 0 234 174" aria-hidden="true"><rect class="case" width="234" height="174" rx="13"/><g clip-path="url(#slab)"><g class="spread"><use href="#p2" x="7" y="7" width="108" height="160"/><use href="#p1" x="119" y="7" width="108" height="160"/><use href="#p1" x="-221" y="7" width="108" height="160"/><use href="#p3" x="-109" y="7" width="108" height="160"/></g></g></svg>
+        <h3>Two pages</h3><p>Side by side on tablets and unfolded foldables.</p></li>
+    </ul>
+  </div>
+</section>
+
+<section class="band">
+  <div class="in split">
+    <div class="held rise">
+      <div class="phone">{shot:app-history.png|Manga reading history by day in NoctraReader, in the Sakura theme}</div>
+      <div class="ping rise" aria-hidden="true"><img src="{base}moon.webp" width="34" height="34" alt=""><span><b>The Moonlit Cartographer</b><br>Chapter 49 is out</span></div>
+    </div>
+    <div>
+      <h2>It keeps track of where you are</h2>
+      <div class="facts">
+        <div><h3>New chapters</h3><p>Noctra checks your library in the background and sends a notification when a chapter comes out. It also guesses when the next one is due, based on how often they've been coming.</p></div>
+        <div><h3>MyAnimeList and AniList</h3><p>Sign in to either one, or both, and your progress goes there as you read. <a href="{base}guides/tracking/">Set up tracking</a></p></div>
+        <div><h3>Phone and tablet</h3><p>Pair two devices and they share the same library and progress over Wi-Fi or a hotspot. Both need version 0.5.1 or newer. <a href="{base}guides/sync-between-devices/">Pair your devices</a></p></div>
+        <div><h3>Your own history</h3><p>What you read each day, how long you spent, and a recap for each year. Incognito mode is there for when you'd rather it kept nothing.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band dusk">
+  <div class="in pair">
+    <div>
+      <h2>You choose the sources</h2>
+      <p>Noctra comes with no manga in it. You install a source for each site you read on, either one of Noctra's own or an extension from a Mihon list such as Keiyoushi's.</p>
+      <p>Noctra's own sources run in a sandbox. Mihon extensions don't, so only add lists you trust. <a href="{base}guides/sources-and-plugins/">Add a source</a></p>
+    </div>
+    <div>
+      <h2>Read without a connection</h2>
+      <p>Download chapters one at a time or all at once, and have new ones download by themselves. <a href="{base}guides/downloads/">How downloads work</a></p>
+      <p>You can also open CBZ, CBR, EPUB and PDF files, or folders of images, that are already on your phone. <a href="{base}guides/local-files/">Open your own files</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="in split try">
+    <div class="phone app rise" aria-hidden="true">
+      <p class="bar">Library</p>
+      <div class="spot"><svg viewBox="0 0 200 96" preserveAspectRatio="xMidYMid slice"><path class="sky" d="M0 0h200v96H0z"/><circle class="orb" cx="140" cy="34" r="20"/><path class="far" d="M0 60l40-14 40 16 50-20 70 22v32H0z"/><path class="near" d="M0 78l60-12 70 12 70-10v28H0z"/></svg><span>Continue reading<br><b>Ashes of the Ninth Sky</b></span></div>
+      <p class="tabs"><b>All</b><span>New</span><span>Reading</span></p>
+      <ul><li><svg class="cover c1" viewBox="0 0 100 150" aria-hidden="true"><path class="sky" d="M0 0h100v150H0z"/><circle class="orb" cx="50" cy="38" r="16"/><path class="far" d="M0 62l30 4 18-8 12 12 14-10 26 10v80H0z"/><path class="mid" d="M0 84l26-6 26 8 24-10 24 12v62H0z"/><path class="near" d="M0 104l30-6 34 8 36-7v51H0z"/><text x="8" y="128">THE MOONLIT</text><text x="8" y="140">CARTOGRAPHER</text></svg><b>7</b></li><li><svg class="cover c2" viewBox="0 0 100 150" aria-hidden="true"><path class="sky" d="M0 0h100v150H0z"/><circle class="orb" cx="40" cy="34" r="19"/><path class="far" d="M0 62l30 4 18-8 12 12 14-10 26 10v80H0z"/><path class="mid" d="M0 84l26-6 26 8 24-10 24 12v62H0z"/><path class="near" d="M0 104l30-6 34 8 36-7v51H0z"/><text x="8" y="128">ASHES OF THE</text><text x="8" y="140">NINTH SKY</text></svg><b>12</b></li><li><svg class="cover c3" viewBox="0 0 100 150" aria-hidden="true"><path class="sky" d="M0 0h100v150H0z"/><circle class="orb" cx="42" cy="40" r="15"/><path class="far" d="M0 62l30 4 18-8 12 12 14-10 26 10v80H0z"/><path class="mid" d="M0 84l26-6 26 8 24-10 24 12v62H0z"/><path class="near" d="M0 104l30-6 34 8 36-7v51H0z"/><text x="8" y="128">STARFALL</text><text x="8" y="140">ACADEMY</text></svg></li><li><svg class="cover c4" viewBox="0 0 100 150" aria-hidden="true"><path class="sky" d="M0 0h100v150H0z"/><circle class="orb" cx="56" cy="36" r="16"/><path class="far" d="M0 62l30 4 18-8 12 12 14-10 26 10v80H0z"/><path class="mid" d="M0 84l26-6 26 8 24-10 24 12v62H0z"/><path class="near" d="M0 104l30-6 34 8 36-7v51H0z"/><text x="8" y="128">CLOCKWORK</text><text x="8" y="140">GARDEN</text></svg><b>34</b></li></ul>
+      <p class="dock"><b>Library</b><span>History</span><span>Browse</span><span>More</span></p>
+    </div>
+    <div>
+      <h2>Try on a theme</h2>
+      <p class="lead">Pick one and this page changes the way the app does. Noctra and Ember are built in, the others are a free download inside the app.</p>
+      <div class="picks" role="group" aria-label="Theme">
+        <button type="button" data-pick="" aria-pressed="true">Noctra</button>
+        <button type="button" data-pick="ember" aria-pressed="false">Ember</button>
+        <button type="button" data-pick="abyss" aria-pressed="false">Abyss</button>
+        <button type="button" data-pick="sakura" aria-pressed="false">Sakura</button>
+        <button type="button" data-pick="paper" aria-pressed="false">Paper</button>
+      </div>
+      <p class="more">Some themes change the layout as well as the colors. Ember puts the series you're reading at the top. You can also <a href="{base}guides/making-sources-and-themes/">make your own</a>.</p>
+      <p class="note">The app pictures on this page use a made-up library.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band pink" id="install">
+  <div class="in">
+    <h2>Download and install</h2>
+    <ol class="steps rise">
+      <li><span>On your phone, download the APK from here or from the <a href="{repo}/releases/latest">latest release</a> on GitHub, where it's the file ending in <b>-universal.apk</b>.</span></li>
+      <li><span>Open the file. Android may ask you to allow installs from your browser or file manager.</span></li>
+      <li><span>In Noctra, go to <b>Browse &gt; Plugins</b> and install the sources you want.</span></li>
+      <li><span>Search for a series, tap <b>Add to library</b>, and start reading.</span></li>
+    </ol>
+    <div class="act"><a class="get" href="{repo}/releases/latest" data-apk>Download the APK</a><a href="{base}guides/getting-started/">Read the getting started guide</a></div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="in">
+    <h2>Questions</h2>
+    <div class="qa">
+      <div><h3>Is NoctraReader on Google Play?</h3><p>No. You download it from GitHub, and after that the app tells you when there's an update and installs it for you.</p></div>
+      <div><h3>Is it a fork of Mihon or Tachiyomi?</h3><p>No, it's a separate app. It can install the same extensions, so it works as an alternative to either one.</p></div>
+      <div><h3>Is there an iPhone or PC version?</h3><p>No, just Android.</p></div>
+      <div><h3>Why does it say Noctra on my phone?</h3><p>That's the app's name. NoctraReader is what the project is called, and it's easier to search for.</p></div>
+      <div><h3>What does it send about me?</h3><p>If the app crashes it sends a report with nothing from your library in it, and you can turn that off. <a href="{base}guides/privacy/">Everything that leaves your phone</a></p></div>
+      <div><h3>Something's broken</h3><p>Try <a href="{base}guides/fixing-problems/">Fixing problems</a> first. If that doesn't help, <a href="{repo}/issues/new">open an issue</a>.</p></div>
+    </div>
+  </div>
+</section>
+
+<script>
+const root = document.documentElement;
+document.querySelectorAll("[data-pick]").forEach((pick, i, all) => pick.addEventListener("click", () => {
+  root.dataset.look = pick.dataset.pick;
+  all.forEach(p => p.setAttribute("aria-pressed", p === pick));
+}));
+
+if (matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+  // Things that rise into place do it once, when they come into view.
+  root.classList.add("moving");
+  const seen = new IntersectionObserver(list => list.forEach(e => {
+    if (e.isIntersecting) { e.target.classList.add("seen"); seen.unobserve(e.target); }
+  }), { threshold: 0.15 });
+  document.querySelectorAll(".rise").forEach(e => seen.observe(e));
+
+  const petals = document.querySelector(".petals");
+  for (let i = 0; i < (innerWidth < 700 ? 9 : 16); i++) {
+    const petal = document.createElement("i"), time = 11 + Math.random() * 10;
+    petal.style.cssText = `left:${35 + Math.random() * 75}%;--size:${10 + Math.random() * 16}px;` +
+      `--drift:${-12 - Math.random() * 26}vw;--turn:${240 + Math.random() * 480}deg;` +
+      `animation-duration:${time}s;animation-delay:${1.5 - Math.random() * time * (i % 3 ? 1 : 0)}s`;
+    petals.append(petal);
+  }
+
+  const pause = document.querySelector(".pause");
+  pause.hidden = false;
+  pause.addEventListener("click", () => {
+    pause.textContent = root.classList.toggle("still") ? "Play motion" : "Pause motion";
+  });
+}
+
+// Point the download buttons straight at the newest APK. Without this they open the release page.
+fetch("https://api.github.com/repos/{slug}/releases/latest").then(r => r.ok ? r.json() : Promise.reject()).then(r => {
+  const apk = r.assets.find(a => a.name.endsWith("-universal.apk"));
+  if (!apk) return;
+  document.querySelectorAll("[data-apk]").forEach(a => { a.href = apk.browser_download_url; });
+  document.querySelector("[data-version]").textContent =
+    `Version ${r.tag_name.replace(/^v/, "")}, ${Math.round(apk.size / 1e6)} MB. For Android 8.0 or newer. No ads and no account to make.`;
+}).catch(() => {});
+</script>
