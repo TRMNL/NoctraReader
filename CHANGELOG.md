@@ -12,6 +12,18 @@ How to write an entry:
 - Group items under `### New`, `### Improved` and `### Fixed`.
 - Write each item for readers of the app, not for developers: say what changed for them.
 
+## 0.5.1 — 2026-12-25
+
+### New
+
+- Sync between devices: use Noctra on two devices and keep your library, read chapters,
+  page positions, categories, history and bookmarks the same on both. Pair them once under
+  Settings > Sync between devices by scanning a QR code or typing a short code. After that
+  they sync by themselves while Noctra is open on both and they share a Wi-Fi, or one has
+  joined the other's hotspot, so it works on the train too. It goes straight between your
+  devices, encrypted, with no account and no server, and logins and tracker accounts are
+  never sent. If the other device lacks a source, one tap installs it.
+
 ## 0.5.0 — 2026-12-25
 
 ### New

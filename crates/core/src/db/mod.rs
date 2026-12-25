@@ -12,6 +12,7 @@ mod migrations;
 mod page_bookmarks;
 mod plugins;
 mod stats;
+mod sync;
 mod themes;
 mod tracks;
 
@@ -22,6 +23,7 @@ pub use backup::{
 pub use chapters::ChapterOrigin;
 pub use migrate::MigrationResult;
 pub use plugins::InstalledPlugin;
+pub use sync::{Merged, REMOVED, SyncSeries, now_ms};
 
 use crate::error::Result;
 use rusqlite::Connection;

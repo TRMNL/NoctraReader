@@ -22,6 +22,7 @@ git dependency. Keep this repository public so that works.
 │  updater     GitHub Releases → APK download                                           │
 │  net/        HTTP client, cookies (Cloudflare hand-off), disk image cache             │
 │  db/         SQLite with versioned migrations                                         │
+│  sync/       pairing and encrypted device sync over Wi-Fi (Noise protocol)             │
 │  imaging     decode → trim → resize → tile, using ▼                                   │
 └───────────────┬────────────────────────────────────────────┬──────────────────────────┘
                 │                                            │
@@ -165,6 +166,8 @@ checked against the new SDK.
   in `api.rs`. The Kotlin binding is regenerated on the next build.
 - **Change the database schema:** add a migration at the end of
   `crates/core/src/db/migrations.rs`. Never edit a migration that has already shipped.
+- **Sync something new between devices:** give it a time of change (kept by a trigger, see
+  migration 8), then add it to `SyncSeries` and its merge in `crates/core/src/db/sync.rs`.
 - **Add a tracker:** implement it next to `tracker/mal.rs` and register it in `tracker/mod.rs`.
 - **Change the plugin ABI in a breaking way:** bump `ABI_VERSION` in `plugin-api`. The app
   refuses plugins built for a different ABI, and the catalog hides them.

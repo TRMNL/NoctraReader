@@ -586,3 +586,51 @@ pub struct ImageCacheUsage {
     pub files: u64,
     pub bytes: u64,
 }
+
+/// Device sync: whether it is on, and with whom.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SyncStatus {
+    pub enabled: bool,
+    pub devices: Vec<SyncedDevice>,
+    /// Names of sources that library series need but that aren't installed here.
+    pub missing_sources: Vec<String>,
+}
+
+/// A device paired with this one.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SyncedDevice {
+    pub id: String,
+    pub name: String,
+    /// When the two last synced, in seconds since the Unix epoch.
+    pub last_sync: Option<i64>,
+}
+
+/// A code that lets one other device pair with this one, once.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PairingCode {
+    /// For typing in, in groups of four.
+    pub code: String,
+    /// For the QR code: the same code, and where to find this device.
+    pub qr: String,
+    /// How long it works for, in seconds.
+    pub valid_for: u32,
+}
+
+/// What one sync changed on this device.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SyncReport {
+    pub device_name: String,
+    pub series_added: u32,
+    pub series_removed: u32,
+    pub series_updated: u32,
+}
+
+/// How looking for every paired device went.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SyncResult {
+    pub synced: Vec<SyncReport>,
+    /// Names of the devices that didn't answer.
+    pub not_found: Vec<String>,
+    /// Names of the devices that answered but where the sync broke off.
+    pub failed: Vec<String>,
+}

@@ -6,6 +6,7 @@ mod advanced;
 mod backup;
 mod browse;
 mod data_folder;
+mod device_sync;
 mod downloads;
 mod forecast;
 mod library;
@@ -23,6 +24,7 @@ use std::sync::{Arc, RwLock};
 
 pub use browse::{Listing, MangaWithChapters};
 pub use data_folder::DataFolder;
+pub use device_sync::SyncHost;
 
 const KEY_REPOS_SEEDED: &str = "plugins.default_repo_seeded";
 
@@ -36,6 +38,7 @@ pub struct App {
     pub rt: tokio::runtime::Handle,
     /// Where downloads go while the user has a data folder set; private storage otherwise.
     data_folder: RwLock<Option<Arc<dyn DataFolder>>>,
+    device_sync: device_sync::DeviceSync,
 }
 
 impl App {
@@ -64,7 +67,16 @@ impl App {
             config.anilist_client_id.clone(),
         );
 
-        let app = Arc::new(Self { config, db, http, plugins, trackers, rt, data_folder: RwLock::new(None) });
+        let app = Arc::new(Self {
+            config,
+            db,
+            http,
+            plugins,
+            trackers,
+            rt,
+            data_folder: RwLock::new(None),
+            device_sync: Default::default(),
+        });
         app.load_network_options()?;
         app.load_image_cache_options()?;
         app.seed_default_repo()?;

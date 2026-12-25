@@ -23,6 +23,7 @@ work = "2.10.1"
 splash = "1.0.1"
 biometric = "1.1.0"
 glance = "1.1.1"
+zxingAndroid = "4.3.0"
 junit = "4.13.2"
 mockk = "1.14.5"
 robolectric = "4.16.1"
@@ -49,6 +50,9 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-gif = { module = "io.coil-kt.coil3:coil-gif", version.ref = "coil" }
+
+# Pairing codes for device sync: draws QR codes and scans them, without Google services.
+zxing-android = { module = "com.journeyapps:zxing-android-embedded", version.ref = "zxingAndroid" }
 
 # What Mihon extensions are built against and expect the app to provide.
 kotlinx-serialization-protobuf = { module = "org.jetbrains.kotlinx:kotlinx-serialization-protobuf", version.ref = "serialization" }
