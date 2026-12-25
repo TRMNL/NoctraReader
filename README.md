@@ -11,12 +11,7 @@
 </p>
 
 <p align="center">
-  <b>Your manga library, beautifully dark.</b><br>
-  Read from hundreds of sites, keep your place everywhere, and make the app look the way you like.
-</p>
-
-<p align="center">
-  <a href="https://github.com/TRMNL/NoctraReader/releases/latest"><b>⬇ Download the latest APK</b></a>
+  <a href="https://github.com/TRMNL/NoctraReader/releases/latest"><b>Download the latest APK</b></a>
   &nbsp;·&nbsp;
   <a href="CHANGELOG.md">What's new</a>
   &nbsp;·&nbsp;
@@ -25,11 +20,9 @@
   <a href="docs/DEVELOPING.md">For developers</a>
 </p>
 
-**NoctraReader** (Noctra for short) is a free manga reader app for Android phones, tablets and
-foldables. Read manga, manhwa, manhua and webtoons from hundreds of sites, download chapters to
-read offline, open your own CBZ, CBR, EPUB and PDF files, and track your progress on MyAnimeList and
-AniList. There are no ads and you don't need an account. If you've used Mihon or Tachiyomi,
-you'll feel at home, and you can install the same extensions.
+**NoctraReader** is a free manga reader app for Android. Read manga, manhwa and webtoons, download chapters offline, use Mihon/Tachiyomi extension lists, and track on MyAnimeList and AniList.
+
+There are no ads and no account to make. The app calls itself Noctra, so that's the name you'll see on your phone.
 
 ## Screenshots
 
@@ -47,84 +40,51 @@ you'll feel at home, and you can install the same extensions.
   &nbsp;
   <img src="docs/images/screenshots/app-themes.png" alt="Manga reader theme picker with the Abyss theme applied" width="30%">
 </p>
-<p align="center"><sub>Top row: real screenshots. Bottom row and stats: drawn from the app's own screens with an invented sample library.</sub></p>
+<p align="center"><sub>The first two are from a real phone. The rest are the app's own screens with a made-up library.</sub></p>
 
-## Features
+## What it does
 
-📚 **A library that keeps up with you.** Sort series into your own categories, get new
-chapters checked in the background (every 6 hours up to weekly, Wi-Fi only if you want) with a
-notification for each series, and pick up right where you left off from the *Continue reading*
-card or the home screen widget. Noctra even predicts when the next chapter will come out.
+**Library.** Sort your series into categories. Noctra checks for new chapters in the background and sends a notification when it finds some. It also guesses when the next chapter is due, based on how often they've been coming out.
 
-⚡ **A reader that feels instant.** Pages are decoded and tiled by a native engine, so even
-long webtoon strips scroll smoothly. Noctra loads ahead and preloads the next chapter before
-you reach the end. Paged or webtoon, left-to-right or right-to-left, tap zones, volume keys
-and fit to width are all there. Bookmark a page with a note to find it again, and on tablets
-and foldables, read two pages side by side.
+**Reading.** Webtoon mode for long strips, or single pages in either direction for manga and comics. Double tap to zoom, tap the sides to turn pages, and bookmark a page with a note if you want to find it later. Tablets and foldables can show two pages side by side.
 
-🧩 **Hundreds of sites, safely.** Sources are small plugins you install from inside the app.
-Add a Mihon extension list such as Keiyoushi's and install the same extensions Mihon uses.
-Noctra's own plugins run in a locked-down sandbox, and Mihon extensions only install when
-they're signed with their list's key.
+**Sources.** Noctra comes with no manga in it. You install a source for each site you read on, either one of [Noctra's own](https://github.com/TRMNL/NoctraReaderPlugins) or an extension from a Mihon list such as Keiyoushi's. Noctra's own sources run in a sandbox. Mihon extensions don't, so only add lists you trust.
 
-🎨 **Make it yours.** Pick a theme or download more from the theme store, with live previews.
-Themes can change the layout too, from a classic grid to a big spotlight cover. Pure black
-dark mode is one switch away, and each series page can take its colours from its cover.
+**Offline.** Download chapters one at a time or all at once, and have new ones download by themselves. You can also open CBZ, CBR, EPUB and PDF files, or folders of images, that are already on your phone.
 
-📥 **Read offline.** Download a chapter, the next five, or everything unread, with Wi-Fi only
-and delete-after-reading options. New chapters can download on their own. Already have files?
-Open your own CBZ, CBR, EPUB, PDF and image folders.
+**Tracking and stats.** Your progress goes to MyAnimeList and AniList if you sign in. The app keeps its own history too, with reading time, streaks and a recap for each year.
 
-📊 **See your reading.** Reading stats show chapters, time, streaks and your top series and
-genres, with a yearly recap.
+**Two devices.** Pair a phone and a tablet and they share the same library and progress over Wi-Fi or a hotspot. This needs version 0.5.1 or newer on both.
 
-🔄 **Tracking built in.** Sync your progress to MyAnimeList and AniList as you read.
+**Themes.** A few are built in and you can download more. Some change the layout as well as the colors.
 
-📱 **Two devices, one library.** Pair your phone and tablet, and your library and progress stay
-the same on both, straight over Wi-Fi or a hotspot, with no account and no server.
+**Privacy.** There's an incognito mode, an app lock, and a switch that hides the app from recents and screenshots. If the app crashes it sends a report to this repo with nothing from your library in it, and you can turn that off.
 
-🔒 **Private by design.** Incognito mode, app lock with your fingerprint, content hidden from
-recents and screenshots, and automatic backups that never include your account sign-ins.
+The [wiki](docs/wiki/Home.md) explains all of it, setting by setting.
 
-🆕 **Always improving.** Noctra updates itself from GitHub and shows what's new after every
-update. Want features early? Turn on *Settings → About → Nightly builds*.
+## Download and install
 
-## Download and install NoctraReader
+You need Android 8.0 or newer.
 
-1. Download the `universal` APK (for example `noctra-0.5.0-universal.apk`) from the
-   [latest release](https://github.com/TRMNL/NoctraReader/releases/latest) and open it on
-   your phone. Android may ask you to allow installs from your browser or file manager.
-2. Open **Browse → Plugins** and install the sources you like. To add a Mihon extension
-   list, tap the repositories button at the top and paste its link, for example `github.com/keiyoushi/extensions`.
-3. Search for a series, tap **Add to library**, and start reading.
+1. Open the [latest release](https://github.com/TRMNL/NoctraReader/releases/latest) on your phone and download the file ending in `-universal.apk`.
+2. Open it. Android may ask you to allow installs from your browser or file manager.
+3. In Noctra, go to **Browse > Plugins** and install the sources you want. To add a Mihon list, tap the repositories button at the top and paste its address, for example `github.com/keiyoushi/extensions`.
+4. Search for a series, tap **Add to library**, and start reading.
 
-Noctra needs Android 8.0 or newer. Future updates install from inside the app.
+After that the app tells you when there's an update and installs it for you. If you want to try new features early, turn on **More > About > Nightly builds**.
 
 ## Questions
 
-**Is NoctraReader free?** Yes. It's free to download, with no ads and no account.
+**Is NoctraReader on Google Play?** No, only here on GitHub.
 
-**Is it on Google Play?** No. Download the APK from the
-[releases page](https://github.com/TRMNL/NoctraReader/releases/latest) here on GitHub, and the
-app keeps itself up to date after that.
+**Is it a fork of Mihon or Tachiyomi?** No, it's a separate app. It can install the same extensions, so it works as an alternative to either one.
 
-**Is it a Mihon or Tachiyomi alternative?** Yes. Noctra is its own app, not a fork, and it can
-install the same extensions Mihon uses from lists such as Keiyoushi's.
+**Is there an iPhone or PC version?** No, just Android.
 
-**Can I read manga offline?** Yes. Download chapters in the app, or open CBZ, CBR, EPUB and
-PDF files and image folders already on your phone.
+**Something's broken.** Try [Fixing problems](docs/wiki/Fixing-problems.md) in the wiki, or [open an issue](https://github.com/TRMNL/NoctraReader/issues/new).
 
-**Does it work for manhwa and webtoons?** Yes. Webtoon mode scrolls long strips smoothly, and
-paged mode reads left-to-right or right-to-left.
+## Helping out
 
-**Is there an iPhone or PC version?** No, NoctraReader is for Android only.
+You can [add a source](https://github.com/TRMNL/NoctraReaderPlugins), [make a theme](https://github.com/TRMNL/Noctra-Themes), or work on the app itself. It's written in Kotlin and Rust, and [docs/DEVELOPING.md](docs/DEVELOPING.md) covers setup and building.
 
-## Contribute
-
-- **Write a source plugin:** see [NoctraReaderPlugins](https://github.com/TRMNL/NoctraReaderPlugins).
-- **Design a theme:** see [Noctra-Themes](https://github.com/TRMNL/Noctra-Themes).
-- **Build the app or change it:** see [docs/DEVELOPING.md](docs/DEVELOPING.md) for the
-  architecture, setup (including MyAnimeList and AniList client IDs), building and releases.
-- **Found a bug?** [Open an issue](https://github.com/TRMNL/NoctraReader/issues/new).
-
-<sub>Noctra doesn't host any content. What you read comes from the sources you choose to install.</sub>
+Noctra doesn't host any manga. Everything you read comes from the sources you install.
