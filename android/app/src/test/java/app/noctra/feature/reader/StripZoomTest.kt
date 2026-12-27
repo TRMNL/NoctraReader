@@ -48,12 +48,12 @@ class StripZoomTest {
         return row.index * row.size - row.offset
     }
 
-    /** Two fingers either side of the centre move from [from] to [to] pixels apart, without lifting. */
+    /** Two fingers above and below the centre move from [from] to [to] pixels apart, without lifting. */
     private fun spread(from: Float, to: Float) = compose.onRoot().performTouchInput {
-        down(0, center - Offset(from / 2, 0f))
-        down(1, center + Offset(from / 2, 0f))
-        updatePointerTo(0, center - Offset(to / 2, 0f))
-        updatePointerTo(1, center + Offset(to / 2, 0f))
+        down(0, center - Offset(0f, from / 2))
+        down(1, center + Offset(0f, from / 2))
+        updatePointerTo(0, center - Offset(0f, to / 2))
+        updatePointerTo(1, center + Offset(0f, to / 2))
         move()
     }
 
@@ -77,7 +77,8 @@ class StripZoomTest {
     @Test
     fun `a tiny pinch goes back to normal`() {
         show()
-        spread(250f, 270f)
+        // Far enough apart to pass the touch slop with a zoom of only 1.09.
+        spread(400f, 436f)
         assertTrue("scale ${zoom.scale}", zoom.zoomed)
         lift()
         assertEquals(1f, zoom.scale)
