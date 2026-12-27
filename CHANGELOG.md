@@ -12,6 +12,18 @@ How to write an entry:
 - Group items under `### New`, `### Improved` and `### Fixed`.
 - Write each item for readers of the app, not for developers: say what changed for them.
 
+## Unreleased
+
+### Fixed
+
+- Webtoon mode: swiping no longer turns slow to start and then jumps too far after you've
+  been reading for a while. A second finger brushing the screen could zoom the page by an
+  amount too small to see, which changed how every swipe after it worked. A tiny zoom now
+  goes straight back to normal.
+- Webtoon mode while zoomed in: touching the page stops it moving, and a swipe carries on
+  as far as it does when you're not zoomed.
+- Paged modes: a tiny accidental zoom no longer gets in the way of turning the page.
+
 ## 0.5.1 — 2026-12-25
 
 ### New

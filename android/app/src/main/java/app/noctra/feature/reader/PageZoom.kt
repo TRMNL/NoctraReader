@@ -3,6 +3,7 @@ package app.noctra.feature.reader
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.MutatorMutex
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -26,6 +27,9 @@ internal class PageZoom(private val doubleTapScale: Float = DOUBLE_TAP_SCALE) {
 
     /** The size of the view being zoomed, set from its layout. */
     var size: IntSize = IntSize.Zero
+
+    /** Lets only the newest zoom animation run. */
+    private val animations = MutatorMutex()
 
     val zoomed: Boolean get() = scale > 1f
 
@@ -58,6 +62,14 @@ internal class PageZoom(private val doubleTapScale: Float = DOUBLE_TAP_SCALE) {
         }
     }
 
+    /**
+     * Goes back to the whole page if it is only just zoomed. Fingers that brushed the screen
+     * leave a zoom too small to see, but one that still changes how swipes work.
+     */
+    suspend fun settle() {
+        if (zoomed && scale < MIN_KEPT_SCALE) animateTo(1f, Offset.Zero)
+    }
+
     /** Snaps back to the whole page, e.g. when the page changes. */
     fun reset() {
         scale = 1f
@@ -67,9 +79,11 @@ internal class PageZoom(private val doubleTapScale: Float = DOUBLE_TAP_SCALE) {
     private suspend fun animateTo(targetScale: Float, targetOffset: Offset) {
         val fromScale = scale
         val fromOffset = offset
-        animate(0f, 1f, animationSpec = tween(ANIMATION_MS, easing = FastOutSlowInEasing)) { f, _ ->
-            scale = fromScale + (targetScale - fromScale) * f
-            offset = lerp(fromOffset, targetOffset, f)
+        animations.mutate {
+            animate(0f, 1f, animationSpec = tween(ANIMATION_MS, easing = FastOutSlowInEasing)) { f, _ ->
+                scale = fromScale + (targetScale - fromScale) * f
+                offset = lerp(fromOffset, targetOffset, f)
+            }
         }
     }
 
@@ -83,6 +97,10 @@ internal class PageZoom(private val doubleTapScale: Float = DOUBLE_TAP_SCALE) {
 
     companion object {
         const val MAX_SCALE = 5f
+
+        /** A pinch that ends below this goes back to the whole page. */
+        const val MIN_KEPT_SCALE = 1.1f
+
         const val DOUBLE_TAP_SCALE = 2.5f
         private const val ANIMATION_MS = 220
     }
