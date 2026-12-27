@@ -1,19 +1,6 @@
 package app.noctra.feature.reader
 
-import androidx.compose.animation.core.AnimationState
-import androidx.compose.animation.core.animateDecay
-import androidx.compose.animation.core.exponentialDecay
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateCentroid
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
-import kotlin.math.abs
 import app.noctra.ui.theme.CoverColors
 import app.noctra.ui.components.TopBarInsets
 import android.app.Activity
@@ -509,20 +496,7 @@ private fun WebtoonReader(
             launch { list.scrollBy(pixels) }.join()
         }
     }
-    val panStrip: (Offset) -> Unit = { pan ->
-        // Finger movement on screen is [zoom.scale] times the list's own pixels.
-        val wanted = -pan.y / zoom.scale
-        val scrolled = if (wanted == 0f) 0f else list.dispatchRawDelta(wanted)
-        // At either end of the strip, the rest moves the zoomed view instead.
-        zoom.transform(1f, Offset(pan.x, -(wanted - scrolled) * zoom.scale))
-    }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .onSizeChanged { zoom.size = it }
-            .pointerInput(Unit) { detectStripZoom(zoom, panStrip) { velocity -> scope.launch { list.flingBy(velocity) } } }
-            .graphicsLayer(scaleX = zoom.scale, scaleY = zoom.scale, translationX = zoom.offset.x, translationY = zoom.offset.y),
-    ) {
+    ZoomableStrip(list, zoom) {
         LazyColumn(
             state = list,
             // While zoomed, the zoom handler above does the scrolling.
@@ -581,64 +555,6 @@ private fun WebtoonReader(
 }
 
 private const val WEBTOON_DOUBLE_TAP_SCALE = 2f
-
-/**
- * Pinch to zoom the webtoon strip, and drag it around while zoomed. Unzoomed, one finger
- * is left alone so the list scrolls as usual; a second finger starts a pinch. Runs before
- * the list sees the touch, and only takes over a drag once it passes the touch slop, so
- * taps and double taps still reach the list.
- */
-private suspend fun PointerInputScope.detectStripZoom(
-    zoom: PageZoom,
-    onPan: (Offset) -> Unit,
-    onFling: (velocityY: Float) -> Unit,
-) {
-    awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        val velocity = VelocityTracker()
-        var dragging = false
-        var slop = Offset.Zero
-        var pinched = false
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            if (event.changes.none { it.pressed }) break
-            val fingers = event.changes.count { it.pressed }
-            if (fingers < 2 && !zoom.zoomed) continue
-            val pan = event.calculatePan()
-            if (fingers >= 2) {
-                pinched = true
-                zoom.transform(event.calculateZoom(), Offset.Zero, event.calculateCentroid(useCurrent = true))
-            }
-            if (!dragging) {
-                slop += pan
-                dragging = fingers >= 2 || slop.getDistance() > viewConfiguration.touchSlop
-                if (!dragging) continue
-            }
-            if (zoom.zoomed) onPan(pan)
-            event.changes.firstOrNull { it.pressed }?.let { velocity.addPosition(it.uptimeMillis, it.position) }
-            event.changes.forEach { if (it.positionChanged()) it.consume() }
-        }
-        if (dragging && !pinched && zoom.zoomed) {
-            // The tracked positions are in screen pixels; the list scrolls in its own.
-            val vy = velocity.calculateVelocity().y
-            onFling(-vy / zoom.scale)
-        }
-    }
-}
-
-/** Carries on scrolling the list after a drag that let go at [velocity] pixels a second. */
-private suspend fun LazyListState.flingBy(velocity: Float) {
-    if (velocity == 0f) return
-    scroll {
-        var last = 0f
-        AnimationState(0f, velocity).animateDecay(exponentialDecay()) {
-            val delta = value - last
-            last = value
-            // Stop at either end of the strip.
-            if (abs(delta - scrollBy(delta)) > 0.5f) cancelAnimation()
-        }
-    }
-}
 
 /** Between two chapters in the webtoon strip: which one ended and which one starts. */
 @Composable
@@ -849,6 +765,10 @@ private fun ZoomablePage(
     val zoom = remember { PageZoom() }
     val scope = rememberCoroutineScope()
     val transform = rememberTransformableState { change, pan, _ -> zoom.transform(change, pan) }
+    // A pinch that ends barely zoomed would leave the page catching swipes meant to turn it.
+    LaunchedEffect(transform) {
+        snapshotFlow { transform.isTransformInProgress }.collect { active -> if (!active) zoom.settle() }
+    }
     Box(
         Modifier
             .fillMaxSize()
